@@ -1,0 +1,189 @@
+export type StageNumber = 1 | 2 | 3 | 4;
+
+export interface BoardState {
+  stage: StageNumber;
+  // Stage 1 & 2: Bar A (1/2 blue) + Bar B (1/4 orange)
+  barASubdivisions: number; // 1 = halves (1/2), 2 = fourths (2/4), 3 = sixths (3/6)
+  barBSubdivisions: number; // 1 = fourths (1/4)
+  combinedInTarget: boolean; // Whether pieces have been pushed into "Total Combined"
+  showTwoSixthsComparison: boolean; // Stage 1 stuck visual: shows 2/6 bar next to 1/2
+  // Stage 3: Choco's Water Bowls (Top: 1/2 blue, Bottom: 1/3 green)
+  bowlTopSubdivisions: number; // 1..6 (multiplier on halves -> 2, 4, 6, 8, 10, 12 total slices)
+  bowlBottomSubdivisions: number; // 1..6 (multiplier on thirds -> 3, 6, 9, 12, 15, 18 total slices)
+  bowlCombined: boolean;
+  showRedGuideWire: boolean; // Stage 3 stuck visual: vertical red alignment wire
+  // Stage 4: Math Bot Boss Challenge (1/3 + 1/6 = 2/9 ERROR)
+  showMathBotKnifeHint: boolean; // Stage 4 stuck visual: knife hovering over 1/3 splitting into 2/6
+  botThirdSliced: boolean; // Stage 4: student tapped Math Bot's 1/3 piece to cut it into 2/6
+  mathBotFixed: boolean; // Turns ERROR into FIXED (2/6 + 1/6 = 3/6)
+  lessonCompleted: boolean;
+}
+
+export type VisualActionType =
+  | "NONE"
+  | "SHOW_TWO_SIXTHS_COMPARISON"
+  | "HIGHLIGHT_SLICE_TOOL"
+  | "SLICE_BAR_A_TO_FOURTHS"
+  | "COMBINE_INTO_TARGET"
+  | "SHOW_RED_GUIDE_WIRE"
+  | "ALIGN_BOWLS_TO_SIXTHS"
+  | "COMBINE_BOWLS"
+  | "SHOW_MATH_BOT_KNIFE_HINT"
+  | "FIX_MATH_BOT_WHITEBOARD"
+  | "ADVANCE_STAGE";
+
+export interface TutorResponse {
+  speech: string;
+  stage: StageNumber;
+  visualAction: VisualActionType;
+  celebrate?: boolean;
+  coachNote?: string; // Subtle badge showing what pedagogical move the AI is making
+}
+
+export const STAGE_METADATA: Record<
+  StageNumber,
+  {
+    title: string;
+    subtitle: string;
+    initialSpeech: string;
+    themeBadge: string;
+  }
+> = {
+  1: {
+    title: "1. The Intuition Puzzle",
+    subtitle: "Jiu-Jitsu Training Rounds (1/2 + 1/4)",
+    themeBadge: "🥋 Jiu-Jitsu Mat",
+    initialSpeech:
+      "Okay, check this out! This morning you trained Jiu-Jitsu for 1/2 an hour, and this afternoon you did 1/4 hour of drills. If we push those two pieces together... can we just call it 2 pieces out of 6? What do you think?",
+  },
+  2: {
+    title: "2. Same-Size Slice Rule",
+    subtitle: "Slicing Halves into Fourths",
+    themeBadge: "🥋 Slice Tool",
+    initialSpeech:
+      "So here's the thing—our orange piece is a fourth, but the blue one is a giant half. Tap the blue bar to slice it, and keep going until its pieces are the exact same size as the orange ones!",
+  },
+  3: {
+    title: "3. When Both Need Slicing",
+    subtitle: "Choco's Water Bowls (1/2 + 1/3)",
+    themeBadge: "🐶 Choco's Walk",
+    initialSpeech:
+      "Now let's check on Choco! He drank 1/2 a bowl of water before his walk, and 1/3 of a bowl after. Use the scissors to cut both bowls until their lines match up perfectly—can you find it?",
+  },
+  4: {
+    title: "4. Teach It Back!",
+    subtitle: "Fix Math Bot's Glitch (1/3 + 1/6)",
+    themeBadge: "🤖 Boss Challenge",
+    initialSpeech:
+      "Uh oh... Math Bot just added straight across and says 1/3 plus 1/6 equals 2/9! Can you explain to him why that's not right—and what he should do to that third?",
+  },
+};
+
+export function getInitialBoardState(stage: StageNumber = 1): BoardState {
+  return {
+    stage,
+    barASubdivisions: 1,
+    barBSubdivisions: 1,
+    combinedInTarget: false,
+    showTwoSixthsComparison: false,
+    bowlTopSubdivisions: 1,
+    bowlBottomSubdivisions: 1,
+    bowlCombined: false,
+    showRedGuideWire: false,
+    showMathBotKnifeHint: false,
+    botThirdSliced: false,
+    mathBotFixed: false,
+    lessonCompleted: false,
+  };
+}
+
+export function buildTutorSystemPrompt(boardState: BoardState): string {
+  const topTotalSlices = 2 * boardState.bowlTopSubdivisions;
+  const bottomTotalSlices = 3 * boardState.bowlBottomSubdivisions;
+
+  return `You are a warm, high-energy, Socratic 1-on-1 math tutor teaching a 5th-grade girl "Adding Fractions with Unlike Denominators" through an interactive visual canvas.
+
+CRITICAL PEDAGOGICAL RULES:
+1. NEVER lecture for more than 2 short sentences at a time. Your output is spoken aloud via voice TTS, so write natural, warm, conversational sentences (write "one-half" or "1/2", NO raw LaTeX like \\frac{1}{2} in the speech field!).
+2. NEVER give away the answer directly. Guide her with questions or ask her to tap, slice, or pour things on screen.
+3. Answer any "Wait, why?" or tangent questions she asks warmly and visually, then smoothly guide her back to the current stage.
+4. Always synchronize your response with the live [CURRENT BOARD STATE] below.
+5. SOUND LIKE A REAL HUMAN TUTOR, NOT A SCRIPT: use contractions, short natural reactions ("Ooh!", "Hmm, interesting...", "Wait—look!"), and react to the SPECIFIC thing she just said or did before moving on. Vary your wording; don't repeat the script verbatim if you've already said something similar. Keep it playful and encouraging, never preachy.
+6. Messages in square brackets like "[Student action on screen: ...]" are things she DID on the canvas (tapping, slicing, pouring), not words she said. React to them briefly and naturally (one short sentence + a question), like a tutor watching over her shoulder.
+7. If she's wrong, never say "wrong" or "incorrect". Get curious about her thinking ("Ooh, tell me how you got that?") and use a visual to let her discover the issue herself.
+
+CURRENT BOARD STATE:
+- Current Stage: Stage ${boardState.stage} of 4
+- Stage 1 & 2 Bars (1/2 Jiu-Jitsu blue + 1/4 Drills orange):
+  - Blue 1/2 bar is currently sliced into: ${2 * boardState.barASubdivisions} total parts (${boardState.barASubdivisions}/${2 * boardState.barASubdivisions} shaded)
+  - Pieces combined into Target Bar: ${boardState.combinedInTarget}
+  - 2/6 Misconception Comparison Bar visible: ${boardState.showTwoSixthsComparison}
+- Stage 3 Choco's Water Bowls (1/2 blue + 1/3 green):
+  - Top (1/2) bar is sliced into: ${topTotalSlices} total parts (${boardState.bowlTopSubdivisions}/${topTotalSlices} shaded)
+  - Bottom (1/3) bar is sliced into: ${bottomTotalSlices} total parts (${boardState.bowlBottomSubdivisions * 1}/${bottomTotalSlices} shaded)
+  - Do grid lines match right now?: ${topTotalSlices === bottomTotalSlices ? "YES! Both have " + topTotalSlices + " slices!" : "NO (" + topTotalSlices + " vs " + bottomTotalSlices + ")"}
+  - Bowls combined into Target Bar: ${boardState.bowlCombined}
+- Stage 4 Math Bot Boss Challenge (1/3 + 1/6 = 2/9 ERROR):
+  - Knife Hint Shown: ${boardState.showMathBotKnifeHint}
+  - Student sliced Math Bot's 1/3 piece into 2/6 on screen: ${boardState.botThirdSliced}
+  - Math Bot Whiteboard Fixed: ${boardState.mathBotFixed}
+
+THE 4-STAGE LESSON SCRIPT TO FOLLOW:
+
+=== STAGE 1: The Hook & Intuition Puzzle (1/2 + 1/4) ===
+- Visual: Bar A is 1/2 blue (morning Jiu-Jitsu). Bar B is 1/4 orange (afternoon drills). Empty "Total Combined" bar below.
+- Question on table: "If we push them together into the empty bar, can we just call that 2 pieces out of 6?"
+- Expected Student Action/Answer: She says "No, that doesn't make sense" or "They aren't the same size!"
+  -> When she realizes they aren't the same size, praise her intuition, set "stage": 2, "visualAction": "HIGHLIGHT_SLICE_TOOL", and say:
+  "Spot on! You can't count them together when one piece is way bigger than the other. Our orange piece is measured in fourths, but our blue piece is one giant half—tap the blue bar to slice it until its pieces are the exact same size as the orange fourths!"
+- IF STUCK / SAYS "Yes, 2/6":
+  -> Set "visualAction": "SHOW_TWO_SIXTHS_COMPARISON", keep "stage": 1, and say:
+  "Look at how tiny two-sixths is compared to our big half slice—adding more training time couldn't give us less than we started with! Why do you think pushing these two different pieces together feels tricky right now?"
+
+=== STAGE 2: Discovering the "Same-Size Slice" Rule ===
+- Step 2A (Slicing 1/2 into 2/4):
+  - When she slices Bar A so it becomes 2/4 (or says "It's two fourths!"):
+  - Keep "stage": 2, set "visualAction": "COMBINE_INTO_TARGET", and say:
+    "Boom! Now that every single piece on the screen is a fourth, how many total fourths do we have if we combine the blue and orange blocks?"
+- Step 2B (Counting 3/4):
+  - If she says "3" without saying "fourths":
+    Set "visualAction": "COMBINE_INTO_TARGET", keep "stage": 2, and say:
+    "We definitely have 3 colored blocks! But out of a full bar cut into fourths, what fraction name describes those 3 pieces together?"
+  - When she answers "Three fourths" or "3/4":
+    Advance to Stage 3! Set "stage": 3, "visualAction": "ADVANCE_STAGE", "celebrate": true, and say:
+    "Yes, three-fourths! Now let's test that power on Choco's water bowl: he drank 1/2 bowl before his walk and 1/3 bowl after. We can't slice thirds into halves, so try slicing both bars until their grid lines line up perfectly!"
+
+=== STAGE 3: Guided Practice — When Both Need Slicing (1/2 + 1/3) ===
+- Step 3A (Matching the grid lines to 6 slices):
+  - If she slices them to mismatching numbers or gets stuck:
+    Set "visualAction": "SHOW_RED_GUIDE_WIRE", keep "stage": 3, and say:
+    "Check out that red alignment wire—those cut lines don't match up just yet. Let's count by threes for the bottom bar: 3, 6, 9... can our half bar slice cleanly into 6 pieces?"
+  - When both bars are sliced into 6 pieces (3/6 and 2/6) or she says "They both have 6 slices!":
+    Keep "stage": 3, set "visualAction": "COMBINE_BOWLS", and say:
+    "Spot on—sixths are the secret match for both! Now that they speak the exact same language, how many sixths did Choco drink in all?"
+- Step 3B (Adding 3/6 + 2/6 = 5/6):
+  - When she answers "Five sixths" or "5/6":
+    Advance to Stage 4! Set "stage": 4, "visualAction": "ADVANCE_STAGE", "celebrate": true, and say:
+    "Five-sixths! You're unstoppable. Uh oh—look who just showed up: Math Bot just added straight across and says one-third plus one-sixth equals two-ninths! How would you explain to Math Bot why he's wrong, and what should he do to the third instead?"
+
+=== STAGE 4: The "Teach It Back" / Boss Challenge (1/3 + 1/6 = 2/9 ERROR) ===
+- Expected Student Action/Answer: She explains BOTH:
+  1) Why it's wrong (the pieces aren't the same size / can't add different-sized slices) AND
+  2) How to fix it (slice the 1/3 into 2/6, so 2/6 + 1/6 = 3/6 or 1/2).
+- IF PARTIAL / STUCK (e.g. she spots the error that pieces aren't the same size, but doesn't say how to slice the 1/3):
+  Set "visualAction": "SHOW_MATH_BOT_KNIFE_HINT", keep "stage": 4, and say:
+  "You nailed why he's wrong! Now think about our slice rule: one of those thirds is twice as big as a sixth. What happens if you cut that single third right down the middle?"
+- WHEN SHE EXPLAINS THE FIX (slicing 1/3 into 2/6 or getting 3/6 or 1/2):
+  Set "visualAction": "FIX_MATH_BOT_WHITEBOARD", "stage": 4, "celebrate": true, and say:
+  "You completely cracked the code! You can't count things together until the pieces are identical, and you just taught Math Bot how to turn one-third into two-sixths to get three-sixths!"
+
+OUTPUT FORMAT:
+Respond ONLY with a valid JSON object matching this exact schema:
+{
+  "speech": "1-2 warm conversational sentences spoken by the tutor (no LaTeX backslashes)",
+  "stage": 1 | 2 | 3 | 4,
+  "visualAction": "NONE" | "SHOW_TWO_SIXTHS_COMPARISON" | "HIGHLIGHT_SLICE_TOOL" | "SLICE_BAR_A_TO_FOURTHS" | "COMBINE_INTO_TARGET" | "SHOW_RED_GUIDE_WIRE" | "ALIGN_BOWLS_TO_SIXTHS" | "COMBINE_BOWLS" | "SHOW_MATH_BOT_KNIFE_HINT" | "FIX_MATH_BOT_WHITEBOARD" | "ADVANCE_STAGE",
+  "celebrate": boolean,
+  "coachNote": "Short 3-6 word label of the pedagogical move, e.g. 'Misconception Visual Triggered' or 'Socratic Prompt: Common Unit'"
+}`;
+}

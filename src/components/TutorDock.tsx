@@ -1,0 +1,222 @@
+"use client";
+
+import React, { useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import { Mic, RotateCcw, Keyboard, Send } from "lucide-react";
+
+interface TutorDockProps {
+  speech: string;
+  progress: number; // 0..1 how much of the speech has been spoken
+  speaking: boolean;
+  thinking: boolean;
+  listening: boolean;
+  interim: string;
+  onMic: () => void;
+  onSubmit: (text: string) => void;
+  onReplay: () => void;
+}
+
+export function TutorDock({
+  speech,
+  progress,
+  speaking,
+  thinking,
+  listening,
+  interim,
+  onMic,
+  onSubmit,
+  onReplay,
+}: TutorDockProps) {
+  const [typing, setTyping] = useState(false);
+  const [text, setText] = useState("");
+
+  const words = speech.split(/\s+/).filter(Boolean);
+  const revealed = speaking ? Math.max(1, Math.ceil(progress * words.length)) : words.length;
+
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim()) return;
+    onSubmit(text.trim());
+    setText("");
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-4xl px-4">
+      <div className="flex items-end gap-3 md:gap-5">
+        <TutorAvatar speaking={speaking} thinking={thinking} listening={listening} />
+
+        {/* Speech bubble */}
+        <div className="relative flex-1 min-w-0">
+          <div className="relative rounded-[28px] bg-white px-5 py-4 md:px-7 md:py-5 tactile-card">
+            {/* Bubble tail */}
+            <div className="absolute -left-[11px] bottom-6 h-5 w-5 rotate-45 border-b-2 border-l-2 border-[#E7E2D8] bg-white" />
+
+            <AnimatePresence mode="wait">
+              {listening ? (
+                <motion.div key="listen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-h-[56px]">
+                  <div className="text-xs font-black uppercase tracking-widest text-rose-500">I&apos;m listening…</div>
+                  <p className="mt-1 text-lg md:text-xl font-bold text-slate-700">
+                    {interim || <span className="text-slate-300">Say your answer out loud!</span>}
+                  </p>
+                </motion.div>
+              ) : thinking ? (
+                <motion.div key="think" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex min-h-[56px] items-center gap-2">
+                  {[0, 1, 2].map((i) => (
+                    <motion.span
+                      key={i}
+                      className="h-3 w-3 rounded-full bg-amber-400"
+                      animate={{ y: [0, -8, 0] }}
+                      transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }}
+                    />
+                  ))}
+                  <span className="ml-2 text-sm font-bold text-slate-400">Hmm, let me think…</span>
+                </motion.div>
+              ) : (
+                <motion.p
+                  key={speech}
+                  initial={{ opacity: 0, y: 6 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0 }}
+                  className="min-h-[56px] text-lg md:text-[22px] font-bold leading-snug text-slate-800"
+                >
+                  {words.map((w, i) => (
+                    <span key={i} className={`transition-colors duration-200 ${i < revealed ? "text-slate-800" : "text-slate-300"}`}>
+                      {w}{" "}
+                    </span>
+                  ))}
+                </motion.p>
+              )}
+            </AnimatePresence>
+
+            <button
+              onClick={onReplay}
+              title="Say it again"
+              className="absolute right-3 top-3 rounded-full p-2 text-slate-300 hover:bg-slate-100 hover:text-slate-600"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Type instead */}
+          <div className="mt-3 flex items-center gap-2 pl-2">
+            {!typing ? (
+              <button
+                onClick={() => setTyping(true)}
+                className="flex items-center gap-1.5 text-sm font-bold text-slate-400 hover:text-slate-600"
+              >
+                <Keyboard className="h-4 w-4" /> Type instead
+              </button>
+            ) : (
+              <form onSubmit={submit} className="flex flex-1 gap-2">
+                <input
+                  autoFocus
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Type your answer or ask “why?”"
+                  className="flex-1 rounded-2xl border-2 border-[#E7E2D8] bg-white px-4 py-2.5 text-base font-semibold text-slate-700 outline-none placeholder:text-slate-300 focus:border-indigo-400"
+                />
+                <button
+                  type="submit"
+                  disabled={!text.trim()}
+                  className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-4 text-sm font-black text-white disabled:opacity-40"
+                >
+                  <Send className="h-4 w-4" />
+                </button>
+              </form>
+            )}
+          </div>
+        </div>
+
+        {/* Mic */}
+        <div className="flex flex-col items-center gap-2 pb-9">
+          <motion.button
+            onClick={onMic}
+            whileTap={{ scale: 0.92 }}
+            className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white ${
+              listening ? "bg-rose-500 shadow-[0_6px_0_#BE123C]" : "tactile-btn-primary"
+            }`}
+            aria-label={listening ? "Stop listening" : "Talk"}
+          >
+            {listening && (
+              <motion.span
+                className="absolute inset-0 rounded-full bg-rose-400"
+                animate={{ scale: [1, 1.45], opacity: [0.6, 0] }}
+                transition={{ repeat: Infinity, duration: 1.2 }}
+              />
+            )}
+            {listening ? (
+              <div className="relative flex h-8 items-center gap-1">
+                {[0, 1, 2, 3, 4].map((i) => (
+                  <motion.span
+                    key={i}
+                    className="w-1.5 rounded-full bg-white"
+                    animate={{ height: [8, 28, 10, 22, 8] }}
+                    transition={{ repeat: Infinity, duration: 0.9, delay: i * 0.1 }}
+                  />
+                ))}
+              </div>
+            ) : (
+              <Mic className="relative h-9 w-9" />
+            )}
+          </motion.button>
+          <span className="text-xs font-black uppercase tracking-wider text-slate-400">
+            {listening ? "Tap to stop" : "Tap to talk"}
+          </span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function TutorAvatar({ speaking, thinking, listening }: { speaking: boolean; thinking: boolean; listening: boolean }) {
+  return (
+    <div className="relative mb-9 shrink-0">
+      {speaking && (
+        <motion.span
+          className="absolute inset-0 rounded-full bg-amber-300"
+          animate={{ scale: [1, 1.35], opacity: [0.55, 0] }}
+          transition={{ repeat: Infinity, duration: 1.1 }}
+        />
+      )}
+      <motion.div
+        animate={thinking ? { rotate: [0, -8, 8, 0] } : listening ? { scale: [1, 1.05, 1] } : { y: [0, -4, 0] }}
+        transition={{ repeat: Infinity, duration: thinking ? 1.2 : 2.6 }}
+        className="relative flex h-16 w-16 md:h-20 md:w-20 items-center justify-center rounded-full"
+        style={{
+          background: "radial-gradient(circle at 35% 30%, #FFE29A, #FBBF24 55%, #F59E0B)",
+          boxShadow: "0 6px 0 #D97706, 0 10px 24px rgba(245,158,11,0.35)",
+        }}
+      >
+        <svg viewBox="0 0 80 80" className="h-full w-full">
+          {/* eyes */}
+          <motion.g
+            animate={{ scaleY: [1, 1, 0.1, 1] }}
+            transition={{ repeat: Infinity, duration: 3.6, times: [0, 0.9, 0.95, 1] }}
+            style={{ originY: "34px" }}
+          >
+            <ellipse cx="29" cy="34" rx="4.5" ry={listening ? 6.5 : 5.5} fill="#3B2A10" />
+            <ellipse cx="51" cy="34" rx="4.5" ry={listening ? 6.5 : 5.5} fill="#3B2A10" />
+            <circle cx="30.5" cy="32" r="1.5" fill="#fff" />
+            <circle cx="52.5" cy="32" r="1.5" fill="#fff" />
+          </motion.g>
+          {/* cheeks */}
+          <circle cx="20" cy="46" r="5" fill="#F97316" opacity="0.35" />
+          <circle cx="60" cy="46" r="5" fill="#F97316" opacity="0.35" />
+          {/* mouth */}
+          {speaking ? (
+            <motion.ellipse
+              cx="40"
+              cy="52"
+              rx="8"
+              fill="#3B2A10"
+              animate={{ ry: [2, 6, 3, 7, 2] }}
+              transition={{ repeat: Infinity, duration: 0.6 }}
+            />
+          ) : (
+            <path d="M31 50 Q40 58 49 50" stroke="#3B2A10" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+          )}
+        </svg>
+      </motion.div>
+    </div>
+  );
+}
