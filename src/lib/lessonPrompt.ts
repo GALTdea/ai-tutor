@@ -1,7 +1,33 @@
+export type ModuleId = "oranges" | "bars";
 export type StageNumber = 1 | 2 | 3 | 4;
+export type FractionDenominator = 2 | 4 | 8;
+
+export interface OrangePiece {
+  id: string;
+  denominator: FractionDenominator; // 2 = 1/2, 4 = 1/4, 8 = 1/8
+  location: string; // "center" | "plate-halves" | "plate-quarters" | "plate-gianna" | "plate-giuliana" | "blender"
+}
+
+export interface PlateConfig {
+  id: string;
+  label: string;
+  subtitle?: string;
+  icon?: string;
+  targetValue?: number; // e.g. 0.75 for 3/4 smoothie blender
+  acceptedDenominator?: FractionDenominator; // For Tab 1 sorting
+}
 
 export interface BoardState {
+  moduleId: ModuleId;
   stage: StageNumber;
+  // Module 1: Oranges Tabletop State
+  pieces: OrangePiece[];
+  selectedPieceId: string | null;
+  tab1Completed: boolean;
+  tab2SymmetricShown: boolean;
+  tab2Completed: boolean;
+  tab3ThreeQuartersShown: boolean;
+  tab3Completed: boolean;
   // Stage 1 & 2: Bar A (1/2 blue) + Bar B (1/4 orange)
   barASubdivisions: number; // 1 = halves (1/2), 2 = fourths (2/4), 3 = sixths (3/6)
   barBSubdivisions: number; // 1 = fourths (1/4)
@@ -79,9 +105,132 @@ export const STAGE_METADATA: Record<
   },
 };
 
-export function getInitialBoardState(stage: StageNumber = 1): BoardState {
+export const ORANGE_STAGE_METADATA: Record<
+  1 | 2 | 3,
+  {
+    title: string;
+    tabLabel: string;
+    subtitle: string;
+    initialSpeech: string;
+    plates: PlateConfig[];
+  }
+> = {
+  1: {
+    title: "1. Like Terms Sorting",
+    tabLabel: "Sorting",
+    subtitle: "Halves vs. Quarters",
+    initialSpeech:
+      "Let's prep some snacks for you and Giuliana! Look at the orange pieces on the table. Can you move all the exact halves onto the Halves plate, and all the exact quarters onto the Quarters plate?",
+    plates: [
+      {
+        id: "plate-halves",
+        label: "Halves Plate",
+        subtitle: "1/2 slices only",
+        acceptedDenominator: 2,
+      },
+      {
+        id: "plate-quarters",
+        label: "Quarters Plate",
+        subtitle: "1/4 slices only",
+        acceptedDenominator: 4,
+      },
+    ],
+  },
+  2: {
+    title: "2. The Fair Share Challenge",
+    tabLabel: "Fair Share",
+    subtitle: "Gianna & Giuliana's Snack",
+    initialSpeech:
+      "Okay, time to divide the snack! You need to put the exact same amount of orange on both plates so it's perfectly fair. Move the pieces onto Gianna's and Giuliana's plates to make them equal.",
+    plates: [
+      { id: "plate-gianna", label: "Gianna's Plate", icon: "👧🏻" },
+      { id: "plate-giuliana", label: "Giuliana's Plate", icon: "👧🏻" },
+    ],
+  },
+  3: {
+    title: "3. The Mismatched Recipe",
+    tabLabel: "Smoothie",
+    subtitle: "Nani's 3/4 Orange Smoothie",
+    initialSpeech:
+      "Nani is making a smoothie, and the recipe says we need exactly 3/4 of an orange! We don't have a single 3/4 piece. How can we use the pieces on the table to make exactly 3/4? Put them into the blender!",
+    plates: [
+      {
+        id: "blender",
+        label: "Nani's Blender",
+        subtitle: "Recipe Target: 3/4 Orange",
+        icon: "🥤",
+        targetValue: 0.75,
+      },
+    ],
+  },
+};
+
+export function getInitialOrangePieces(stage: StageNumber): OrangePiece[] {
+  if (stage === 1) {
+    return [
+      { id: "h1", denominator: 2, location: "center" },
+      { id: "h2", denominator: 2, location: "center" },
+      { id: "h3", denominator: 2, location: "center" },
+      { id: "q1", denominator: 4, location: "center" },
+      { id: "q2", denominator: 4, location: "center" },
+      { id: "e1", denominator: 8, location: "center" },
+    ];
+  }
+  if (stage === 2) {
+    return [
+      { id: "h1", denominator: 2, location: "center" },
+      { id: "h2", denominator: 2, location: "center" },
+      { id: "q1", denominator: 4, location: "center" },
+      { id: "q2", denominator: 4, location: "center" },
+      { id: "q3", denominator: 4, location: "center" },
+      { id: "q4", denominator: 4, location: "center" },
+    ];
+  }
+  if (stage === 3) {
+    return [
+      { id: "h1", denominator: 2, location: "center" },
+      { id: "q1", denominator: 4, location: "center" },
+      { id: "q2", denominator: 4, location: "center" },
+      { id: "q3", denominator: 4, location: "center" },
+    ];
+  }
+  return [];
+}
+
+/** Sums the fractional value (1 / denominator) of all pieces on a given plate or container. */
+export function getPlateTotal(pieces: OrangePiece[], locationId: string): number {
+  return pieces
+    .filter((p) => p.location === locationId)
+    .reduce((sum, p) => sum + 1 / p.denominator, 0);
+}
+
+/** Returns counts of halves, quarters, and eighths on a given plate or container. */
+export function getPlateCounts(
+  pieces: OrangePiece[],
+  locationId: string
+): { halves: number; quarters: number; eighths: number } {
+  const onPlate = pieces.filter((p) => p.location === locationId);
   return {
+    halves: onPlate.filter((p) => p.denominator === 2).length,
+    quarters: onPlate.filter((p) => p.denominator === 4).length,
+    eighths: onPlate.filter((p) => p.denominator === 8).length,
+  };
+}
+
+export function getInitialBoardState(
+  stage: StageNumber = 1,
+  moduleId: ModuleId = "oranges"
+): BoardState {
+  return {
+    moduleId,
     stage,
+    pieces: moduleId === "oranges" ? getInitialOrangePieces(stage) : [],
+    selectedPieceId: null,
+    tab1Completed: false,
+    tab2SymmetricShown: false,
+    tab2Completed: false,
+    tab3ThreeQuartersShown: false,
+    tab3Completed: false,
     barASubdivisions: 1,
     barBSubdivisions: 1,
     combinedInTarget: false,
