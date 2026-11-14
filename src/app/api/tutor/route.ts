@@ -3,6 +3,8 @@ import {
   BoardState,
   TutorResponse,
   buildTutorSystemPrompt,
+  getPlateCounts,
+  getPlateTotal,
 } from "@/lib/lessonPrompt";
 
 export async function POST(req: NextRequest) {
@@ -117,10 +119,226 @@ export async function POST(req: NextRequest) {
   }
 }
 
+function evaluateOrangeScriptedTurn(
+  input: string,
+  board: BoardState
+): TutorResponse {
+  const pieces = board.pieces || [];
+
+  // SUBMODULE 1: Like Terms Sorting
+  if (board.stage === 1) {
+    const halves = getPlateCounts(pieces, "plate-halves");
+    const quarters = getPlateCounts(pieces, "plate-quarters");
+    const center = getPlateCounts(pieces, "center");
+
+    if (halves.eighths > 0 || quarters.eighths > 0) {
+      return {
+        speech:
+          "Hold on! Look closely at that tiny 1/8 piece on the plate—is it the exact same size as the other slices on that plate?",
+        stage: 1,
+        visualAction: "NONE",
+        coachNote: "Prompting: Spot the 1/8 Intruder",
+      };
+    }
+
+    const sortedCorrectly =
+      halves.halves === 3 &&
+      halves.quarters === 0 &&
+      quarters.quarters === 2 &&
+      quarters.halves === 0 &&
+      center.eighths === 1 &&
+      center.halves === 0 &&
+      center.quarters === 0;
+
+    const explainsSizeRule =
+      input.includes("size") ||
+      input.includes("small") ||
+      input.includes("tiny") ||
+      input.includes("eighth") ||
+      input.includes("1/8") ||
+      input.includes("different") ||
+      input.includes("not a half") ||
+      input.includes("not a quarter") ||
+      input.includes("doesn't fit") ||
+      input.includes("same");
+
+    if (sortedCorrectly && explainsSizeRule && !input.startsWith("[student action")) {
+      return {
+        speech:
+          "Exactly! Slices have to be the exact same size to belong in the same group. Now let's divide a snack fairly between Gianna and Giuliana—make sure both plates have the exact same amount of orange!",
+        stage: 2,
+        visualAction: "ADVANCE_STAGE",
+        celebrate: true,
+        coachNote: "Mastered Like-Size Grouping!",
+      };
+    }
+
+    if (sortedCorrectly) {
+      return {
+        speech:
+          "Nice sorting! You left that tiny 1/8 piece in the middle. If it's still an orange, why didn't it go on the Halves or Quarters plate?",
+        stage: 1,
+        visualAction: "NONE",
+        coachNote: "Socratic Follow-up: Why Leave 1/8?",
+      };
+    }
+
+    return {
+      speech:
+        "Take a look at the slices on the cutting board. Move all the 1/2 pieces to the Halves plate and all the 1/4 pieces to the Quarters plate!",
+      stage: 1,
+      visualAction: "NONE",
+      coachNote: "Guiding: Sort Like Slices",
+    };
+  }
+
+  // SUBMODULE 2: Fair Share Challenge
+  if (board.stage === 2) {
+    const gianna = getPlateCounts(pieces, "plate-gianna");
+    const giuliana = getPlateCounts(pieces, "plate-giuliana");
+    const giannaTotal = getPlateTotal(pieces, "plate-gianna");
+    const giulianaTotal = getPlateTotal(pieces, "plate-giuliana");
+    const remaining = pieces.filter((p) => p.location === "center").length;
+
+    const isEqual =
+      remaining === 0 &&
+      giannaTotal > 0 &&
+      Math.abs(giannaTotal - giulianaTotal) < 0.001;
+
+    const isAsymmetric =
+      isEqual &&
+      ((gianna.halves === 2 && giuliana.quarters === 4) ||
+        (giuliana.halves === 2 && gianna.quarters === 4));
+
+    const explainsEquivalence =
+      input.includes("same") ||
+      input.includes("equal") ||
+      input.includes("whole") ||
+      input.includes("two fourth") ||
+      input.includes("two quarter") ||
+      input.includes("2/4") ||
+      input.includes("half") ||
+      input.includes("4/4") ||
+      input.includes("fair");
+
+    if (isEqual && explainsEquivalence && !input.startsWith("[student action")) {
+      return {
+        speech:
+          "Spot on—two quarters take up the exact same space as one half! Now Nani is making a smoothie and needs 3/4 of an orange. Put pieces into the blender to make exactly 3/4!",
+        stage: 3,
+        visualAction: "ADVANCE_STAGE",
+        celebrate: true,
+        coachNote: "Mastered Equivalence (2/4 = 1/2)!",
+      };
+    }
+
+    if (isAsymmetric) {
+      return {
+        speech:
+          "Interesting! One plate has two big pieces, and the other plate has four small pieces. Are you sure that's exactly fair? How do you know?",
+        stage: 2,
+        visualAction: "NONE",
+        coachNote: "Socratic Probe: Asymmetric Equivalence",
+      };
+    }
+
+    if (isEqual) {
+      return {
+        speech:
+          "You gave both plates the exact same pieces! Now for a bonus puzzle: can you keep both plates equal at 1 whole orange, but put ALL the big halves on one plate and ALL the small quarters on the other?",
+        stage: 2,
+        visualAction: "NONE",
+        coachNote: "Bonus Challenge: Try Asymmetric Split",
+      };
+    }
+
+    return {
+      speech:
+        "Look at the two circles on Gianna's and Giuliana's plates. Try moving all the slices so both plates are filled the exact same amount!",
+      stage: 2,
+      visualAction: "NONE",
+      coachNote: "Guiding: Make Plates Equal",
+    };
+  }
+
+  // SUBMODULE 3: Nani's 3/4 Smoothie
+  const blenderCounts = getPlateCounts(pieces, "blender");
+  const blenderTotal = getPlateTotal(pieces, "blender");
+
+  const explainsCombined =
+    input.includes("half") ||
+    input.includes("1/2") ||
+    input.includes("2/4") ||
+    input.includes("two quarter") ||
+    input.includes("two fourth") ||
+    input.includes("same") ||
+    input.includes("three") ||
+    input.includes("3/4");
+
+  if (
+    Math.abs(blenderTotal - 0.75) < 0.001 &&
+    blenderCounts.halves === 1 &&
+    blenderCounts.quarters === 1
+  ) {
+    if (explainsCombined && !input.startsWith("[student action")) {
+      return {
+        speech:
+          "You nailed it! Because one-half is the exact same amount as two-quarters, adding one more quarter gives us three-quarters. You're officially a fraction chef!",
+        stage: 3,
+        visualAction: "NONE",
+        celebrate: true,
+        coachNote: "Module 1 Mastered! (1/2 + 1/4 = 3/4)",
+      };
+    }
+    return {
+      speech:
+        "Whoa, you used a 1/2 piece and a 1/4 piece to make 3/4! How did you know that one-half plus one-fourth equals three-fourths?",
+      stage: 3,
+      visualAction: "NONE",
+      coachNote: "Socratic Probe: 1/2 + 1/4 = 3/4",
+    };
+  }
+
+  if (
+    Math.abs(blenderTotal - 0.75) < 0.001 &&
+    blenderCounts.quarters === 3
+  ) {
+    return {
+      speech:
+        "That works perfectly—three 1/4 pieces make 3/4! But what if we wanted to use that big 1/2 piece instead? Swap it into the blender—what else would we need to add to it to make 3/4?",
+      stage: 3,
+      visualAction: "NONE",
+      coachNote: "Prompting: Swap in the 1/2 Piece",
+    };
+  }
+
+  if (blenderTotal > 0.75) {
+    return {
+      speech:
+        "Ooh, that's more than 3/4 of an orange! Tap a slice in the blender to take one out so we hit the 3/4 line.",
+      stage: 3,
+      visualAction: "NONE",
+      coachNote: "Guiding: Too Much in Blender",
+    };
+  }
+
+  return {
+    speech:
+      "Look at the 3/4 dashed arc on Nani's blender. Which slices from the cutting board can we combine to fill it up to 3/4?",
+    stage: 3,
+    visualAction: "NONE",
+    coachNote: "Guiding: Fill Blender to 3/4",
+  };
+}
+
 function evaluateScriptedSocraticTurn(
   input: string,
   board: BoardState
 ): TutorResponse {
+  if (board.moduleId === "oranges") {
+    return evaluateOrangeScriptedTurn(input, board);
+  }
+
   // STAGE 1: 1/2 + 1/4 Hook
   if (board.stage === 1) {
     if (

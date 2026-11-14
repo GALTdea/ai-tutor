@@ -3,12 +3,16 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   BoardState,
+  ModuleId,
+  ORANGE_STAGE_METADATA,
   StageNumber,
   STAGE_METADATA,
   getInitialBoardState,
+  getInitialOrangePieces,
   TutorResponse,
 } from "@/lib/lessonPrompt";
 import { normalizeMathForSpeech } from "@/lib/speech";
+import { FractionSortingPlate } from "@/components/scenes/FractionSortingPlate";
 import { JiuJitsuScene } from "@/components/scenes/JiuJitsuScene";
 import { WaterBowlScene } from "@/components/scenes/WaterBowlScene";
 import { MathBotScene } from "@/components/scenes/MathBotScene";
@@ -25,10 +29,10 @@ export default function Home() {
     { role: "user" | "assistant"; content: string }[]
   >([]);
   const [currentSpeech, setCurrentSpeech] = useState<string>(
-    STAGE_METADATA[1].initialSpeech
+    ORANGE_STAGE_METADATA[1].initialSpeech
   );
   const [coachNote, setCoachNote] = useState<string | undefined>(
-    "Socratic Hook: Intuition of same-size pieces"
+    "Submodule 1: Like-Size Grouping"
   );
 
   const [isListening, setIsListening] = useState(false);
@@ -58,7 +62,7 @@ export default function Home() {
       if (savedOpenai) setOpenaiKey(savedOpenai);
 
       const timer = setTimeout(() => {
-        speakText(STAGE_METADATA[1].initialSpeech, savedOpenai, savedGemini);
+        speakText(ORANGE_STAGE_METADATA[1].initialSpeech, savedOpenai, savedGemini);
       }, 600);
 
       return () => clearTimeout(timer);
@@ -335,7 +339,10 @@ export default function Home() {
           updated.lessonCompleted = true;
           break;
         case "ADVANCE_STAGE":
-          if (nextStage === 3) {
+          if (prev.moduleId === "oranges") {
+            updated.pieces = getInitialOrangePieces(nextStage);
+            updated.selectedPieceId = null;
+          } else if (nextStage === 3) {
             updated.bowlTopSubdivisions = 1;
             updated.bowlBottomSubdivisions = 1;
           }
@@ -358,13 +365,38 @@ export default function Home() {
     }
   };
 
-  const handleReset = () => {
-    const fresh = getInitialBoardState(1);
+  const handleSwitchModule = (nextModule: ModuleId) => {
+    const fresh = getInitialBoardState(1, nextModule);
     setBoardState(fresh);
     setMessages([]);
-    setCurrentSpeech(STAGE_METADATA[1].initialSpeech);
-    setCoachNote("Socratic Hook: Intuition of same-size pieces");
-    speakText(STAGE_METADATA[1].initialSpeech);
+    const speech =
+      nextModule === "oranges"
+        ? ORANGE_STAGE_METADATA[1].initialSpeech
+        : STAGE_METADATA[1].initialSpeech;
+    setCurrentSpeech(speech);
+    setCoachNote(
+      nextModule === "oranges"
+        ? "Submodule 1: Like-Size Grouping"
+        : "Socratic Hook: Intuition of same-size pieces"
+    );
+    speakText(speech);
+  };
+
+  const handleReset = () => {
+    const fresh = getInitialBoardState(1, boardState.moduleId);
+    setBoardState(fresh);
+    setMessages([]);
+    const speech =
+      boardState.moduleId === "oranges"
+        ? ORANGE_STAGE_METADATA[1].initialSpeech
+        : STAGE_METADATA[1].initialSpeech;
+    setCurrentSpeech(speech);
+    setCoachNote(
+      boardState.moduleId === "oranges"
+        ? "Submodule 1: Like-Size Grouping"
+        : "Socratic Hook: Intuition of same-size pieces"
+    );
+    speakText(speech);
   };
 
   const handleSaveKeys = () => {
@@ -410,40 +442,88 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Stepper (1 to 4) */}
-          <div className="flex items-center gap-1.5 md:gap-2">
-            {([1, 2, 3, 4] as StageNumber[]).map((step) => {
-              const active = boardState.stage === step;
-              const done = boardState.stage > step;
-              return (
-                <button
-                  key={step}
-                  onClick={() => {
-                    setBoardState((p) => ({ ...p, stage: step }));
-                    setCurrentSpeech(STAGE_METADATA[step].initialSpeech);
-                    speakText(STAGE_METADATA[step].initialSpeech);
-                  }}
-                  className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all ${
-                    active
-                      ? "tactile-btn-primary text-white scale-105"
-                      : done
-                      ? "tactile-btn-emerald text-white"
-                      : "tactile-card text-slate-400 hover:text-slate-600"
-                  }`}
-                >
-                  {done ? <Check className="h-4 w-4 stroke-[3]" /> : step}
-                  <span className="hidden sm:inline">
-                    {step === 1
-                      ? "Puzzle"
-                      : step === 2
-                      ? "Slice"
-                      : step === 3
-                      ? "Bowls"
-                      : "Math Bot"}
-                  </span>
-                </button>
-              );
-            })}
+          {/* Module Switcher + Stepper */}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {/* Compact Module Switcher */}
+            <div className="flex items-center rounded-2xl bg-white/80 p-1 tactile-card">
+              <button
+                onClick={() => handleSwitchModule("oranges")}
+                className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                  boardState.moduleId === "oranges"
+                    ? "bg-amber-400 text-amber-950 shadow-sm"
+                    : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                🍊 Oranges
+              </button>
+              <button
+                onClick={() => handleSwitchModule("bars")}
+                className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                  boardState.moduleId === "bars"
+                    ? "bg-indigo-500 text-white shadow-sm"
+                    : "text-slate-400 hover:text-slate-600"
+                }`}
+              >
+                🥋 Bars
+              </button>
+            </div>
+
+            {/* Stepper */}
+            <div className="flex items-center gap-1.5 md:gap-2">
+              {(boardState.moduleId === "oranges"
+                ? ([1, 2, 3] as StageNumber[])
+                : ([1, 2, 3, 4] as StageNumber[])
+              ).map((step) => {
+                const active = boardState.stage === step;
+                const done = boardState.stage > step;
+                const label =
+                  boardState.moduleId === "oranges"
+                    ? ORANGE_STAGE_METADATA[step as 1 | 2 | 3].tabLabel
+                    : step === 1
+                    ? "Puzzle"
+                    : step === 2
+                    ? "Slice"
+                    : step === 3
+                    ? "Bowls"
+                    : "Math Bot";
+                return (
+                  <button
+                    key={step}
+                    onClick={() => {
+                      if (boardState.moduleId === "oranges") {
+                        const orangeStep = step as 1 | 2 | 3;
+                        setBoardState((p) => ({
+                          ...p,
+                          stage: orangeStep,
+                          pieces: getInitialOrangePieces(orangeStep),
+                          selectedPieceId: null,
+                        }));
+                        setCurrentSpeech(
+                          ORANGE_STAGE_METADATA[orangeStep].initialSpeech
+                        );
+                        speakText(
+                          ORANGE_STAGE_METADATA[orangeStep].initialSpeech
+                        );
+                      } else {
+                        setBoardState((p) => ({ ...p, stage: step }));
+                        setCurrentSpeech(STAGE_METADATA[step].initialSpeech);
+                        speakText(STAGE_METADATA[step].initialSpeech);
+                      }
+                    }}
+                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
+                      active
+                        ? "tactile-btn-primary text-white scale-105"
+                        : done
+                        ? "tactile-btn-emerald text-white"
+                        : "tactile-card text-slate-400 hover:text-slate-600"
+                    }`}
+                  >
+                    {done ? <Check className="h-4 w-4 stroke-[3]" /> : step}
+                    <span className="hidden sm:inline">{label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Action buttons */}
@@ -470,7 +550,18 @@ export default function Home() {
       {/* Main Interactive Stage Area */}
       <section className="flex flex-1 items-center justify-center px-4 py-6 md:py-8">
         <AnimatePresence mode="wait">
-          {boardState.stage === 1 || boardState.stage === 2 ? (
+          {boardState.moduleId === "oranges" ? (
+            <motion.div
+              key={`oranges-${boardState.stage}`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.25 }}
+              className="w-full flex justify-center"
+            >
+              <FractionSortingPlate {...sceneProps} />
+            </motion.div>
+          ) : boardState.stage === 1 || boardState.stage === 2 ? (
             <motion.div
               key="jiujitsu"
               initial={{ opacity: 0, scale: 0.96 }}
