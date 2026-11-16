@@ -1,0 +1,289 @@
+{
+  "schemaVersion": "1.0",
+  "manifest": {
+    "id": "pizza-party-fractions",
+    "version": "1.0.0",
+    "title": "Pizza Party: Fraction Chefs",
+    "subtitle": "Equivalent Slices & Fair Orders",
+    "author": "WonderMath Community Sample",
+    "gradeLevel": "4th-5th Grade",
+    "subject": "Math > Fractions",
+    "description": "Sort half and quarter pizza slices, split a fair dinner order between Leo and Maya, and bake a 3/4 family pan pizza!",
+    "icon": "🍕",
+    "forkedFrom": "oranges"
+  },
+  "tutorPersona": {
+    "name": "Chef Marco",
+    "voice": "coral",
+    "language": "en-US",
+    "systemInstructions": "Warm, playful pizzeria chef & Socratic math tutor. Keep responses to 1-2 short conversational sentences. Never give away the answer directly."
+  },
+  "stages": [
+    {
+      "id": "pizza-stage-1-boxes",
+      "stageNumber": 1,
+      "tabLabel": "Boxes",
+      "title": "1. Slice Box Sorting",
+      "subtitle": "Halves vs. Quarters Pizza",
+      "primitive": "RADIAL_SORTING_TABLE",
+      "theme": {
+        "badgeEmoji": "🍕",
+        "badgeLabel": "Pizzeria Counter",
+        "accentColor": "amber",
+        "itemSingular": "pizza slice",
+        "itemPlural": "pizza slices",
+        "visualVariant": "pizza"
+      },
+      "config": {
+        "tableLabel": "Pizza Prep Counter",
+        "containers": [
+          {
+            "id": "box-halves",
+            "label": "Halves Box",
+            "subtitle": "1/2 slices only",
+            "icon": "📦",
+            "acceptedDenominator": 2
+          },
+          {
+            "id": "box-quarters",
+            "label": "Quarters Box",
+            "subtitle": "1/4 slices only",
+            "icon": "📦",
+            "acceptedDenominator": 4
+          }
+        ],
+        "initialPieces": [
+          { "id": "ph1", "denominator": 2, "location": "center" },
+          { "id": "ph2", "denominator": 2, "location": "center" },
+          { "id": "pq1", "denominator": 4, "location": "center" },
+          { "id": "pq2", "denominator": 4, "location": "center" },
+          { "id": "pe1", "denominator": 8, "location": "center" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "misconceptionTriggers": [
+          {
+            "id": "eighth-slice-in-box",
+            "when": {
+              "type": "CONTAINER_HAS_DENOMINATOR",
+              "containerIds": ["box-halves", "box-quarters"],
+              "denominator": 8
+            },
+            "fallbackSpeech": "Wait a second! Look at that tiny 1/8 pizza slice in the box—is it the exact same size as the other slices?",
+            "coachNote": "Spot the 1/8 Intruder Slice",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "EXACT_CONTAINER_COUNTS",
+          "counts": {
+            "box-halves": { "2": 2, "4": 0, "8": 0 },
+            "box-quarters": { "2": 0, "4": 2, "8": 0 },
+            "center": { "2": 0, "4": 0, "8": 1 }
+          }
+        }
+      },
+      "pedagogy": {
+        "initialSpeech": "Welcome to the pizzeria! Let's pack these orders—move all the 1/2 slices into the Halves Box and all the 1/4 slices into the Quarters Box.",
+        "coachNote": "Stage 1: Like-Size Pizza Sorting",
+        "onBoardSolvedSpeech": "Nice packing! You left that skinny 1/8 slice on the counter. Why didn't it go into either pizza box?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Socratic Probe: Why Leave 1/8?",
+        "boardIncompleteSpeech": "Check the prep counter! Move both 1/2 slices to the Halves Box and both 1/4 slices to the Quarters Box.",
+        "boardIncompleteVisualAction": "NONE",
+        "verbalNudgeSpeech": "Compare the size of that 1/8 slice with the halves and quarters—why doesn't it match either box?",
+        "verbalNudgeVisualAction": "NONE",
+        "verbalNudgeCoachNote": "Nudging: Compare Slice Sizes",
+        "masteryCelebrationSpeech": "Bellissimo! Slices must be the same size to share a box. Now Leo and Maya want an equal pizza dinner—make both of their plates have the exact same amount of pizza!",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Mastered Like-Size Pizza Sorting!",
+        "expectedKeywords": [
+          "size",
+          "small",
+          "tiny",
+          "skinny",
+          "eighth",
+          "1/8",
+          "different",
+          "same",
+          "fit"
+        ],
+        "llmRubric": "Goal: Sort both 1/2 slices into Halves Box, both 1/4 slices into Quarters Box, and leave the 1/8 slice on the counter. Advance to Stage 2 only after the student explains slices must be the same size."
+      }
+    },
+    {
+      "id": "pizza-stage-2-fair-order",
+      "stageNumber": 2,
+      "tabLabel": "Fair Split",
+      "title": "2. Leo & Maya's Dinner",
+      "subtitle": "Equal Pizza Equivalence",
+      "primitive": "RADIAL_SORTING_TABLE",
+      "theme": {
+        "badgeEmoji": "🍕",
+        "badgeLabel": "Dinner Table",
+        "accentColor": "amber",
+        "itemSingular": "pizza slice",
+        "itemPlural": "pizza slices",
+        "visualVariant": "pizza"
+      },
+      "config": {
+        "tableLabel": "Serving Tray",
+        "containers": [
+          {
+            "id": "plate-leo",
+            "label": "Leo's Plate",
+            "icon": "🧑🏽"
+          },
+          {
+            "id": "plate-maya",
+            "label": "Maya's Plate",
+            "icon": "👧🏻"
+          }
+        ],
+        "initialPieces": [
+          { "id": "lh1", "denominator": 2, "location": "center" },
+          { "id": "lh2", "denominator": 2, "location": "center" },
+          { "id": "lq1", "denominator": 4, "location": "center" },
+          { "id": "lq2", "denominator": 4, "location": "center" },
+          { "id": "lq3", "denominator": 4, "location": "center" },
+          { "id": "lq4", "denominator": 4, "location": "center" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "misconceptionTriggers": [],
+        "boardGoal": {
+          "type": "EQUAL_CONTAINER_SUMS",
+          "containerIds": ["plate-leo", "plate-maya"],
+          "requireCenterEmpty": true,
+          "asymmetricBonus": {
+            "promptSpeech": "You gave Leo and Maya identical slices! Bonus challenge: keep both plates fair at 1 whole pizza, but put ALL the big halves on one plate and ALL the small quarters on the other!",
+            "asymmetricSolvedSpeech": "Ooh! One plate has two huge slices and the other has four smaller slices. How do you know Leo and Maya still got the exact same amount of pizza?",
+            "coachNote": "Bonus: Try Asymmetric Pizza Split",
+            "asymmetricCoachNote": "Socratic Probe: 2/2 vs 4/4"
+          }
+        }
+      },
+      "pedagogy": {
+        "initialSpeech": "Time to serve dinner! Split all the pizza slices on the tray onto Leo's and Maya's plates so they both get the exact same amount.",
+        "coachNote": "Stage 2: Fair Share Pizza",
+        "onBoardSolvedSpeech": "Ooh! One plate has two huge slices and the other has four smaller slices. How do you know Leo and Maya still got the exact same amount of pizza?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Socratic Probe: Equivalence",
+        "boardIncompleteSpeech": "Look at the two circles on Leo's and Maya's plates—move all slices from the tray so both plates are equally full!",
+        "boardIncompleteVisualAction": "NONE",
+        "verbalNudgeSpeech": "Look at how much space two big halves fill compared to four small quarters—how do they compare?",
+        "verbalNudgeVisualAction": "NONE",
+        "verbalNudgeCoachNote": "Nudging: Explain Equivalence",
+        "masteryCelebrationSpeech": "Perfetto! Two quarters cover the exact same pizza as one half. For our final order, bake a 3/4 family pizza in the pan using a 1/2 slice and a 1/4 slice!",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Mastered Pizza Equivalence!",
+        "expectedKeywords": [
+          "same",
+          "equal",
+          "whole",
+          "two fourth",
+          "two quarter",
+          "2/4",
+          "half",
+          "4/4",
+          "fair"
+        ],
+        "llmRubric": "Goal: Both plates hold 1 whole pizza with tray empty. If symmetric, challenge them to put halves on one plate and quarters on the other. Advance once they explain 2 quarters = 1 half (both make 1 whole)."
+      }
+    },
+    {
+      "id": "pizza-stage-3-custom-pan",
+      "stageNumber": 3,
+      "tabLabel": "3/4 Pan",
+      "title": "3. The 3/4 Custom Order",
+      "subtitle": "Build 3/4 with Mismatched Slices",
+      "primitive": "RADIAL_SORTING_TABLE",
+      "theme": {
+        "badgeEmoji": "🔥",
+        "badgeLabel": "Brick Oven",
+        "accentColor": "rose",
+        "itemSingular": "pizza slice",
+        "itemPlural": "pizza slices",
+        "visualVariant": "pizza"
+      },
+      "config": {
+        "tableLabel": "Prep Counter",
+        "containers": [
+          {
+            "id": "pizza-pan",
+            "label": "Brick Oven Pan",
+            "subtitle": "Order Target: 3/4 Pizza",
+            "icon": "🔥",
+            "targetValue": 0.75
+          }
+        ],
+        "initialPieces": [
+          { "id": "oh1", "denominator": 2, "location": "center" },
+          { "id": "oq1", "denominator": 4, "location": "center" },
+          { "id": "oq2", "denominator": 4, "location": "center" },
+          { "id": "oq3", "denominator": 4, "location": "center" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "misconceptionTriggers": [
+          {
+            "id": "pan-overflow",
+            "when": {
+              "type": "CONTAINER_SUM_EXCEEDS",
+              "containerId": "pizza-pan",
+              "maxValue": 0.75
+            },
+            "fallbackSpeech": "Whoa, that's more than 3/4 of a pizza! Tap a slice in the pan to take one off so it matches the 3/4 dashed line.",
+            "coachNote": "Too Much Pizza in Pan",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "TARGET_CONTAINER_SUM",
+          "containerId": "pizza-pan",
+          "targetValue": 0.75,
+          "singleDenomNudge": {
+            "denominator": 4,
+            "promptSpeech": "Three 1/4 slices make 3/4! Now try swapping in that giant 1/2 slice instead—what do you need alongside it to reach 3/4?",
+            "coachNote": "Prompting: Use the 1/2 Slice"
+          }
+        }
+      },
+      "pedagogy": {
+        "initialSpeech": "A customer ordered exactly 3/4 of a pepperoni pizza! Place slices into the Brick Oven Pan to hit the 3/4 line.",
+        "coachNote": "Stage 3: 1/2 + 1/4 = 3/4 Pizza",
+        "onBoardSolvedSpeech": "Awesome! You combined a 1/2 slice and a 1/4 slice to make 3/4. How did you know 1/2 plus 1/4 equals 3/4?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Socratic Probe: 1/2 + 1/4 = 3/4",
+        "boardIncompleteSpeech": "Look at the 3/4 dashed arc on the pan—which slices from the counter combine to fill up to 3/4?",
+        "boardIncompleteVisualAction": "NONE",
+        "verbalNudgeSpeech": "Imagine slicing that big 1/2 pizza slice into quarters—how many quarters is 1/2, plus one more?",
+        "verbalNudgeVisualAction": "NONE",
+        "verbalNudgeCoachNote": "Nudging: 1/2 = Two Quarters",
+        "masteryCelebrationSpeech": "Order up! Since one-half is the same as two-quarters, adding one more quarter gives us three-quarters. You're a Master Pizza Chef!",
+        "masteryVisualAction": "NONE",
+        "masteryAdvanceStage": false,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Pizza Party Mastered! (1/2 + 1/4 = 3/4)",
+        "expectedKeywords": [
+          "half",
+          "1/2",
+          "2/4",
+          "two quarter",
+          "two fourth",
+          "same",
+          "three",
+          "3/4"
+        ],
+        "llmRubric": "Goal: Reach 3/4 in the Brick Oven Pan using a 1/2 slice + 1/4 slice. Celebrate mastery once the student explains that 1/2 equals two 1/4s plus one more 1/4 equals 3/4."
+      }
+    }
+  ]
+}

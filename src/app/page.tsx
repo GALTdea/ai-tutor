@@ -11,11 +11,13 @@ import {
   VisualActionType,
 } from "@/lib/cartridge/schema";
 import { evaluateReferee } from "@/lib/cartridge/referee";
+import { loadCustomCartridges } from "@/lib/cartridge/libraryStore";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
+import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
-import { RotateCcw, KeyRound, Check } from "lucide-react";
+import { BookOpen, RotateCcw, KeyRound, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
 const ROLLING_BATCH_MS = 1800;
@@ -60,13 +62,30 @@ export default function Home() {
   const [audioProgress, setAudioProgress] = useState(0);
   const [isLoadingTutor, setIsLoadingTutor] = useState(false);
 
-  // Key Settings
+  // Key Settings & Library Modal
+  const [customCartridges, setCustomCartridges] = useState<TutorCartridge[]>([]);
+  const [showLibraryModal, setShowLibraryModal] = useState(false);
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [providerUsed, setProviderUsed] = useState<string>(
     "Scripted Socratic Engine"
   );
+
+  const allCartridges = useMemo(
+    () => [...BUILT_IN_CARTRIDGES, ...customCartridges],
+    [customCartridges]
+  );
+
+  const quickSwitchCartridges = useMemo(() => {
+    const base = allCartridges.slice(0, 3);
+    if (
+      !base.some((c) => c.manifest.id === activeCartridge.manifest.id)
+    ) {
+      return [activeCartridge, ...base.slice(0, 2)];
+    }
+    return base;
+  }, [allCartridges, activeCartridge]);
 
   // Refs for audio, abort controllers, and Action Batcher
   const recognitionRef = useRef<any>(null);
@@ -92,9 +111,10 @@ export default function Home() {
   messagesRef.current = messages;
   keysRef.current = { geminiKey, openaiKey };
 
-  // Load saved keys from localStorage on mount & start intro
+  // Load saved keys and custom cartridges from localStorage on mount & start intro
   useEffect(() => {
     if (typeof window !== "undefined") {
+      setCustomCartridges(loadCustomCartridges());
       const savedGemini = localStorage.getItem("GEMINI_KEY") || "";
       const savedOpenai = localStorage.getItem("OPENAI_KEY") || "";
       if (savedGemini) setGeminiKey(savedGemini);
@@ -631,9 +651,15 @@ export default function Home() {
           {/* Dynamic Module Switcher + Stage Stepper */}
           <div className="flex flex-wrap items-center justify-center gap-2">
             <div className="flex items-center rounded-2xl bg-white/80 p-1 tactile-card">
-              {BUILT_IN_CARTRIDGES.map((cartridge) => {
+              {quickSwitchCartridges.map((cartridge) => {
                 const isSelected =
                   cartridge.manifest.id === activeCartridge.manifest.id;
+                const shortLabel =
+                  cartridge.manifest.id === "oranges"
+                    ? "Oranges"
+                    : cartridge.manifest.id === "bars"
+                    ? "Bars"
+                    : cartridge.manifest.title.split(":")[0].slice(0, 14);
                 return (
                   <button
                     key={cartridge.manifest.id}
@@ -646,11 +672,7 @@ export default function Home() {
                         : "text-slate-400 hover:text-slate-600"
                     }`}
                   >
-                    {cartridge.manifest.icon} {cartridge.manifest.id === "oranges"
-                      ? "Oranges"
-                      : cartridge.manifest.id === "bars"
-                      ? "Bars"
-                      : cartridge.manifest.title}
+                    {cartridge.manifest.icon} {shortLabel}
                   </button>
                 );
               })}
@@ -683,6 +705,17 @@ export default function Home() {
 
           {/* Action buttons */}
           <div className="flex items-center gap-2">
+            <button
+              onClick={() => setShowLibraryModal(true)}
+              title="Browse, import, or export .tutor.json modules"
+              className="flex h-10 items-center gap-1.5 rounded-2xl bg-white px-3 text-xs font-black text-slate-700 tactile-card hover:bg-slate-50 cursor-pointer"
+            >
+              <BookOpen className="h-4 w-4 text-indigo-500" />
+              <span className="hidden sm:inline">Library</span>
+              <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-indigo-700">
+                {allCartridges.length}
+              </span>
+            </button>
             <button
               onClick={() => setShowKeyModal(true)}
               title="Configure API Keys"
@@ -755,6 +788,30 @@ export default function Home() {
           </span>
         </div>
       </footer>
+
+      {/* Module Library Modal */}
+      <ModuleLibraryModal
+        isOpen={showLibraryModal}
+        onClose={() => setShowLibraryModal(false)}
+        builtInCartridges={BUILT_IN_CARTRIDGES}
+        customCartridges={customCartridges}
+        activeCartridgeId={activeCartridge.manifest.id}
+        onSelectCartridge={(cartridge) =>
+          resetToStage(cartridge, cartridge.stages[0].stageNumber)
+        }
+        onCustomCartridgesChange={(updated) => {
+          setCustomCartridges(updated);
+          const stillExists = [...BUILT_IN_CARTRIDGES, ...updated].some(
+            (c) => c.manifest.id === activeCartridge.manifest.id
+          );
+          if (!stillExists) {
+            resetToStage(
+              BUILT_IN_CARTRIDGES[0],
+              BUILT_IN_CARTRIDGES[0].stages[0].stageNumber
+            );
+          }
+        }}
+      />
 
       {/* Keys Modal */}
       {showKeyModal && (

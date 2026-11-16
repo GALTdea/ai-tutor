@@ -68,9 +68,16 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
         "initialSpeech": "1-2 sentences spoken when the stage loads.",
         "coachNote": "Short 3-6 word pedagogical badge",
         "onBoardSolvedSpeech": "Socratic question asked as soon as the student solves the visual board.",
+        "onBoardSolvedVisualAction": "NONE",
         "boardIncompleteSpeech": "Encouraging nudge if the board isn't solved yet.",
+        "boardIncompleteVisualAction": "NONE",
         "verbalNudgeSpeech": "Gentle follow-up question if the board is solved but their verbal explanation is incomplete.",
+        "verbalNudgeVisualAction": "NONE",
         "masteryCelebrationSpeech": "Celebratory 1-2 sentences spoken when they explain the concept and unlock the next stage!",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Stage Mastered!",
         "expectedKeywords": ["size", "same", "equal", "half", "quarter"],
         "llmRubric": "Clear description of what the student must do on the board and explain verbally to master this stage."
       }
@@ -117,7 +124,7 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
     // 2) Equal total value across containers (Fair Share):
     { "type": "EQUAL_CONTAINER_SUMS", "containerIds": ["plate-a", "plate-b"], "requireCenterEmpty": true }
     // 3) Target fractional sum in a container (Recipe / Blender):
-    { "type": "TARGET_CONTAINER_SUM", "containerId": "blender", "targetValue": 0.75, "requireMixedDenominators": true }
+    { "type": "TARGET_CONTAINER_SUM", "containerId": "blender", "targetValue": 0.75 }
 }
 
 #### Option B: When `"primitive": "FRACTION_BAR_SLICER"`

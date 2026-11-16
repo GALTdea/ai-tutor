@@ -56,19 +56,19 @@
 
 ---
 
-### Phase 2: Local Module Library Modal, `.tutor.json` Import/Export & Creator Prompt Kit (MVP Complete)
-- **Status:** ⏳ Next Up (Awaiting Phase Review & Approval)
+### Phase 2: Local Module Library Modal, `.tutor.json` Import/Export & Creator Prompt Kit (MVP Complete) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-16)
 - **Recommended Model Tier:** ⚡ **Hydrogen (Medium)**
 - **Goal:** Let parents, educators, and students install custom `.tutor.json` cartridges into their browser, export existing cartridges to remix externally, and copy the AI Builder Prompt in one click.
 - **Deliverables:**
-  - [ ] `src/lib/cartridge/libraryStore.ts`: Browser `localStorage` persistence for user-installed `.tutor.json` cartridges alongside built-in cartridges.
-  - [ ] `src/components/ModuleLibraryModal.tsx`: Accessible from the top Studio Header:
+  - [x] `src/lib/cartridge/libraryStore.ts`: Browser `localStorage` persistence for user-installed `.tutor.json` cartridges alongside built-in cartridges.
+  - [x] `src/components/ModuleLibraryModal.tsx`: Accessible from the top Studio Header:
     - Browse & launch installed cartridges (Built-in + Custom Installed).
     - **"+ Import `.tutor.json`"** button (file upload or paste JSON) with friendly Zod validation error reporting.
     - **"⬇ Export `.tutor.json`"** button on any module so a parent can download it and customize it with an external AI.
-    - **"📋 Copy AI Builder Prompt"** button that copies the standalone prompt from `docs/05-cartridge-authoring-guide.md` to the clipboard.
+    - **"📋 Copy AI Builder Prompt"** button that copies the standalone prompt from `docs/05-cartridge-authoring-guide.md` (`src/lib/cartridge/builderPrompt.ts`) to the clipboard.
     - Delete button for user-imported modules.
-  - [ ] Create 1 sample custom-themed cartridge (e.g., `pizza-party.tutor.json`) to test importing and playing a remixed module end-to-end.
+  - [x] Create 1 sample custom-themed cartridge (`public/samples/pizza-party.tutor.json`) to test importing and playing a remixed module end-to-end.
 - **Verification Criteria:**
   - Importing a valid `.tutor.json` adds it to the switcher, persists across page reloads, and plays through all stages in both Scripted and Live AI modes.
   - Importing an invalid JSON file displays a clear, helpful validation error without crashing.
