@@ -3,11 +3,11 @@
 import React from "react";
 import { motion } from "framer-motion";
 import {
-  FractionDenominator,
-  OrangePiece,
-  PlateConfig,
-  getPlateTotal,
-} from "@/lib/lessonPrompt";
+  RadialContainerConfig,
+  RadialPiece,
+  ThemeTokens,
+} from "@/lib/cartridge/schema";
+import { getContainerSum } from "@/lib/cartridge/referee";
 import { Frac } from "@/components/visuals";
 
 function polarToCartesian(
@@ -32,7 +32,6 @@ function describeWedge(
 ): string {
   const span = endAngle - startAngle;
   if (span >= 359.99) {
-    // Full circle path
     return [
       `M ${cx} ${cy - r}`,
       `A ${r} ${r} 0 1 1 ${cx} ${cy + r}`,
@@ -77,23 +76,75 @@ function describeArc(
   );
 }
 
-/** Renders a single orange wedge (1/2, 1/4, or 1/8) with citrus rind, pith, and segments. */
-function CitrusWedgeLayers({
+interface VariantPalette {
+  outer: string;
+  outerStroke: string;
+  innerRing: string;
+  flesh: string;
+  lineColor: string;
+  badgeRing: string;
+  badgeText: string;
+  dropShadow: string;
+}
+
+function getVariantPalette(visualVariant?: string): VariantPalette {
+  switch (visualVariant) {
+    case "pizza":
+      return {
+        outer: "#D97706",
+        outerStroke: "#B45309",
+        innerRing: "#FDE68A",
+        flesh: "#F59E0B",
+        lineColor: "#FEF3C7",
+        badgeRing: "ring-amber-400",
+        badgeText: "text-amber-950",
+        dropShadow: "drop-shadow-[0_4px_6px_rgba(180,83,9,0.22)]",
+      };
+    case "pie":
+      return {
+        outer: "#B45309",
+        outerStroke: "#78350F",
+        innerRing: "#FDE68A",
+        flesh: "#FB7185",
+        lineColor: "#FFE4E6",
+        badgeRing: "ring-rose-300",
+        badgeText: "text-rose-950",
+        dropShadow: "drop-shadow-[0_4px_6px_rgba(225,29,72,0.22)]",
+      };
+    case "citrus":
+    default:
+      return {
+        outer: "#F97316",
+        outerStroke: "#EA580C",
+        innerRing: "#FFFBEB",
+        flesh: "#FB923C",
+        lineColor: "#FFFBEB",
+        badgeRing: "ring-orange-300",
+        badgeText: "text-orange-900",
+        dropShadow: "drop-shadow-[0_4px_6px_rgba(234,88,12,0.22)]",
+      };
+  }
+}
+
+/** Renders a single radial fraction wedge (e.g., 1/2, 1/4, 1/8) styled by visualVariant. */
+function RadialWedgeLayers({
   startAngle,
   endAngle,
   denominator,
   showBadge = true,
+  visualVariant,
 }: {
   startAngle: number;
   endAngle: number;
-  denominator: FractionDenominator;
+  denominator: number;
   showBadge?: boolean;
+  visualVariant?: string;
 }) {
+  const palette = getVariantPalette(visualVariant);
   const sweepAngle = endAngle - startAngle;
   const midAngle = startAngle + sweepAngle / 2;
   const labelPos = polarToCartesian(50, 50, 23, midAngle);
 
-  // Subtle inner segment lines every 45 degrees inside the wedge
   const segmentAngles: number[] = [];
   for (let a = startAngle + 45; a < endAngle - 1; a += 45) {
     segmentAngles.push(a);
@@ -101,23 +152,23 @@ function CitrusWedgeLayers({
 
   return (
     <g>
-      {/* Outer Rind */}
+      {/* Outer Rind / Crust */}
       <path
         d={describeWedge(50, 50, 44, startAngle, endAngle)}
-        fill="#F97316"
-        stroke="#EA580C"
+        fill={palette.outer}
+        stroke={palette.outerStroke}
         strokeWidth="1.5"
         strokeLinejoin="round"
       />
-      {/* White Pith */}
+      {/* Pith / Inner Crust Ring */}
       <path
         d={describeWedge(50, 50, 40, startAngle, endAngle)}
-        fill="#FFFBEB"
+        fill={palette.innerRing}
       />
-      {/* Juicy Flesh */}
+      {/* Main Wedge Fill */}
       <path
         d={describeWedge(50, 50, 36.5, startAngle, endAngle)}
-        fill="#FB923C"
+        fill={palette.flesh}
       />
       {/* Segment Membrane Lines */}
       {segmentAngles.map((angle) => {
@@ -129,15 +180,15 @@ function CitrusWedgeLayers({
             y1={50}
             x2={outer.x}
             y2={outer.y}
-            stroke="#FFFBEB"
+            stroke={palette.lineColor}
             strokeWidth="1.2"
             strokeLinecap="round"
             opacity={0.75}
           />
         );
       })}
-      {/* Center Pith Dot */}
-      <circle cx={50} cy={50} r={2.2} fill="#FFFBEB" />
+      {/* Center Dot */}
+      <circle cx={50} cy={50} r={2.2} fill={palette.lineColor} />
 
       {/* Fraction Badge */}
       {showBadge && (
@@ -149,7 +200,9 @@ function CitrusWedgeLayers({
           className="pointer-events-none"
         >
           <div className="flex h-full w-full items-center justify-center">
-            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white/95 text-orange-900 shadow-sm ring-1 ring-orange-300">
+            <span
+              className={`flex h-6 w-6 items-center justify-center rounded-full bg-white/95 shadow-sm ring-1 ${palette.badgeRing} ${palette.badgeText}`}
+            >
               <Frac n={1} d={denominator} size="sm" />
             </span>
           </div>
@@ -159,8 +212,9 @@ function CitrusWedgeLayers({
   );
 }
 
-export interface OrangeSliceProps {
-  denominator: FractionDenominator;
+export interface RadialSliceProps {
+  denominator: number;
+  theme: ThemeTokens;
   size?: number;
   selected?: boolean;
   onClick?: () => void;
@@ -169,12 +223,14 @@ export interface OrangeSliceProps {
 
 export function OrangeSlice({
   denominator,
+  theme,
   size = 110,
   selected = false,
   onClick,
   showBadge = true,
-}: OrangeSliceProps) {
+}: RadialSliceProps) {
   const sweepAngle = 360 / denominator;
+  const palette = getVariantPalette(theme.visualVariant);
 
   return (
     <motion.button
@@ -182,25 +238,25 @@ export function OrangeSlice({
       onClick={onClick}
       whileHover={{ scale: 1.07, y: -3 }}
       whileTap={{ scale: 0.94 }}
-      className={`relative flex items-center justify-center rounded-2xl p-1.5 transition-all cursor-pointer focus:outline-none ${
-        selected
+      className={`relative flex items-center justify-center rounded-2xl p-1.5 transition-all cursor-pointer focus:outline-none ${selected
           ? "bg-amber-100 ring-4 ring-amber-400 shadow-lg"
           : "hover:bg-white/70"
-      }`}
+        }`}
       style={{ width: size + 12, height: size + 12 }}
-      aria-label={`1/${denominator} orange slice`}
+      aria-label={`1/${denominator} ${theme.itemSingular}`}
     >
       <svg
         viewBox="0 0 100 100"
         width={size}
         height={size}
-        className="drop-shadow-[0_4px_6px_rgba(234,88,12,0.22)]"
+        className={palette.dropShadow}
       >
-        <CitrusWedgeLayers
+        <RadialWedgeLayers
           startAngle={0}
           endAngle={sweepAngle}
           denominator={denominator}
           showBadge={showBadge}
+          visualVariant={theme.visualVariant}
         />
       </svg>
     </motion.button>
@@ -208,8 +264,9 @@ export function OrangeSlice({
 }
 
 export interface PlateContainerProps {
-  config: PlateConfig;
-  piecesOnPlate: OrangePiece[];
+  config: RadialContainerConfig;
+  theme: ThemeTokens;
+  piecesOnPlate: RadialPiece[];
   isTargetHighlighted: boolean;
   onPlateClick: () => void;
   onPieceClick: (pieceId: string) => void;
@@ -218,6 +275,7 @@ export interface PlateContainerProps {
 
 export function PlateContainer({
   config,
+  theme,
   piecesOnPlate,
   isTargetHighlighted,
   onPlateClick,
@@ -225,9 +283,8 @@ export function PlateContainer({
   onDropPiece,
 }: PlateContainerProps) {
   const [isDragOver, setIsDragOver] = React.useState(false);
-  const total = getPlateTotal(piecesOnPlate, config.id);
+  const total = getContainerSum(piecesOnPlate, config.id);
 
-  // Compute radial angles for packed slices on the plate
   let runningAngle = 0;
   const packedSlices = piecesOnPlate.map((piece) => {
     const startAngle = runningAngle;
@@ -237,10 +294,12 @@ export function PlateContainer({
     return { piece, startAngle, endAngle };
   });
 
-  const isBlender = config.id === "blender";
+  const hasTarget = config.targetValue !== undefined;
   const targetReached =
-    config.targetValue !== undefined &&
-    Math.abs(total - config.targetValue) < 0.001;
+    hasTarget && Math.abs(total - (config.targetValue ?? 0)) < 0.001;
+  const targetArcDegrees = hasTarget
+    ? Math.min(359.9, Math.max(10, (config.targetValue ?? 0) * 360))
+    : 0;
 
   return (
     <div
@@ -258,15 +317,14 @@ export function PlateContainer({
           onDropPiece(pieceId);
         }
       }}
-      className={`flex flex-col items-center rounded-[28px] bg-white p-5 transition-all ${
-        isDragOver || isTargetHighlighted
+      className={`flex flex-col items-center rounded-[28px] bg-white p-5 transition-all ${isDragOver || isTargetHighlighted
           ? "border-[3px] border-amber-400 shadow-[0_8px_0_#F59E0B44,0_0_0_6px_#FDE68A66] cursor-pointer"
           : targetReached
-          ? "border-[3px] border-emerald-400 shadow-[0_6px_0_#10B98133]"
-          : "border-2 border-[#E7E2D8] tactile-card"
-      }`}
+            ? "border-[3px] border-emerald-400 shadow-[0_6px_0_#10B98133]"
+            : "border-2 border-[#E7E2D8] tactile-card"
+        }`}
     >
-      {/* Plate Header */}
+      {/* Container Header */}
       <div className="mb-3 flex w-full items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {config.icon && <span className="text-xl">{config.icon}</span>}
@@ -282,38 +340,35 @@ export function PlateContainer({
           </div>
         </div>
 
-        {/* Live Total Pill */}
+        {/* Live Count Pill */}
         <span
-          className={`rounded-full px-3 py-1 text-xs font-black ${
-            targetReached
+          className={`rounded-full px-3 py-1 text-xs font-black ${targetReached
               ? "bg-emerald-100 text-emerald-700"
               : piecesOnPlate.length > 0
-              ? "bg-amber-100 text-amber-800"
-              : "bg-slate-100 text-slate-400"
-          }`}
+                ? "bg-amber-100 text-amber-800"
+                : "bg-slate-100 text-slate-400"
+            }`}
         >
           {piecesOnPlate.length}{" "}
           {piecesOnPlate.length === 1 ? "piece" : "pieces"}
         </span>
       </div>
 
-      {/* Circular Ceramic Plate / Blender Top View */}
+      {/* Circular Container / Target Top View */}
       <div
-        className={`relative flex h-52 w-52 items-center justify-center rounded-full border-4 shadow-inner transition-colors ${
-          isBlender
+        className={`relative flex h-52 w-52 items-center justify-center rounded-full border-4 shadow-inner transition-colors ${hasTarget
             ? "border-slate-300 bg-slate-50"
             : "border-slate-200 bg-[#FCFBF8]"
-        }`}
+          }`}
       >
-        {/* 1-Whole Orange Ghost Circle */}
         <div className="relative flex h-[168px] w-[168px] items-center justify-center rounded-full border-2 border-dashed border-amber-300/80">
           {piecesOnPlate.length === 0 && (
             <span className="pointer-events-none text-center text-xs font-bold text-slate-300 px-4">
               {isTargetHighlighted
                 ? "Tap here to drop!"
-                : isBlender
-                ? "3/4 Orange Target"
-                : "1 Whole Orange"}
+                : hasTarget
+                  ? config.subtitle || "Target Area"
+                  : "1 Whole"}
             </span>
           )}
 
@@ -322,10 +377,9 @@ export function PlateContainer({
             viewBox="0 0 100 100"
             className="absolute inset-0 h-full w-full overflow-visible"
           >
-            {/* Optional 3/4 Target Arc for Blender */}
-            {isBlender && (
+            {hasTarget && (
               <path
-                d={describeArc(50, 50, 46, 0, 270)}
+                d={describeArc(50, 50, 46, 0, targetArcDegrees)}
                 fill="none"
                 stroke={targetReached ? "#10B981" : "#F59E0B"}
                 strokeWidth="3"
@@ -343,11 +397,12 @@ export function PlateContainer({
                 }}
                 className="cursor-pointer transition-opacity hover:opacity-85"
               >
-                <CitrusWedgeLayers
+                <RadialWedgeLayers
                   startAngle={startAngle}
                   endAngle={endAngle}
                   denominator={piece.denominator}
                   showBadge={true}
+                  visualVariant={theme.visualVariant}
                 />
               </g>
             ))}
@@ -358,10 +413,10 @@ export function PlateContainer({
       {/* Helper footer */}
       <p className="mt-3 text-[11px] font-bold text-slate-400">
         {piecesOnPlate.length > 0
-          ? "Tap any slice on the plate to put it back"
+          ? `Tap any ${theme.itemSingular} on the plate to put it back`
           : isTargetHighlighted
-          ? "Tap plate to place selected slice"
-          : "Drag or tap slices to place here"}
+            ? `Tap to place selected ${theme.itemSingular}`
+            : `Drag or tap ${theme.itemPlural} to place here`}
       </p>
     </div>
   );

@@ -2,71 +2,96 @@
 
 import React from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Frac, SceneHeader, PIECE_COLORS, PieceColor } from "@/components/visuals";
-import type { SceneProps } from "./JiuJitsuScene";
+import {
+  Frac,
+  SceneHeader,
+  PIECE_COLORS,
+  PieceColor,
+} from "@/components/visuals";
+import type { FractionBarSceneProps } from "./JiuJitsuScene";
 
-const BOWL_H = 220; // outer height in px
-const BORDER = 5; // glass thickness in px
+const BOWL_H = 220;
+const BORDER = 5;
 const INNER_H = BOWL_H - BORDER * 2;
 
-/** Stage 3 — Choco's water bowls: 1/2 + 1/3 → 3/6 + 2/6 = 5/6. */
-export function WaterBowlScene({ board, update, onAction }: SceneProps) {
-  const topParts = 2 * board.bowlTopSubdivisions;
-  const botParts = 3 * board.bowlBottomSubdivisions;
-  const topFilled = board.bowlTopSubdivisions;
-  const botFilled = board.bowlBottomSubdivisions;
+/** Dual-bar / Liquid Container Slicer primitive scene (e.g., 1/2 + 1/3 -> 3/6 + 2/6 = 5/6). */
+export function WaterBowlScene({
+  stage,
+  board,
+  update,
+  onAction,
+}: FractionBarSceneProps) {
+  const { config, theme } = stage;
+  const { barA, barB } = config;
+
+  const topParts = barA.baseDenominator * board.barASubdivisions;
+  const botParts = barB.baseDenominator * board.barBSubdivisions;
+  const topFilled = board.barASubdivisions;
+  const botFilled = board.barBSubdivisions;
   const matched = topParts === botParts;
 
   const setTop = (v: number) => {
-    if (v < 1 || v > 4 || board.bowlCombined) return;
-    update({ bowlTopSubdivisions: v, showRedGuideWire: false });
-    onAction(`Cut the "before walk" bowl into ${2 * v} equal parts (now ${v}/${2 * v}); the other bowl has ${botParts} parts`);
+    if (v < 1 || v > barA.maxSubdivisions || board.combinedInTarget) return;
+    update({ barASubdivisions: v, showAlignmentWire: false });
+    onAction(
+      `Cut the "${barA.label}" container into ${barA.baseDenominator * v} equal parts (now ${v}/${barA.baseDenominator * v
+      }); the other container has ${botParts} parts`
+    );
   };
+
   const setBot = (v: number) => {
-    if (v < 1 || v > 4 || board.bowlCombined) return;
-    update({ bowlBottomSubdivisions: v, showRedGuideWire: false });
-    onAction(`Cut the "after walk" bowl into ${3 * v} equal parts (now ${v}/${3 * v}); the other bowl has ${topParts} parts`);
+    if (v < 1 || v > barB.maxSubdivisions || board.combinedInTarget) return;
+    update({ barBSubdivisions: v, showAlignmentWire: false });
+    onAction(
+      `Cut the "${barB.label}" container into ${barB.baseDenominator * v} equal parts (now ${v}/${barB.baseDenominator * v
+      }); the other container has ${topParts} parts`
+    );
   };
 
   const pour = () => {
     if (!matched) return;
-    update({ bowlCombined: !board.bowlCombined });
+    const next = !board.combinedInTarget;
+    update({ combinedInTarget: next });
     onAction(
-      board.bowlCombined
-        ? "Emptied the total bowl"
-        : `Poured both bowls together: ${topFilled}/${topParts} blue plus ${botFilled}/${botParts} green`
+      next
+        ? `Poured both together into ${config.targetCombinedLabel}: ${topFilled}/${topParts} plus ${botFilled}/${botParts}`
+        : `Emptied ${config.targetCombinedLabel}`
     );
   };
 
   return (
     <div className="w-full max-w-4xl space-y-6">
-      <SceneHeader emoji="🐶" title="Choco's water bowls" subtitle="Cut both bowls until their lines match up!" />
+      <SceneHeader
+        emoji={theme.badgeEmoji}
+        title={stage.title}
+        subtitle={stage.subtitle}
+      />
 
       <div className="flex flex-col items-center gap-8 md:flex-row md:items-start md:justify-center">
         {/* The two bowls + alignment lasers */}
         <div className="relative flex gap-10 md:gap-14">
           <BowlColumn
-            title="Before walk"
-            emoji="🌤️"
+            title={barA.label}
+            emoji={barA.icon || "🌤️"}
             parts={topParts}
             filled={topFilled}
-            color="blue"
-            onLess={() => setTop(board.bowlTopSubdivisions - 1)}
-            onMore={() => setTop(board.bowlTopSubdivisions + 1)}
-            locked={board.bowlCombined}
+            color={barA.color}
+            onLess={() => setTop(board.barASubdivisions - 1)}
+            onMore={() => setTop(board.barASubdivisions + 1)}
+            locked={board.combinedInTarget}
           />
           <BowlColumn
-            title="After walk"
-            emoji="🌙"
+            title={barB.label}
+            emoji={barB.icon || "🌙"}
             parts={botParts}
             filled={botFilled}
-            color="green"
-            onLess={() => setBot(board.bowlBottomSubdivisions - 1)}
-            onMore={() => setBot(board.bowlBottomSubdivisions + 1)}
-            locked={board.bowlCombined}
+            color={barB.color}
+            onLess={() => setBot(board.barBSubdivisions - 1)}
+            onMore={() => setBot(board.barBSubdivisions + 1)}
+            locked={board.combinedInTarget}
           />
 
-          {/* Laser lines spanning both bowls */}
+          {/* Laser lines spanning both containers */}
           <div
             className="pointer-events-none absolute left-[-12px] right-[-12px]"
             style={{ top: 44 + 12 + BORDER, height: INNER_H }}
@@ -85,7 +110,7 @@ export function WaterBowlScene({ board, update, onAction }: SceneProps) {
                   />
                 ))}
               {!matched &&
-                board.showRedGuideWire &&
+                board.showAlignmentWire &&
                 Array.from({ length: topParts - 1 }).map((_, k) => (
                   <motion.div
                     key={`r-${topParts}-${k}`}
@@ -103,30 +128,39 @@ export function WaterBowlScene({ board, update, onAction }: SceneProps) {
         {/* Result */}
         <div className="flex flex-col items-center gap-3">
           <div className="flex h-11 items-center gap-2 text-base font-black text-slate-600">
-            <span>🥣</span> Total Choco drank
+            <span>🥣</span> {config.targetCombinedLabel}
           </div>
           <Bowl
             parts={matched ? topParts : 1}
             layers={
-              board.bowlCombined
+              board.combinedInTarget
                 ? [
-                    { count: topFilled, color: "blue" },
-                    { count: botFilled, color: "green" },
-                  ]
+                  { count: topFilled, color: barA.color },
+                  { count: botFilled, color: barB.color },
+                ]
                 : []
             }
             showTicks={matched}
           />
           <div className="min-h-[56px] flex items-center">
-            {board.bowlCombined ? (
+            {board.combinedInTarget ? (
               <motion.div
                 initial={{ scale: 0.6, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
                 className="flex items-center gap-2 rounded-2xl bg-emerald-100 px-4 py-2 text-lg font-black text-emerald-700"
               >
-                <span className="text-blue-600"><Frac n={topFilled} d={topParts} /></span>+
-                <span className="text-emerald-600"><Frac n={botFilled} d={botParts} /></span>=
-                <motion.span animate={{ scale: [1, 1.15, 1] }} transition={{ repeat: Infinity, duration: 1.8 }}>
+                <span style={{ color: PIECE_COLORS[barA.color].dark }}>
+                  <Frac n={topFilled} d={topParts} />
+                </span>
+                +
+                <span style={{ color: PIECE_COLORS[barB.color].dark }}>
+                  <Frac n={botFilled} d={botParts} />
+                </span>
+                =
+                <motion.span
+                  animate={{ scale: [1, 1.15, 1] }}
+                  transition={{ repeat: Infinity, duration: 1.8 }}
+                >
                   ?
                 </motion.span>
               </motion.div>
@@ -134,9 +168,10 @@ export function WaterBowlScene({ board, update, onAction }: SceneProps) {
               <button
                 onClick={pour}
                 disabled={!matched}
-                className={`rounded-2xl px-5 py-3 text-base font-black transition-opacity ${
-                  matched ? "tactile-btn-emerald text-emerald-950" : "tactile-card text-slate-400 cursor-not-allowed"
-                }`}
+                className={`rounded-2xl px-5 py-3 text-base font-black transition-opacity ${matched
+                    ? "tactile-btn-emerald text-emerald-950 cursor-pointer"
+                    : "tactile-card text-slate-400 cursor-not-allowed"
+                  }`}
               >
                 {matched ? "🫗 Pour them together" : "🔒 Match the lines first"}
               </button>
@@ -145,18 +180,19 @@ export function WaterBowlScene({ board, update, onAction }: SceneProps) {
         </div>
       </div>
 
-      {/* Match status chip */}
+      {/* Match status chip (0ms Deterministic Referee feedback) */}
       <div className="flex justify-center">
         <motion.div
           key={matched ? "yes" : `no-${topParts}-${botParts}`}
           initial={{ y: 8, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className={`rounded-full px-5 py-2 text-sm md:text-base font-black ${
-            matched ? "bg-emerald-500 text-white shadow-[0_4px_0_#047857]" : "bg-white text-slate-600 tactile-card"
-          }`}
+          className={`rounded-full px-5 py-2 text-sm md:text-base font-black ${matched
+              ? "bg-emerald-500 text-white shadow-[0_4px_0_#047857]"
+              : "bg-white text-slate-600 tactile-card"
+            }`}
         >
           {matched
-            ? `✨ Perfect match — both bowls are cut into ${topParts} equal parts!`
+            ? `✨ Perfect match — both are cut into ${topParts} equal parts!`
             : `${topParts} parts vs ${botParts} parts — the lines don't match yet`}
         </motion.div>
       </div>
@@ -186,18 +222,27 @@ function BowlColumn({
   const c = PIECE_COLORS[color];
   return (
     <div className="flex flex-col items-center gap-3">
-      <div className="flex h-11 items-center gap-2 text-base font-black" style={{ color: c.dark }}>
+      <div
+        className="flex h-11 items-center gap-2 text-base font-black"
+        style={{ color: c.dark }}
+      >
         <span>{emoji}</span>
         {title}
-        <span className="ml-1"><Frac n={filled} d={parts} /></span>
+        <span className="ml-1">
+          <Frac n={filled} d={parts} />
+        </span>
       </div>
       <Bowl parts={parts} layers={[{ count: filled, color }]} showTicks />
       <div className="flex items-center gap-2">
-        <RoundBtn onClick={onLess} disabled={locked} label="Fewer cuts">−</RoundBtn>
+        <RoundBtn onClick={onLess} disabled={locked} label="Fewer cuts">
+          −
+        </RoundBtn>
         <span className="min-w-[70px] text-center text-sm font-black text-slate-600">
           {parts} parts
         </span>
-        <RoundBtn onClick={onMore} disabled={locked} label="More cuts">✂️</RoundBtn>
+        <RoundBtn onClick={onMore} disabled={locked} label="More cuts">
+          ✂️
+        </RoundBtn>
       </div>
     </div>
   );
@@ -221,14 +266,13 @@ function RoundBtn({
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-xl font-black text-slate-700 tactile-card disabled:opacity-40"
+      className="flex h-12 w-12 items-center justify-center rounded-full bg-white text-xl font-black text-slate-700 tactile-card disabled:opacity-40 cursor-pointer"
     >
       {children}
     </motion.button>
   );
 }
 
-/** A glass bowl/beaker with animated water layers and cut lines. */
 function Bowl({
   parts,
   layers,
@@ -245,10 +289,10 @@ function Bowl({
       style={{
         height: BOWL_H,
         border: `${BORDER}px solid #DCEBFA`,
-        boxShadow: "0 10px 0 #DCEBFA, 0 18px 30px rgba(59,130,246,0.12), inset 0 0 0 2px rgba(255,255,255,0.8)",
+        boxShadow:
+          "0 10px 0 #DCEBFA, 0 18px 30px rgba(59,130,246,0.12), inset 0 0 0 2px rgba(255,255,255,0.8)",
       }}
     >
-      {/* Water layers */}
       {layers.map((layer, idx) => {
         const c = PIECE_COLORS[layer.color];
         const bottom = (offset / parts) * 100;
@@ -260,20 +304,34 @@ function Bowl({
             key={`${layer.color}-${idx}`}
             initial={{ height: 0 }}
             animate={{ height: `${h}%` }}
-            transition={{ type: "spring", stiffness: 90, damping: 16, delay: idx * 0.5 }}
+            transition={{
+              type: "spring",
+              stiffness: 90,
+              damping: 16,
+              delay: idx * 0.5,
+            }}
             className="absolute left-0 right-0"
-            style={{ bottom: `${bottom}%`, background: `linear-gradient(180deg, ${c.light}, ${c.base})` }}
+            style={{
+              bottom: `${bottom}%`,
+              background: `linear-gradient(180deg, ${c.light}, ${c.base})`,
+            }}
           >
             {isTop && (
-              <svg className="absolute -top-[9px] left-0 h-[10px] w-[200%] animate-wave" viewBox="0 0 200 10" preserveAspectRatio="none">
-                <path d="M0 5 Q 12.5 0 25 5 T 50 5 T 75 5 T 100 5 T 125 5 T 150 5 T 175 5 T 200 5 V10 H0 Z" fill={c.light} />
+              <svg
+                className="absolute -top-[9px] left-0 h-[10px] w-[200%] animate-wave"
+                viewBox="0 0 200 10"
+                preserveAspectRatio="none"
+              >
+                <path
+                  d="M0 5 Q 12.5 0 25 5 T 50 5 T 75 5 T 100 5 T 125 5 T 150 5 T 175 5 T 200 5 V10 H0 Z"
+                  fill={c.light}
+                />
               </svg>
             )}
           </motion.div>
         );
       })}
 
-      {/* Cut lines */}
       {showTicks &&
         Array.from({ length: Math.max(parts - 1, 0) }).map((_, k) => (
           <motion.div
@@ -286,7 +344,6 @@ function Bowl({
           />
         ))}
 
-      {/* Glass shine */}
       <div className="pointer-events-none absolute left-3 top-4 h-[70%] w-3 rounded-full bg-white/70" />
     </div>
   );

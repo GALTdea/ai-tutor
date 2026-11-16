@@ -1,38 +1,57 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
+import { BUILT_IN_CARTRIDGES } from "@/cartridges";
 import {
-  BoardState,
-  ModuleId,
-  ORANGE_STAGE_METADATA,
-  StageNumber,
-  STAGE_METADATA,
-  getInitialBoardState,
-  getInitialOrangePieces,
-  TutorResponse,
-} from "@/lib/lessonPrompt";
+  createInitialPrimitiveState,
+  PrimitiveBoardState,
+  StageSpec,
+  TutorCartridge,
+  TutorTurnResponse,
+  VisualActionType,
+} from "@/lib/cartridge/schema";
+import { evaluateReferee } from "@/lib/cartridge/referee";
 import { normalizeMathForSpeech } from "@/lib/speech";
-import { FractionSortingPlate } from "@/components/scenes/FractionSortingPlate";
-import { JiuJitsuScene } from "@/components/scenes/JiuJitsuScene";
-import { WaterBowlScene } from "@/components/scenes/WaterBowlScene";
-import { MathBotScene } from "@/components/scenes/MathBotScene";
+import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
 import { RotateCcw, KeyRound, Check } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
+const ROLLING_BATCH_MS = 1800;
+const MILESTONE_BATCH_MS = 650;
+
 export default function Home() {
-  const [boardState, setBoardState] = useState<BoardState>(
-    getInitialBoardState(1)
+  const [activeCartridge, setActiveCartridge] = useState<TutorCartridge>(
+    BUILT_IN_CARTRIDGES[0]
   );
+  const [stageNumber, setStageNumber] = useState<number>(
+    BUILT_IN_CARTRIDGES[0].stages[0].stageNumber
+  );
+  const [primitiveState, setPrimitiveState] = useState<PrimitiveBoardState>(() =>
+    createInitialPrimitiveState(BUILT_IN_CARTRIDGES[0].stages[0])
+  );
+
+  const activeStage: StageSpec = useMemo(
+    () =>
+      activeCartridge.stages.find((s) => s.stageNumber === stageNumber) ||
+      activeCartridge.stages[0],
+    [activeCartridge, stageNumber]
+  );
+
+  const refereeResult = useMemo(
+    () => evaluateReferee(activeStage, primitiveState),
+    [activeStage, primitiveState]
+  );
+
   const [messages, setMessages] = useState<
     { role: "user" | "assistant"; content: string }[]
   >([]);
   const [currentSpeech, setCurrentSpeech] = useState<string>(
-    ORANGE_STAGE_METADATA[1].initialSpeech
+    BUILT_IN_CARTRIDGES[0].stages[0].pedagogy.initialSpeech
   );
   const [coachNote, setCoachNote] = useState<string | undefined>(
-    "Submodule 1: Like-Size Grouping"
+    BUILT_IN_CARTRIDGES[0].stages[0].pedagogy.coachNote
   );
 
   const [isListening, setIsListening] = useState(false);
@@ -49,9 +68,29 @@ export default function Home() {
     "Scripted Socratic Engine"
   );
 
+  // Refs for audio, abort controllers, and Action Batcher
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressAnimRef = useRef<number | null>(null);
+  const isSpeakingRef = useRef(false);
+
+  const tutorAbortRef = useRef<AbortController | null>(null);
+  const voiceAbortRef = useRef<AbortController | null>(null);
+  const pendingActionsRef = useRef<string[]>([]);
+  const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Latest-state refs so async Action Batcher flushes never read stale closures
+  const activeCartridgeRef = useRef(activeCartridge);
+  const activeStageRef = useRef(activeStage);
+  const primitiveStateRef = useRef(primitiveState);
+  const messagesRef = useRef(messages);
+  const keysRef = useRef({ geminiKey, openaiKey });
+
+  activeCartridgeRef.current = activeCartridge;
+  activeStageRef.current = activeStage;
+  primitiveStateRef.current = primitiveState;
+  messagesRef.current = messages;
+  keysRef.current = { geminiKey, openaiKey };
 
   // Load saved keys from localStorage on mount & start intro
   useEffect(() => {
@@ -62,12 +101,50 @@ export default function Home() {
       if (savedOpenai) setOpenaiKey(savedOpenai);
 
       const timer = setTimeout(() => {
-        speakText(ORANGE_STAGE_METADATA[1].initialSpeech, savedOpenai, savedGemini);
+        speakText(
+          BUILT_IN_CARTRIDGES[0].stages[0].pedagogy.initialSpeech,
+          savedOpenai,
+          savedGemini
+        );
       }, 600);
 
-      return () => clearTimeout(timer);
+      return () => {
+        clearTimeout(timer);
+        if (batchTimerRef.current) clearTimeout(batchTimerRef.current);
+        abortInFlightRequestsAndAudio();
+      };
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const stopAudioPlayback = () => {
+    isSpeakingRef.current = false;
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current = null;
+    }
+    if (progressAnimRef.current) {
+      cancelAnimationFrame(progressAnimRef.current);
+      progressAnimRef.current = null;
+    }
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    setIsPlayingAudio(false);
+  };
+
+  const abortInFlightRequestsAndAudio = () => {
+    if (tutorAbortRef.current) {
+      tutorAbortRef.current.abort();
+      tutorAbortRef.current = null;
+    }
+    if (voiceAbortRef.current) {
+      voiceAbortRef.current.abort();
+      voiceAbortRef.current = null;
+    }
+    stopAudioPlayback();
+    setIsLoadingTutor(false);
+  };
 
   const speakText = async (
     rawText: string,
@@ -76,41 +153,44 @@ export default function Home() {
   ) => {
     if (!rawText) return;
 
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current = null;
+    stopAudioPlayback();
+    if (voiceAbortRef.current) {
+      voiceAbortRef.current.abort();
     }
-    if (progressAnimRef.current) {
-      cancelAnimationFrame(progressAnimRef.current);
-    }
-    if (typeof window !== "undefined" && "speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-    }
+    const controller = new AbortController();
+    voiceAbortRef.current = controller;
 
+    isSpeakingRef.current = true;
     setIsPlayingAudio(true);
     setAudioProgress(0);
 
-    const activeOpenai = (overrideOpenai ?? openaiKey).trim();
-    const activeGemini = (overrideGemini ?? geminiKey).trim();
+    const activeOpenai = (overrideOpenai ?? keysRef.current.openaiKey).trim();
+    const activeGemini = (overrideGemini ?? keysRef.current.geminiKey).trim();
+    const voice = activeCartridgeRef.current.tutorPersona.voice || "coral";
 
-    // 1. Try backend high-fidelity TTS (OpenAI gpt-4o-mini-tts/nova or Gemini Aoede)
+    // 1. Try backend high-fidelity TTS (OpenAI or Gemini)
     if (activeOpenai || activeGemini) {
       try {
         const res = await fetch("/api/voice", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             text: rawText,
             openaiKey: activeOpenai,
             geminiKey: activeGemini,
-            voice: "coral",
+            voice,
           }),
         });
+
+        if (controller.signal.aborted) return;
 
         if (res.ok) {
           const contentType = res.headers.get("content-type") || "";
           if (contentType.includes("audio")) {
             const blob = await res.blob();
+            if (controller.signal.aborted) return;
+
             const url = URL.createObjectURL(blob);
             const audio = new Audio(url);
             audioRef.current = audio;
@@ -121,28 +201,36 @@ export default function Home() {
               }
             };
             audio.onended = () => {
+              isSpeakingRef.current = false;
               setIsPlayingAudio(false);
               setAudioProgress(1);
+              URL.revokeObjectURL(url);
             };
             audio.onerror = () => {
-              fallbackBrowserTTS(rawText);
+              URL.revokeObjectURL(url);
+              if (!controller.signal.aborted) {
+                fallbackBrowserTTS(rawText);
+              }
             };
 
             await audio.play();
             return;
           }
         }
-      } catch (e) {
+      } catch (e: any) {
+        if (e?.name === "AbortError") return;
         console.warn("TTS API failed, falling back to browser:", e);
       }
     }
 
-    // 2. Fallback to browser SpeechSynthesis (with normalized math words)
-    fallbackBrowserTTS(rawText);
+    if (!controller.signal.aborted) {
+      fallbackBrowserTTS(rawText);
+    }
   };
 
   const fallbackBrowserTTS = (text: string) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       return;
     }
@@ -151,7 +239,6 @@ export default function Home() {
     utterance.rate = 1.0;
     utterance.pitch = 1.08;
 
-    // Pick a natural English voice if present
     const voices = window.speechSynthesis.getVoices();
     const friendlyVoice = voices.find(
       (v) =>
@@ -163,24 +250,26 @@ export default function Home() {
     );
     if (friendlyVoice) utterance.voice = friendlyVoice;
 
-    // Fake smooth progress for karaoke readout
     const approxDurationMs = Math.max(1600, clean.split(/\s+/).length * 360);
     const start = performance.now();
     const tick = () => {
+      if (!isSpeakingRef.current) return;
       const elapsed = performance.now() - start;
       const frac = Math.min(1, elapsed / approxDurationMs);
       setAudioProgress(frac);
-      if (frac < 1 && isPlayingAudio) {
+      if (frac < 1) {
         progressAnimRef.current = requestAnimationFrame(tick);
       }
     };
     progressAnimRef.current = requestAnimationFrame(tick);
 
     utterance.onend = () => {
+      isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
     };
     utterance.onerror = () => {
+      isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
     };
@@ -196,7 +285,9 @@ export default function Home() {
       (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert("Speech recognition isn't available in this browser. You can click 'Type instead' below!");
+      alert(
+        "Speech recognition isn't available in this browser. You can click 'Type instead' below!"
+      );
       return;
     }
 
@@ -207,14 +298,13 @@ export default function Home() {
     }
 
     try {
-      if (audioRef.current) audioRef.current.pause();
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-      setIsPlayingAudio(false);
+      abortInFlightRequestsAndAudio();
 
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
       recognition.interimResults = true;
-      recognition.lang = "en-US";
+      recognition.lang =
+        activeCartridgeRef.current.tutorPersona.language || "en-US";
 
       recognition.onstart = () => {
         setIsListening(true);
@@ -231,7 +321,7 @@ export default function Home() {
         if (event.results[0].isFinal) {
           setIsListening(false);
           setInterimText("");
-          handleSendStudentInput(transcript);
+          handleImmediateStudentInput(transcript);
         }
       };
 
@@ -250,108 +340,90 @@ export default function Home() {
     }
   };
 
-  // Socratic Turn: Send child's input or screen action to AI
-  const handleSendStudentInput = async (
-    inputText: string,
-    overrideBoard?: BoardState
-  ) => {
-    const currentBoard = overrideBoard || boardState;
-    const newMessages = [
-      ...messages,
-      { role: "user" as const, content: inputText },
-    ];
-    setMessages(newMessages);
-    setIsLoadingTutor(true);
+  // Applies a validated VisualAction or stage change onto PrimitiveBoardState
+  const applyTutorOutcome = (data: TutorTurnResponse) => {
+    const cartridge = activeCartridgeRef.current;
+    const currentStage = activeStageRef.current;
+    const currentBoard = primitiveStateRef.current;
+    const latestReferee = evaluateReferee(currentStage, currentBoard);
 
-    try {
-      const res = await fetch("/api/tutor", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: newMessages,
-          boardState: currentBoard,
-          geminiKey,
-          openaiKey,
-          provider: geminiKey ? "gemini" : openaiKey ? "openai" : "gemini",
-        }),
-      });
+    // Client-side Two-Key Hard Stage Gate
+    const canAdvance =
+      !latestReferee.requiresBoardGoal || latestReferee.boardGoalReached;
+    let targetStageNumber = data.stage ?? currentStage.stageNumber;
+    let action: VisualActionType = data.visualAction ?? "NONE";
+    let shouldCelebrate = Boolean(data.celebrate);
 
-      if (res.ok) {
-        const data: TutorResponse & { usedProvider?: string } = await res.json();
-        setCurrentSpeech(data.speech);
-        setCoachNote(data.coachNote);
-        if (data.usedProvider) setProviderUsed(data.usedProvider);
-
-        setMessages((prev) => [
-          ...prev,
-          { role: "assistant", content: data.speech },
-        ]);
-
-        speakText(data.speech);
-        applyVisualAction(data.visualAction, data.stage, data.celebrate);
-      }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setIsLoadingTutor(false);
+    if (
+      !canAdvance &&
+      (action === "ADVANCE_STAGE" ||
+        targetStageNumber > currentStage.stageNumber)
+    ) {
+      targetStageNumber = currentStage.stageNumber;
+      action = "NONE";
+      shouldCelebrate = false;
     }
-  };
 
-  const applyVisualAction = (
-    action: string,
-    nextStage: StageNumber,
-    celebrate?: boolean
-  ) => {
-    setBoardState((prev) => {
-      const updated: BoardState = { ...prev, stage: nextStage };
-
-      switch (action) {
-        case "SHOW_TWO_SIXTHS_COMPARISON":
-          updated.showTwoSixthsComparison = true;
-          break;
-        case "HIGHLIGHT_SLICE_TOOL":
-          updated.showTwoSixthsComparison = false;
-          break;
-        case "SLICE_BAR_A_TO_FOURTHS":
-          updated.barASubdivisions = 2;
-          break;
-        case "COMBINE_INTO_TARGET":
-          updated.combinedInTarget = true;
-          break;
-        case "SHOW_RED_GUIDE_WIRE":
-          updated.showRedGuideWire = true;
-          break;
-        case "ALIGN_BOWLS_TO_SIXTHS":
-          updated.bowlTopSubdivisions = 3;
-          updated.bowlBottomSubdivisions = 2;
-          updated.showRedGuideWire = false;
-          break;
-        case "COMBINE_BOWLS":
-          updated.bowlCombined = true;
-          break;
-        case "SHOW_MATH_BOT_KNIFE_HINT":
-          updated.showMathBotKnifeHint = true;
-          break;
-        case "FIX_MATH_BOT_WHITEBOARD":
-          updated.mathBotFixed = true;
-          updated.botThirdSliced = true;
-          updated.showMathBotKnifeHint = false;
-          updated.lessonCompleted = true;
-          break;
-        case "ADVANCE_STAGE":
-          if (prev.moduleId === "oranges") {
-            updated.pieces = getInitialOrangePieces(nextStage);
-            updated.selectedPieceId = null;
-          } else if (nextStage === 3) {
-            updated.bowlTopSubdivisions = 1;
-            updated.bowlBottomSubdivisions = 1;
+    if (targetStageNumber !== currentStage.stageNumber) {
+      const nextStageObj =
+        cartridge.stages.find((s) => s.stageNumber === targetStageNumber) ||
+        currentStage;
+      const freshNextState = createInitialPrimitiveState(nextStageObj);
+      stageNumberRef.current = nextStageObj.stageNumber;
+      primitiveStateRef.current = freshNextState;
+      setStageNumber(nextStageObj.stageNumber);
+      setPrimitiveState(freshNextState);
+    } else {
+      setPrimitiveState((prev) => {
+        let next = prev;
+        if (prev.primitive === "FRACTION_BAR_SLICER") {
+          switch (action) {
+            case "SHOW_TWO_SIXTHS_COMPARISON":
+              next = { ...prev, showMisconceptionComparison: true };
+              break;
+            case "HIGHLIGHT_SLICE_TOOL":
+              next = { ...prev, showMisconceptionComparison: false };
+              break;
+            case "SLICE_BAR_A_TO_FOURTHS":
+              next = { ...prev, barASubdivisions: 2 };
+              break;
+            case "COMBINE_INTO_TARGET":
+            case "COMBINE_BOWLS":
+              next = { ...prev, combinedInTarget: true };
+              break;
+            case "SHOW_RED_GUIDE_WIRE":
+              next = { ...prev, showAlignmentWire: true };
+              break;
+            case "ALIGN_BOWLS_TO_SIXTHS":
+              next = {
+                ...prev,
+                barASubdivisions: 3,
+                barBSubdivisions: 2,
+                showAlignmentWire: false,
+              };
+              break;
           }
-          break;
-      }
-      return updated;
-    });
+        } else if (prev.primitive === "BOSS_ERROR_WHITEBOARD") {
+          switch (action) {
+            case "SHOW_MATH_BOT_KNIFE_HINT":
+              next = { ...prev, showSliceHint: true };
+              break;
+            case "FIX_MATH_BOT_WHITEBOARD":
+              next = {
+                ...prev,
+                fixed: true,
+                pieceSliced: true,
+                showSliceHint: false,
+              };
+              break;
+          }
+        }
+        primitiveStateRef.current = next;
+        return next;
+      });
+    }
 
-    if (celebrate) {
+    if (shouldCelebrate) {
       try {
         confetti({
           particleCount: 90,
@@ -365,38 +437,159 @@ export default function Home() {
     }
   };
 
-  const handleSwitchModule = (nextModule: ModuleId) => {
-    const fresh = getInitialBoardState(1, nextModule);
-    setBoardState(fresh);
-    setMessages([]);
-    const speech =
-      nextModule === "oranges"
-        ? ORANGE_STAGE_METADATA[1].initialSpeech
-        : STAGE_METADATA[1].initialSpeech;
-    setCurrentSpeech(speech);
-    setCoachNote(
-      nextModule === "oranges"
-        ? "Submodule 1: Like-Size Grouping"
-        : "Socratic Hook: Intuition of same-size pieces"
-    );
-    speakText(speech);
+  const stageNumberRef = useRef(stageNumber);
+  stageNumberRef.current = stageNumber;
+
+  const sendTutorTurn = async (inputText: string) => {
+    abortInFlightRequestsAndAudio();
+
+    const controller = new AbortController();
+    tutorAbortRef.current = controller;
+
+    const cartridge = activeCartridgeRef.current;
+    const currentStage = activeStageRef.current;
+    const currentBoard = primitiveStateRef.current;
+    const { geminiKey: gKey, openaiKey: oKey } = keysRef.current;
+
+    const newMessages = [
+      ...messagesRef.current,
+      { role: "user" as const, content: inputText },
+    ];
+    messagesRef.current = newMessages;
+    setMessages(newMessages);
+    setIsLoadingTutor(true);
+
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: newMessages,
+          cartridge,
+          stageNumber: currentStage.stageNumber,
+          primitiveState: currentBoard,
+          geminiKey: gKey,
+          openaiKey: oKey,
+          provider: gKey ? "gemini" : oKey ? "openai" : "gemini",
+        }),
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (res.ok) {
+        const data: TutorTurnResponse & { usedProvider?: string } =
+          await res.json();
+        if (controller.signal.aborted) return;
+
+        setCurrentSpeech(data.speech);
+        setCoachNote(data.coachNote);
+        if (data.usedProvider) setProviderUsed(data.usedProvider);
+
+        setMessages((prev) => {
+          const updated = [
+            ...prev,
+            { role: "assistant" as const, content: data.speech },
+          ];
+          messagesRef.current = updated;
+          return updated;
+        });
+
+        speakText(data.speech);
+        applyTutorOutcome(data);
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.error(err);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLoadingTutor(false);
+      }
+    }
   };
 
-  const handleReset = () => {
-    const fresh = getInitialBoardState(1, boardState.moduleId);
-    setBoardState(fresh);
-    setMessages([]);
-    const speech =
-      boardState.moduleId === "oranges"
-        ? ORANGE_STAGE_METADATA[1].initialSpeech
-        : STAGE_METADATA[1].initialSpeech;
-    setCurrentSpeech(speech);
-    setCoachNote(
-      boardState.moduleId === "oranges"
-        ? "Submodule 1: Like-Size Grouping"
-        : "Socratic Hook: Intuition of same-size pieces"
+  // Host Action Batcher: buffers rapid manipulations (~1.8s rolling, ~650ms on milestone)
+  const queueScreenAction = (summary: string) => {
+    abortInFlightRequestsAndAudio();
+    pendingActionsRef.current.push(summary);
+
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+    }
+
+    const latestReferee = evaluateReferee(
+      activeStageRef.current,
+      primitiveStateRef.current
     );
-    speakText(speech);
+    const delayMs =
+      latestReferee.boardGoalReached || latestReferee.activeMisconception
+        ? MILESTONE_BATCH_MS
+        : ROLLING_BATCH_MS;
+
+    batchTimerRef.current = setTimeout(() => {
+      batchTimerRef.current = null;
+      const actions = pendingActionsRef.current.splice(0);
+      if (actions.length === 0) return;
+
+      const batchedText =
+        actions.length === 1
+          ? `[Student action on screen: ${actions[0]}]`
+          : `[Student actions on screen: ${actions
+            .map((a, idx) => `${idx + 1}. ${a}`)
+            .join(" -> ")}]`;
+
+      sendTutorTurn(batchedText);
+    }, delayMs);
+  };
+
+  const handleImmediateStudentInput = (inputText: string) => {
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    const queuedActions = pendingActionsRef.current.splice(0);
+    const combinedInput =
+      queuedActions.length > 0 && !inputText.startsWith("[Student action")
+        ? `[Recent board actions: ${queuedActions.join(" -> ")}] ${inputText}`
+        : inputText;
+
+    sendTutorTurn(combinedInput);
+  };
+
+  const handleUpdateBoardState = (partial: Partial<PrimitiveBoardState>) => {
+    setPrimitiveState((prev) => {
+      const next = { ...prev, ...partial } as PrimitiveBoardState;
+      primitiveStateRef.current = next;
+      return next;
+    });
+  };
+
+  const resetToStage = (cartridge: TutorCartridge, targetStageNum: number) => {
+    if (batchTimerRef.current) {
+      clearTimeout(batchTimerRef.current);
+      batchTimerRef.current = null;
+    }
+    pendingActionsRef.current = [];
+    abortInFlightRequestsAndAudio();
+
+    const targetStage =
+      cartridge.stages.find((s) => s.stageNumber === targetStageNum) ||
+      cartridge.stages[0];
+    const freshState = createInitialPrimitiveState(targetStage);
+
+    activeCartridgeRef.current = cartridge;
+    stageNumberRef.current = targetStage.stageNumber;
+    primitiveStateRef.current = freshState;
+    messagesRef.current = [];
+
+    setActiveCartridge(cartridge);
+    setStageNumber(targetStage.stageNumber);
+    setPrimitiveState(freshState);
+    setMessages([]);
+    setCurrentSpeech(targetStage.pedagogy.initialSpeech);
+    setCoachNote(targetStage.pedagogy.coachNote);
+    speakText(targetStage.pedagogy.initialSpeech);
   };
 
   const handleSaveKeys = () => {
@@ -405,19 +598,12 @@ export default function Home() {
     setShowKeyModal(false);
   };
 
-  const sceneProps = {
-    board: boardState,
-    update: (u: Partial<BoardState>) => setBoardState((p) => ({ ...p, ...u })),
-    onAction: (summary: string) =>
-      handleSendStudentInput(`[Student action on screen: ${summary}]`),
-  };
-
   return (
     <main className="min-h-screen canvas-dot-grid flex flex-col justify-between overflow-x-hidden">
       {/* Top Studio Header */}
       <header className="w-full px-4 pt-4 md:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4">
-          {/* Logo / Badge */}
+          {/* Dynamic Cartridge Badge */}
           <div className="flex items-center gap-3">
             <div
               className="flex h-11 w-11 items-center justify-center rounded-2xl text-xl font-black text-amber-950 tactile-card"
@@ -425,101 +611,68 @@ export default function Home() {
                 background: "linear-gradient(135deg, #FDE68A 0%, #F59E0B 100%)",
               }}
             >
-              ½
+              {activeCartridge.manifest.icon}
             </div>
             <div>
               <div className="flex items-center gap-2">
                 <h1 className="text-lg md:text-xl font-black tracking-tight text-slate-800">
-                  WonderMath
+                  {activeCartridge.manifest.title}
                 </h1>
                 <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-800">
-                  5th Grade
+                  {activeCartridge.manifest.gradeLevel}
                 </span>
               </div>
               <p className="text-xs font-bold text-slate-400">
-                Fraction Addition Studio
+                {activeCartridge.manifest.subtitle}
               </p>
             </div>
           </div>
 
-          {/* Module Switcher + Stepper */}
+          {/* Dynamic Module Switcher + Stage Stepper */}
           <div className="flex flex-wrap items-center justify-center gap-2">
-            {/* Compact Module Switcher */}
             <div className="flex items-center rounded-2xl bg-white/80 p-1 tactile-card">
-              <button
-                onClick={() => handleSwitchModule("oranges")}
-                className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                  boardState.moduleId === "oranges"
-                    ? "bg-amber-400 text-amber-950 shadow-sm"
-                    : "text-slate-400 hover:text-slate-600"
-                }`}
-              >
-                🍊 Oranges
-              </button>
-              <button
-                onClick={() => handleSwitchModule("bars")}
-                className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                  boardState.moduleId === "bars"
-                    ? "bg-indigo-500 text-white shadow-sm"
-                    : "text-slate-400 hover:text-slate-600"
-                }`}
-              >
-                🥋 Bars
-              </button>
-            </div>
-
-            {/* Stepper */}
-            <div className="flex items-center gap-1.5 md:gap-2">
-              {(boardState.moduleId === "oranges"
-                ? ([1, 2, 3] as StageNumber[])
-                : ([1, 2, 3, 4] as StageNumber[])
-              ).map((step) => {
-                const active = boardState.stage === step;
-                const done = boardState.stage > step;
-                const label =
-                  boardState.moduleId === "oranges"
-                    ? ORANGE_STAGE_METADATA[step as 1 | 2 | 3].tabLabel
-                    : step === 1
-                    ? "Puzzle"
-                    : step === 2
-                    ? "Slice"
-                    : step === 3
-                    ? "Bowls"
-                    : "Math Bot";
+              {BUILT_IN_CARTRIDGES.map((cartridge) => {
+                const isSelected =
+                  cartridge.manifest.id === activeCartridge.manifest.id;
                 return (
                   <button
-                    key={step}
-                    onClick={() => {
-                      if (boardState.moduleId === "oranges") {
-                        const orangeStep = step as 1 | 2 | 3;
-                        setBoardState((p) => ({
-                          ...p,
-                          stage: orangeStep,
-                          pieces: getInitialOrangePieces(orangeStep),
-                          selectedPieceId: null,
-                        }));
-                        setCurrentSpeech(
-                          ORANGE_STAGE_METADATA[orangeStep].initialSpeech
-                        );
-                        speakText(
-                          ORANGE_STAGE_METADATA[orangeStep].initialSpeech
-                        );
-                      } else {
-                        setBoardState((p) => ({ ...p, stage: step }));
-                        setCurrentSpeech(STAGE_METADATA[step].initialSpeech);
-                        speakText(STAGE_METADATA[step].initialSpeech);
-                      }
-                    }}
-                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
-                      active
+                    key={cartridge.manifest.id}
+                    onClick={() =>
+                      resetToStage(cartridge, cartridge.stages[0].stageNumber)
+                    }
+                    className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${isSelected
+                        ? "bg-indigo-500 text-white shadow-sm"
+                        : "text-slate-400 hover:text-slate-600"
+                      }`}
+                  >
+                    {cartridge.manifest.icon} {cartridge.manifest.id === "oranges"
+                      ? "Oranges"
+                      : cartridge.manifest.id === "bars"
+                        ? "Bars"
+                        : cartridge.manifest.title}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Dynamic Stage Stepper */}
+            <div className="flex items-center gap-1.5 md:gap-2">
+              {activeCartridge.stages.map((s) => {
+                const active = stageNumber === s.stageNumber;
+                const done = stageNumber > s.stageNumber;
+                return (
+                  <button
+                    key={s.id}
+                    onClick={() => resetToStage(activeCartridge, s.stageNumber)}
+                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${active
                         ? "tactile-btn-primary text-white scale-105"
                         : done
-                        ? "tactile-btn-emerald text-white"
-                        : "tactile-card text-slate-400 hover:text-slate-600"
-                    }`}
+                          ? "tactile-btn-emerald text-white"
+                          : "tactile-card text-slate-400 hover:text-slate-600"
+                      }`}
                   >
-                    {done ? <Check className="h-4 w-4 stroke-[3]" /> : step}
-                    <span className="hidden sm:inline">{label}</span>
+                    {done ? <Check className="h-4 w-4 stroke-[3]" /> : s.stageNumber}
+                    <span className="hidden sm:inline">{s.tabLabel}</span>
                   </button>
                 );
               })}
@@ -531,15 +684,20 @@ export default function Home() {
             <button
               onClick={() => setShowKeyModal(true)}
               title="Configure API Keys"
-              className="flex h-10 items-center gap-1.5 rounded-2xl bg-white px-3 text-xs font-black text-slate-700 tactile-card hover:bg-slate-50"
+              className="flex h-10 items-center gap-1.5 rounded-2xl bg-white px-3 text-xs font-black text-slate-700 tactile-card hover:bg-slate-50 cursor-pointer"
             >
               <KeyRound className="h-4 w-4 text-amber-500" />
               <span className="hidden sm:inline">Keys</span>
             </button>
             <button
-              onClick={handleReset}
-              title="Reset sprint"
-              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-slate-600 tactile-card hover:bg-slate-50"
+              onClick={() =>
+                resetToStage(
+                  activeCartridge,
+                  activeCartridge.stages[0].stageNumber
+                )
+              }
+              title="Reset module"
+              className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-slate-600 tactile-card hover:bg-slate-50 cursor-pointer"
             >
               <RotateCcw className="h-4 w-4" />
             </button>
@@ -550,51 +708,25 @@ export default function Home() {
       {/* Main Interactive Stage Area */}
       <section className="flex flex-1 items-center justify-center px-4 py-6 md:py-8">
         <AnimatePresence mode="wait">
-          {boardState.moduleId === "oranges" ? (
-            <motion.div
-              key={`oranges-${boardState.stage}`}
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.25 }}
-              className="w-full flex justify-center"
-            >
-              <FractionSortingPlate {...sceneProps} />
-            </motion.div>
-          ) : boardState.stage === 1 || boardState.stage === 2 ? (
-            <motion.div
-              key="jiujitsu"
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.25 }}
-              className="w-full flex justify-center"
-            >
-              <JiuJitsuScene {...sceneProps} />
-            </motion.div>
-          ) : boardState.stage === 3 ? (
-            <motion.div
-              key="bowls"
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.25 }}
-              className="w-full flex justify-center"
-            >
-              <WaterBowlScene {...sceneProps} />
-            </motion.div>
-          ) : (
-            <motion.div
-              key="mathbot"
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              exit={{ opacity: 0, scale: 0.96 }}
-              transition={{ duration: 0.25 }}
-              className="w-full flex justify-center"
-            >
-              <MathBotScene {...sceneProps} />
-            </motion.div>
-          )}
+          <motion.div
+            key={`${activeCartridge.manifest.id}-${activeStage.id}`}
+            initial={{ opacity: 0, scale: 0.96 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.96 }}
+            transition={{ duration: 0.25 }}
+            className="w-full flex justify-center"
+          >
+            <PrimitiveStageRenderer
+              stage={activeStage}
+              boardState={primitiveState}
+              refereeResult={refereeResult}
+              onUpdateState={handleUpdateBoardState}
+              onAction={queueScreenAction}
+              onImmediateAction={(summary) =>
+                handleImmediateStudentInput(`[Student action on screen: ${summary}]`)
+              }
+            />
+          </motion.div>
         </AnimatePresence>
       </section>
 
@@ -608,7 +740,7 @@ export default function Home() {
           listening={isListening}
           interim={interimText}
           onMic={handleToggleMic}
-          onSubmit={(t) => handleSendStudentInput(t)}
+          onSubmit={(t) => handleImmediateStudentInput(t)}
           onReplay={() => speakText(currentSpeech)}
         />
 

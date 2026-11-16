@@ -1,7 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { BoardState } from "@/lib/lessonPrompt";
 import { getBuiltInCartridge } from "@/cartridges";
-import { adaptLegacyBoardState } from "@/lib/cartridge/legacyAdapter";
 import { buildCartridgeSystemPrompt } from "@/lib/cartridge/promptBuilder";
 import { evaluateReferee, RefereeResult } from "@/lib/cartridge/referee";
 import {
@@ -15,13 +13,10 @@ import { evaluateDataDrivenScriptedTurn } from "@/lib/cartridge/scriptedFallback
 
 interface TutorRequestPayload {
   messages?: { role: "user" | "assistant"; content: string }[];
-  // Cartridge-native fields
   cartridge?: unknown;
   cartridgeId?: string;
   stageNumber?: number;
   primitiveState?: PrimitiveBoardState;
-  // Legacy Phase-0 field (adapted seamlessly until Phase 1B migrates page.tsx)
-  boardState?: BoardState;
   provider?: "gemini" | "openai";
   geminiKey?: string;
   openaiKey?: string;
@@ -32,47 +27,34 @@ function resolveTurnContext(body: TutorRequestPayload): {
   stage: StageSpec;
   primitiveState: PrimitiveBoardState;
 } {
-  if (body.primitiveState && body.stageNumber) {
-    let cartridge: TutorCartridge | undefined;
-    if (body.cartridge) {
-      const parsed = parseCartridge(body.cartridge);
-      if (!parsed.success) {
-        throw new Error(`Invalid cartridge payload: ${parsed.errors.join("; ")}`);
-      }
-      cartridge = parsed.data;
-    } else if (body.cartridgeId) {
-      cartridge = getBuiltInCartridge(body.cartridgeId);
-    }
-
-    if (!cartridge) {
-      throw new Error("Missing or unknown cartridge.");
-    }
-
-    const stage =
-      cartridge.stages.find((s) => s.stageNumber === body.stageNumber) ||
-      cartridge.stages[0];
-
-    return {
-      cartridge,
-      stage,
-      primitiveState: body.primitiveState,
-    };
+  if (!body.primitiveState || !body.stageNumber) {
+    throw new Error("Request must provide primitiveState and stageNumber.");
   }
 
-  if (body.boardState) {
-    const adapted = adaptLegacyBoardState(body.boardState);
-    const stage =
-      adapted.cartridge.stages.find(
-        (s) => s.stageNumber === adapted.stageNumber
-      ) || adapted.cartridge.stages[0];
-    return {
-      cartridge: adapted.cartridge,
-      stage,
-      primitiveState: adapted.primitiveState,
-    };
+  let cartridge: TutorCartridge | undefined;
+  if (body.cartridge) {
+    const parsed = parseCartridge(body.cartridge);
+    if (!parsed.success) {
+      throw new Error(`Invalid cartridge payload: ${parsed.errors.join("; ")}`);
+    }
+    cartridge = parsed.data;
+  } else if (body.cartridgeId) {
+    cartridge = getBuiltInCartridge(body.cartridgeId);
   }
 
-  throw new Error("Request must provide either primitiveState or boardState.");
+  if (!cartridge) {
+    throw new Error("Missing or unknown cartridge.");
+  }
+
+  const stage =
+    cartridge.stages.find((s) => s.stageNumber === body.stageNumber) ||
+    cartridge.stages[0];
+
+  return {
+    cartridge,
+    stage,
+    primitiveState: body.primitiveState,
+  };
 }
 
 /**
@@ -86,7 +68,10 @@ function enforceTwoKeyStageGate(
   refereeResult: RefereeResult
 ): TutorTurnResponse {
   if (refereeResult.requiresBoardGoal && !refereeResult.boardGoalReached) {
-    const clampedStage = Math.min(response.stage ?? stage.stageNumber, stage.stageNumber);
+    const clampedStage = Math.min(
+      response.stage ?? stage.stageNumber,
+      stage.stageNumber
+    );
     const safeAction =
       response.visualAction === "ADVANCE_STAGE" ? "NONE" : response.visualAction;
     return {

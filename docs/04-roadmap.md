@@ -41,15 +41,15 @@
 
 ---
 
-### Phase 1B: Tier-1 React Primitives, Theme Tokens & Host Action Batcher (MVP UI)
-- **Status:** ⏳ Next Up (Awaiting Phase Review & Approval)
+### Phase 1B: Tier-1 React Primitives, Theme Tokens & Host Action Batcher (MVP UI) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-16)
 - **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (or 🧠 **Hydrogen (High)** if combined with 1A)
 - **Goal:** Connect the Host Console UI (`src/app/page.tsx`) and the 3 scene components to the Cartridge Engine, Theme Tokens, and Action Debouncer.
 - **Deliverables:**
-  - [ ] Refactor `FractionSortingPlate.tsx`, `JiuJitsuScene.tsx` + `WaterBowlScene.tsx`, and `MathBotScene.tsx` to read all labels, colors, emojis, piece configs, and target values from `stage.config` and `stage.theme` (`ThemeTokens`).
-  - [ ] Add `0ms` referee visual feedback on the board (e.g., solved badge/glow when `boardGoalReached === true`) while waiting for the Socratic verbal check.
-  - [ ] Add the **Host Action Batcher (`1.8s` debounce buffer + `AbortController`)** in `src/app/page.tsx` so rapid dragging batches cleanly into a single chronological log and never causes overlapping TTS voices.
-  - [ ] Add the **Hard Stage Gate** in `src/app/page.tsx` so the stage only advances when `referee.boardGoalReached` permits it.
+  - [x] Refactor `FractionSortingPlate.tsx`, `JiuJitsuScene.tsx` + `WaterBowlScene.tsx`, and `MathBotScene.tsx` to read all labels, colors, emojis, piece configs, and target values from `stage.config` and `stage.theme` (`ThemeTokens`).
+  - [x] Add `0ms` referee visual feedback on the board (e.g., solved badge/glow when `boardGoalReached === true`) while waiting for the Socratic verbal check.
+  - [x] Add the **Host Action Batcher (`1.8s` debounce buffer + `AbortController`)** in `src/app/page.tsx` so rapid dragging batches cleanly into a single chronological log and never causes overlapping TTS voices.
+  - [x] Add the **Hard Stage Gate** in `src/app/page.tsx` so the stage only advances when `referee.boardGoalReached` permits it.
 - **Verification Criteria:**
   - `bun run build` succeeds.
   - End-to-end walkthrough of all 3 stages of `Oranges` and all 4 stages of `Bars` in both Scripted Mode and Live AI Mode.
@@ -57,7 +57,7 @@
 ---
 
 ### Phase 2: Local Module Library Modal, `.tutor.json` Import/Export & Creator Prompt Kit (MVP Complete)
-- **Status:** 🔜 Planned
+- **Status:** ⏳ Next Up (Awaiting Phase Review & Approval)
 - **Recommended Model Tier:** ⚡ **Hydrogen (Medium)**
 - **Goal:** Let parents, educators, and students install custom `.tutor.json` cartridges into their browser, export existing cartridges to remix externally, and copy the AI Builder Prompt in one click.
 - **Deliverables:**
