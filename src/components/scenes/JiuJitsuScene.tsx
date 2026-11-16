@@ -327,8 +327,9 @@ function EquationReadout({
   return (
     <motion.div
       layout
-      className={`flex items-center gap-2 rounded-2xl px-4 py-2 text-lg font-black ${done ? "bg-emerald-100 text-emerald-700" : "bg-white text-slate-700 tactile-card"
-        }`}
+      className={`flex items-center gap-2 rounded-2xl px-4 py-2 text-lg font-black ${
+        done ? "bg-emerald-100 text-emerald-700" : "bg-white text-slate-700 tactile-card"
+      }`}
     >
       <span className={COLOR_TEXT_CLASS[aColor]}>
         <Frac n={aFilled} d={aPieces} />

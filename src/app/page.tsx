@@ -536,8 +536,8 @@ export default function Home() {
         actions.length === 1
           ? `[Student action on screen: ${actions[0]}]`
           : `[Student actions on screen: ${actions
-            .map((a, idx) => `${idx + 1}. ${a}`)
-            .join(" -> ")}]`;
+              .map((a, idx) => `${idx + 1}. ${a}`)
+              .join(" -> ")}]`;
 
       sendTutorTurn(batchedText);
     }, delayMs);
@@ -640,16 +640,17 @@ export default function Home() {
                     onClick={() =>
                       resetToStage(cartridge, cartridge.stages[0].stageNumber)
                     }
-                    className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${isSelected
+                    className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                      isSelected
                         ? "bg-indigo-500 text-white shadow-sm"
                         : "text-slate-400 hover:text-slate-600"
-                      }`}
+                    }`}
                   >
                     {cartridge.manifest.icon} {cartridge.manifest.id === "oranges"
                       ? "Oranges"
                       : cartridge.manifest.id === "bars"
-                        ? "Bars"
-                        : cartridge.manifest.title}
+                      ? "Bars"
+                      : cartridge.manifest.title}
                   </button>
                 );
               })}
@@ -664,12 +665,13 @@ export default function Home() {
                   <button
                     key={s.id}
                     onClick={() => resetToStage(activeCartridge, s.stageNumber)}
-                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${active
+                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
+                      active
                         ? "tactile-btn-primary text-white scale-105"
                         : done
-                          ? "tactile-btn-emerald text-white"
-                          : "tactile-card text-slate-400 hover:text-slate-600"
-                      }`}
+                        ? "tactile-btn-emerald text-white"
+                        : "tactile-card text-slate-400 hover:text-slate-600"
+                    }`}
                   >
                     {done ? <Check className="h-4 w-4 stroke-[3]" /> : s.stageNumber}
                     <span className="hidden sm:inline">{s.tabLabel}</span>

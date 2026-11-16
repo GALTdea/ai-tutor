@@ -238,10 +238,11 @@ export function OrangeSlice({
       onClick={onClick}
       whileHover={{ scale: 1.07, y: -3 }}
       whileTap={{ scale: 0.94 }}
-      className={`relative flex items-center justify-center rounded-2xl p-1.5 transition-all cursor-pointer focus:outline-none ${selected
+      className={`relative flex items-center justify-center rounded-2xl p-1.5 transition-all cursor-pointer focus:outline-none ${
+        selected
           ? "bg-amber-100 ring-4 ring-amber-400 shadow-lg"
           : "hover:bg-white/70"
-        }`}
+      }`}
       style={{ width: size + 12, height: size + 12 }}
       aria-label={`1/${denominator} ${theme.itemSingular}`}
     >
@@ -317,12 +318,13 @@ export function PlateContainer({
           onDropPiece(pieceId);
         }
       }}
-      className={`flex flex-col items-center rounded-[28px] bg-white p-5 transition-all ${isDragOver || isTargetHighlighted
+      className={`flex flex-col items-center rounded-[28px] bg-white p-5 transition-all ${
+        isDragOver || isTargetHighlighted
           ? "border-[3px] border-amber-400 shadow-[0_8px_0_#F59E0B44,0_0_0_6px_#FDE68A66] cursor-pointer"
           : targetReached
-            ? "border-[3px] border-emerald-400 shadow-[0_6px_0_#10B98133]"
-            : "border-2 border-[#E7E2D8] tactile-card"
-        }`}
+          ? "border-[3px] border-emerald-400 shadow-[0_6px_0_#10B98133]"
+          : "border-2 border-[#E7E2D8] tactile-card"
+      }`}
     >
       {/* Container Header */}
       <div className="mb-3 flex w-full items-center justify-between gap-2">
@@ -342,12 +344,13 @@ export function PlateContainer({
 
         {/* Live Count Pill */}
         <span
-          className={`rounded-full px-3 py-1 text-xs font-black ${targetReached
+          className={`rounded-full px-3 py-1 text-xs font-black ${
+            targetReached
               ? "bg-emerald-100 text-emerald-700"
               : piecesOnPlate.length > 0
-                ? "bg-amber-100 text-amber-800"
-                : "bg-slate-100 text-slate-400"
-            }`}
+              ? "bg-amber-100 text-amber-800"
+              : "bg-slate-100 text-slate-400"
+          }`}
         >
           {piecesOnPlate.length}{" "}
           {piecesOnPlate.length === 1 ? "piece" : "pieces"}
@@ -356,10 +359,11 @@ export function PlateContainer({
 
       {/* Circular Container / Target Top View */}
       <div
-        className={`relative flex h-52 w-52 items-center justify-center rounded-full border-4 shadow-inner transition-colors ${hasTarget
+        className={`relative flex h-52 w-52 items-center justify-center rounded-full border-4 shadow-inner transition-colors ${
+          hasTarget
             ? "border-slate-300 bg-slate-50"
             : "border-slate-200 bg-[#FCFBF8]"
-          }`}
+        }`}
       >
         <div className="relative flex h-[168px] w-[168px] items-center justify-center rounded-full border-2 border-dashed border-amber-300/80">
           {piecesOnPlate.length === 0 && (
@@ -367,8 +371,8 @@ export function PlateContainer({
               {isTargetHighlighted
                 ? "Tap here to drop!"
                 : hasTarget
-                  ? config.subtitle || "Target Area"
-                  : "1 Whole"}
+                ? config.subtitle || "Target Area"
+                : "1 Whole"}
             </span>
           )}
 
@@ -415,8 +419,8 @@ export function PlateContainer({
         {piecesOnPlate.length > 0
           ? `Tap any ${theme.itemSingular} on the plate to put it back`
           : isTargetHighlighted
-            ? `Tap to place selected ${theme.itemSingular}`
-            : `Drag or tap ${theme.itemPlural} to place here`}
+          ? `Tap to place selected ${theme.itemSingular}`
+          : `Drag or tap ${theme.itemPlural} to place here`}
       </p>
     </div>
   );

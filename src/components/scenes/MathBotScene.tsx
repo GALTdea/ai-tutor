@@ -57,8 +57,8 @@ function renderEquationTokens(
         currentIdx === 0
           ? COLOR_TEXT_CLASS[colorA]
           : currentIdx === 1
-            ? COLOR_TEXT_CLASS[colorB]
-            : resultColorClass;
+          ? COLOR_TEXT_CLASS[colorB]
+          : resultColorClass;
       return (
         <span key={idx} className={colorClass}>
           <Frac n={Number(fracMatch[1])} d={Number(fracMatch[2])} size="xl" />
@@ -176,8 +176,9 @@ export function MathBotScene({
           <div className="mt-6 space-y-3">
             <div className="flex items-center gap-3">
               <span
-                className={`w-12 shrink-0 text-right ${COLOR_TEXT_CLASS[config.pieceA.color]
-                  }`}
+                className={`w-12 shrink-0 text-right ${
+                  COLOR_TEXT_CLASS[config.pieceA.color]
+                }`}
               >
                 <Frac
                   n={sliced || fixed ? config.pieceA.slicedCount : 1}
@@ -210,8 +211,9 @@ export function MathBotScene({
             </div>
             <div className="flex items-center gap-3">
               <span
-                className={`w-12 shrink-0 text-right ${COLOR_TEXT_CLASS[config.pieceB.color]
-                  }`}
+                className={`w-12 shrink-0 text-right ${
+                  COLOR_TEXT_CLASS[config.pieceB.color]
+                }`}
               >
                 <Frac n={1} d={config.pieceB.denominator} />
               </span>

@@ -34,7 +34,8 @@ export function WaterBowlScene({
     if (v < 1 || v > barA.maxSubdivisions || board.combinedInTarget) return;
     update({ barASubdivisions: v, showAlignmentWire: false });
     onAction(
-      `Cut the "${barA.label}" container into ${barA.baseDenominator * v} equal parts (now ${v}/${barA.baseDenominator * v
+      `Cut the "${barA.label}" container into ${barA.baseDenominator * v} equal parts (now ${v}/${
+        barA.baseDenominator * v
       }); the other container has ${botParts} parts`
     );
   };
@@ -43,7 +44,8 @@ export function WaterBowlScene({
     if (v < 1 || v > barB.maxSubdivisions || board.combinedInTarget) return;
     update({ barBSubdivisions: v, showAlignmentWire: false });
     onAction(
-      `Cut the "${barB.label}" container into ${barB.baseDenominator * v} equal parts (now ${v}/${barB.baseDenominator * v
+      `Cut the "${barB.label}" container into ${barB.baseDenominator * v} equal parts (now ${v}/${
+        barB.baseDenominator * v
       }); the other container has ${topParts} parts`
     );
   };
@@ -135,9 +137,9 @@ export function WaterBowlScene({
             layers={
               board.combinedInTarget
                 ? [
-                  { count: topFilled, color: barA.color },
-                  { count: botFilled, color: barB.color },
-                ]
+                    { count: topFilled, color: barA.color },
+                    { count: botFilled, color: barB.color },
+                  ]
                 : []
             }
             showTicks={matched}
@@ -168,10 +170,11 @@ export function WaterBowlScene({
               <button
                 onClick={pour}
                 disabled={!matched}
-                className={`rounded-2xl px-5 py-3 text-base font-black transition-opacity ${matched
+                className={`rounded-2xl px-5 py-3 text-base font-black transition-opacity ${
+                  matched
                     ? "tactile-btn-emerald text-emerald-950 cursor-pointer"
                     : "tactile-card text-slate-400 cursor-not-allowed"
-                  }`}
+                }`}
               >
                 {matched ? "🫗 Pour them together" : "🔒 Match the lines first"}
               </button>
@@ -186,10 +189,11 @@ export function WaterBowlScene({
           key={matched ? "yes" : `no-${topParts}-${botParts}`}
           initial={{ y: 8, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
-          className={`rounded-full px-5 py-2 text-sm md:text-base font-black ${matched
+          className={`rounded-full px-5 py-2 text-sm md:text-base font-black ${
+            matched
               ? "bg-emerald-500 text-white shadow-[0_4px_0_#047857]"
               : "bg-white text-slate-600 tactile-card"
-            }`}
+          }`}
         >
           {matched
             ? `✨ Perfect match — both are cut into ${topParts} equal parts!`

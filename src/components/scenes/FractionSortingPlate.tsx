@@ -86,7 +86,7 @@ export function FractionSortingPlate({
       targetLocation === "center"
         ? config.tableLabel
         : config.containers.find((c) => c.id === targetLocation)?.label ||
-        targetLocation;
+          targetLocation;
 
     onAction(
       `Moved 1/${movedPiece.denominator} ${theme.itemSingular} to ${targetLabel}. ${buildSummary(
@@ -144,10 +144,11 @@ export function FractionSortingPlate({
 
       {/* Target Containers Row */}
       <div
-        className={`grid gap-5 ${config.containers.length === 1
+        className={`grid gap-5 ${
+          config.containers.length === 1
             ? "mx-auto max-w-md grid-cols-1"
             : "grid-cols-1 md:grid-cols-2"
-          }`}
+        }`}
       >
         {config.containers.map((plateConfig) => {
           const piecesOnPlate = board.pieces.filter(
