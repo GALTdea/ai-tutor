@@ -25,16 +25,16 @@
 
 ---
 
-### Phase 1A: Cartridge Schema, Deterministic Referee & Data-Driven Tutor Engine (MVP Core)
-- **Status:** ⏳ Next Up (Awaiting Phase Review & Approval)
+### Phase 1A: Cartridge Schema, Deterministic Referee & Data-Driven Tutor Engine (MVP Core) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-16)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)**
 - **Goal:** Build the lesson-agnostic `.tutor.json` engine and convert both `Oranges` and `Bars` into pure JSON cartridges without breaking any existing gameplay.
 - **Deliverables:**
-  - [ ] `src/lib/cartridge/schema.ts`: Complete Zod + TypeScript schema (`TutorCartridge`, `StageSpec`, `ThemeTokens`, `RefereeSpec`, `PedagogySpec`) with clear validation error formatting.
-  - [ ] `src/lib/cartridge/referee.ts`: Client/server Deterministic Referee (`evaluateReferee`) implementing `0ms` evaluation for `RADIAL_SORTING_TABLE`, `FRACTION_BAR_SLICER`, and `BOSS_ERROR_WHITEBOARD` plus state-to-English serializers (`serializeStageStateForAI`).
-  - [ ] `src/lib/cartridge/promptBuilder.ts` & `scriptedFallback.ts`: Dynamic system prompt builder and universal **Data-Driven Scripted Fallback Engine** so any `.tutor.json` cartridge works with or without an API key.
-  - [ ] `src/cartridges/oranges.tutor.json` & `src/cartridges/bars.tutor.json`: Full pure-JSON representations of both flagship modules with zero loss of pedagogical nuance.
-  - [ ] Update `src/app/api/tutor/route.ts` to accept a `cartridgeStage` + `boardState` payload and enforce the Two-Key Referee gate.
+  - [x] `src/lib/cartridge/schema.ts`: Complete Zod + TypeScript schema (`TutorCartridge`, `StageSpec`, `ThemeTokens`, `RefereeSpec`, `PedagogySpec`) with clear validation error formatting.
+  - [x] `src/lib/cartridge/referee.ts`: Client/server Deterministic Referee (`evaluateReferee`) implementing `0ms` evaluation for `RADIAL_SORTING_TABLE`, `FRACTION_BAR_SLICER`, and `BOSS_ERROR_WHITEBOARD` plus state-to-English serializers (`serializeStageStateForAI`).
+  - [x] `src/lib/cartridge/promptBuilder.ts` & `scriptedFallback.ts`: Dynamic system prompt builder and universal **Data-Driven Scripted Fallback Engine** so any `.tutor.json` cartridge works with or without an API key.
+  - [x] `src/cartridges/oranges.tutor.json` & `src/cartridges/bars.tutor.json`: Full pure-JSON representations of both flagship modules with zero loss of pedagogical nuance.
+  - [x] Update `src/app/api/tutor/route.ts` to accept a `cartridgeStage` + `boardState` payload and enforce the Two-Key Referee gate.
 - **Verification Criteria:**
   - `bun run build` passes with zero TypeScript errors.
   - Both `oranges.tutor.json` and `bars.tutor.json` pass Zod schema validation and unit/smoke tests for all stage transitions.
@@ -42,7 +42,7 @@
 ---
 
 ### Phase 1B: Tier-1 React Primitives, Theme Tokens & Host Action Batcher (MVP UI)
-- **Status:** 🔜 Planned
+- **Status:** ⏳ Next Up (Awaiting Phase Review & Approval)
 - **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (or 🧠 **Hydrogen (High)** if combined with 1A)
 - **Goal:** Connect the Host Console UI (`src/app/page.tsx`) and the 3 scene components to the Cartridge Engine, Theme Tokens, and Action Debouncer.
 - **Deliverables:**

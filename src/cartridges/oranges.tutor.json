@@ -1,0 +1,289 @@
+{
+  "schemaVersion": "1.0",
+  "manifest": {
+    "id": "oranges",
+    "version": "1.0.0",
+    "title": "Fraction Chef: Orange Slices",
+    "subtitle": "Like Terms, Equivalence & Unlike Denominators",
+    "author": "WonderMath Team",
+    "gradeLevel": "5th Grade",
+    "subject": "Math > Fractions",
+    "description": "Sort halves and quarters, share snacks fairly between Gianna and Giuliana, and blend Nani's 3/4 orange smoothie.",
+    "icon": "🍊",
+    "forkedFrom": null
+  },
+  "tutorPersona": {
+    "name": "Coach Mia",
+    "voice": "coral",
+    "language": "en-US",
+    "systemInstructions": "Warm, high-energy, playful Socratic 1-on-1 math tutor teaching a 5th-grade learner through an intuitive, physical orange-slicing tabletop. Keep it grounded in the physical slices (no abstract common denominator jargon yet)."
+  },
+  "stages": [
+    {
+      "id": "oranges-stage-1-sorting",
+      "stageNumber": 1,
+      "tabLabel": "Sorting",
+      "title": "1. Like Terms Sorting",
+      "subtitle": "Halves vs. Quarters",
+      "primitive": "RADIAL_SORTING_TABLE",
+      "theme": {
+        "badgeEmoji": "🍊",
+        "badgeLabel": "Snack Prep",
+        "accentColor": "amber",
+        "itemSingular": "orange slice",
+        "itemPlural": "orange slices",
+        "visualVariant": "citrus"
+      },
+      "config": {
+        "tableLabel": "Cutting Board",
+        "containers": [
+          {
+            "id": "plate-halves",
+            "label": "Halves Plate",
+            "subtitle": "1/2 slices only",
+            "acceptedDenominator": 2
+          },
+          {
+            "id": "plate-quarters",
+            "label": "Quarters Plate",
+            "subtitle": "1/4 slices only",
+            "acceptedDenominator": 4
+          }
+        ],
+        "initialPieces": [
+          { "id": "h1", "denominator": 2, "location": "center" },
+          { "id": "h2", "denominator": 2, "location": "center" },
+          { "id": "h3", "denominator": 2, "location": "center" },
+          { "id": "q1", "denominator": 4, "location": "center" },
+          { "id": "q2", "denominator": 4, "location": "center" },
+          { "id": "e1", "denominator": 8, "location": "center" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "misconceptionTriggers": [
+          {
+            "id": "eighth-on-plate",
+            "when": {
+              "type": "CONTAINER_HAS_DENOMINATOR",
+              "containerIds": ["plate-halves", "plate-quarters"],
+              "denominator": 8
+            },
+            "fallbackSpeech": "Hold on! Look closely at that tiny 1/8 piece on the plate—is it the exact same size as the other slices on that plate?",
+            "coachNote": "Prompting: Spot the 1/8 Intruder",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "EXACT_CONTAINER_COUNTS",
+          "counts": {
+            "plate-halves": { "2": 3, "4": 0, "8": 0 },
+            "plate-quarters": { "2": 0, "4": 2, "8": 0 },
+            "center": { "2": 0, "4": 0, "8": 1 }
+          }
+        }
+      },
+      "pedagogy": {
+        "initialSpeech": "Let's prep some snacks for you and Giuliana! Look at the orange pieces on the table. Can you move all the exact halves onto the Halves plate, and all the exact quarters onto the Quarters plate?",
+        "coachNote": "Submodule 1: Like-Size Grouping",
+        "onBoardSolvedSpeech": "Nice sorting! You left that tiny 1/8 piece in the middle. If it's still an orange, why didn't it go on the Halves or Quarters plate?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Socratic Follow-up: Why Leave 1/8?",
+        "boardIncompleteSpeech": "Take a look at the slices on the cutting board. Move all the 1/2 pieces to the Halves plate and all the 1/4 pieces to the Quarters plate!",
+        "boardIncompleteVisualAction": "NONE",
+        "verbalNudgeSpeech": "Look closely at the size of that 1/8 slice compared to the halves and quarters—why doesn't it belong on either plate?",
+        "verbalNudgeVisualAction": "NONE",
+        "verbalNudgeCoachNote": "Nudging: Compare Slice Sizes",
+        "masteryCelebrationSpeech": "Exactly! Slices have to be the exact same size to belong in the same group. Now let's divide a snack fairly between Gianna and Giuliana—make sure both plates have the exact same amount of orange!",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Mastered Like-Size Grouping!",
+        "expectedKeywords": [
+          "size",
+          "small",
+          "tiny",
+          "eighth",
+          "1/8",
+          "different",
+          "not a half",
+          "not a quarter",
+          "doesn't fit",
+          "same"
+        ],
+        "llmRubric": "Goal: Sort all three 1/2 pieces onto Halves Plate, both 1/4 pieces onto Quarters Plate, and leave the 1/8 piece in the center. Only advance to Stage 2 after the board is solved AND the student explains that pieces must be the same size (e.g. 1/8 is a different size / too small)."
+      }
+    },
+    {
+      "id": "oranges-stage-2-fair-share",
+      "stageNumber": 2,
+      "tabLabel": "Fair Share",
+      "title": "2. The Fair Share Challenge",
+      "subtitle": "Gianna & Giuliana's Snack",
+      "primitive": "RADIAL_SORTING_TABLE",
+      "theme": {
+        "badgeEmoji": "🍊",
+        "badgeLabel": "Fair Share",
+        "accentColor": "amber",
+        "itemSingular": "orange slice",
+        "itemPlural": "orange slices",
+        "visualVariant": "citrus"
+      },
+      "config": {
+        "tableLabel": "Cutting Board",
+        "containers": [
+          {
+            "id": "plate-gianna",
+            "label": "Gianna's Plate",
+            "icon": "👧🏻"
+          },
+          {
+            "id": "plate-giuliana",
+            "label": "Giuliana's Plate",
+            "icon": "👧🏻"
+          }
+        ],
+        "initialPieces": [
+          { "id": "h1", "denominator": 2, "location": "center" },
+          { "id": "h2", "denominator": 2, "location": "center" },
+          { "id": "q1", "denominator": 4, "location": "center" },
+          { "id": "q2", "denominator": 4, "location": "center" },
+          { "id": "q3", "denominator": 4, "location": "center" },
+          { "id": "q4", "denominator": 4, "location": "center" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "misconceptionTriggers": [],
+        "boardGoal": {
+          "type": "EQUAL_CONTAINER_SUMS",
+          "containerIds": ["plate-gianna", "plate-giuliana"],
+          "requireCenterEmpty": true,
+          "asymmetricBonus": {
+            "promptSpeech": "You gave both plates the exact same pieces! Now for a bonus puzzle: can you keep both plates equal at 1 whole orange, but put ALL the big halves on one plate and ALL the small quarters on the other?",
+            "asymmetricSolvedSpeech": "Interesting! One plate has two big pieces, and the other plate has four small pieces. Are you sure that's exactly fair? How do you know?",
+            "coachNote": "Bonus Challenge: Try Asymmetric Split",
+            "asymmetricCoachNote": "Socratic Probe: Asymmetric Equivalence"
+          }
+        }
+      },
+      "pedagogy": {
+        "initialSpeech": "Okay, time to divide the snack! You need to put the exact same amount of orange on both plates so it's perfectly fair. Move the pieces onto Gianna's and Giuliana's plates to make them equal.",
+        "coachNote": "Submodule 2: Fair Share Equivalence",
+        "onBoardSolvedSpeech": "Interesting! One plate has two big pieces, and the other plate has four small pieces. Are you sure that's exactly fair? How do you know?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Socratic Probe: Asymmetric Equivalence",
+        "boardIncompleteSpeech": "Look at the two circles on Gianna's and Giuliana's plates. Try moving all the slices so both plates are filled the exact same amount!",
+        "boardIncompleteVisualAction": "NONE",
+        "verbalNudgeSpeech": "Look at the two full circles—how do two big halves compare to four small quarters?",
+        "verbalNudgeVisualAction": "NONE",
+        "verbalNudgeCoachNote": "Nudging: Explain Equivalence",
+        "masteryCelebrationSpeech": "Spot on—two quarters take up the exact same space as one half! Now Nani is making a smoothie and needs 3/4 of an orange. Put pieces into the blender to make exactly 3/4!",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Mastered Equivalence (2/4 = 1/2)!",
+        "expectedKeywords": [
+          "same",
+          "equal",
+          "whole",
+          "two fourth",
+          "two quarter",
+          "2/4",
+          "half",
+          "4/4",
+          "fair"
+        ],
+        "llmRubric": "Goal: Both plates equal 1 whole orange with no pieces left in center. If she uses a symmetric split (1 half + 2 quarters on each), praise her and challenge her to put all halves on one plate and all quarters on the other. Once asymmetric (2 halves vs 4 quarters), ask how she knows it's fair. Advance to Stage 3 once she explains equivalence (e.g. 2/4 = 1/2, or both make 1 whole)."
+      }
+    },
+    {
+      "id": "oranges-stage-3-smoothie",
+      "stageNumber": 3,
+      "tabLabel": "Smoothie",
+      "title": "3. The Mismatched Recipe",
+      "subtitle": "Nani's 3/4 Orange Smoothie",
+      "primitive": "RADIAL_SORTING_TABLE",
+      "theme": {
+        "badgeEmoji": "🥤",
+        "badgeLabel": "Smoothie Lab",
+        "accentColor": "amber",
+        "itemSingular": "orange slice",
+        "itemPlural": "orange slices",
+        "visualVariant": "citrus"
+      },
+      "config": {
+        "tableLabel": "Cutting Board",
+        "containers": [
+          {
+            "id": "blender",
+            "label": "Nani's Blender",
+            "subtitle": "Recipe Target: 3/4 Orange",
+            "icon": "🥤",
+            "targetValue": 0.75
+          }
+        ],
+        "initialPieces": [
+          { "id": "h1", "denominator": 2, "location": "center" },
+          { "id": "q1", "denominator": 4, "location": "center" },
+          { "id": "q2", "denominator": 4, "location": "center" },
+          { "id": "q3", "denominator": 4, "location": "center" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "misconceptionTriggers": [
+          {
+            "id": "blender-overflow",
+            "when": {
+              "type": "CONTAINER_SUM_EXCEEDS",
+              "containerId": "blender",
+              "maxValue": 0.75
+            },
+            "fallbackSpeech": "Ooh, that's more than 3/4 of an orange! Tap a slice in the blender to take one out so we hit the 3/4 line.",
+            "coachNote": "Guiding: Too Much in Blender",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "TARGET_CONTAINER_SUM",
+          "containerId": "blender",
+          "targetValue": 0.75,
+          "singleDenomNudge": {
+            "denominator": 4,
+            "promptSpeech": "That works perfectly—three 1/4 pieces make 3/4! But what if we wanted to use that big 1/2 piece instead? Swap it into the blender—what else would we need to add to it to make 3/4?",
+            "coachNote": "Prompting: Swap in the 1/2 Piece"
+          }
+        }
+      },
+      "pedagogy": {
+        "initialSpeech": "Nani is making a smoothie, and the recipe says we need exactly 3/4 of an orange! We don't have a single 3/4 piece. How can we use the pieces on the table to make exactly 3/4? Put them into the blender!",
+        "coachNote": "Submodule 3: Mismatched Recipe (3/4)",
+        "onBoardSolvedSpeech": "Whoa, you used a 1/2 piece and a 1/4 piece to make 3/4! How did you know that one-half plus one-fourth equals three-fourths?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Socratic Probe: 1/2 + 1/4 = 3/4",
+        "boardIncompleteSpeech": "Look at the 3/4 dashed arc on Nani's blender. Which slices from the cutting board can we combine to fill it up to 3/4?",
+        "boardIncompleteVisualAction": "NONE",
+        "verbalNudgeSpeech": "Think about how many 1/4 slices fit inside that big 1/2 piece—so what do 1/2 and 1/4 make together?",
+        "verbalNudgeVisualAction": "NONE",
+        "verbalNudgeCoachNote": "Nudging: 1/2 = Two Quarters",
+        "masteryCelebrationSpeech": "You nailed it! Because one-half is the exact same amount as two-quarters, adding one more quarter gives us three-quarters. You're officially a fraction chef!",
+        "masteryVisualAction": "NONE",
+        "masteryAdvanceStage": false,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Module 1 Mastered! (1/2 + 1/4 = 3/4)",
+        "expectedKeywords": [
+          "half",
+          "1/2",
+          "2/4",
+          "two quarter",
+          "two fourth",
+          "same",
+          "three",
+          "3/4"
+        ],
+        "llmRubric": "Goal: Make 3/4 (0.75) in Nani's Blender. If she uses three 1/4 pieces, praise her and ask her to swap in the 1/2 piece instead. When she uses one 1/2 + one 1/4, ask how she knows 1/2 + 1/4 = 3/4. Celebrate mastery when she explains that 1/2 equals two 1/4s (plus one more 1/4 makes 3/4)."
+      }
+    }
+  ]
+}
