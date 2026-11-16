@@ -8,9 +8,9 @@
 
 | Model Tier | When to Use | Examples in This Roadmap |
 | :--- | :--- | :--- |
-| 🧠 **Pro / High Reasoning** *(e.g., Gemini Pro / High, Claude Opus)* | Designing core schemas, multi-file state architecture, deterministic referee logic, and complex system refactors. | **Phase 1A** (Cartridge Schema, Referee Engine, Data-Driven Tutor Engine), **Phase 3B** (New Primitives Architecture) |
-| ⚡ **Balanced / Medium** *(e.g., Gemini Medium, Claude Sonnet)* | Implementing React UI components, wiring up modals, localStorage import/export, and Theme Token styling once contracts are defined. | **Phase 1B** (Primitive Refactor & Host Batcher), **Phase 2** (Module Library Modal & Import/Export) |
-| 🚀 **Fast / Flash** *(e.g., Gemini Flash)* | Authoring or remixing `.tutor.json` cartridges, tweaking copy/prompts, and updating documentation. | Creating new `.tutor.json` lessons, updating docs |
+| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee logic, and complex system refactors. | **Phase 1A** (Cartridge Schema, Referee Engine, Data-Driven Tutor Engine), **Phase 3C** (New Primitives Architecture) |
+| ⚡ **Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI components, wiring up modals, localStorage import/export, and Theme Token styling once contracts are defined. | **Phase 1B** (Primitive Refactor & Host Batcher), **Phase 2** (Module Library Modal & Import/Export), **Phase 3A** (Registry UI) |
+| 🚀 **Flash** *(Gemini Flash)* | Authoring or remixing `.tutor.json` cartridges, tweaking copy/prompts, and updating documentation. | Creating new `.tutor.json` lessons, updating docs |
 
 ---
 
@@ -27,7 +27,7 @@
 
 ### Phase 1A: Cartridge Schema, Deterministic Referee & Data-Driven Tutor Engine (MVP Core)
 - **Status:** ⏳ Next Up (Awaiting Phase Review & Approval)
-- **Recommended Model Tier:** 🧠 **Pro / High Reasoning**
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
 - **Goal:** Build the lesson-agnostic `.tutor.json` engine and convert both `Oranges` and `Bars` into pure JSON cartridges without breaking any existing gameplay.
 - **Deliverables:**
   - [ ] `src/lib/cartridge/schema.ts`: Complete Zod + TypeScript schema (`TutorCartridge`, `StageSpec`, `ThemeTokens`, `RefereeSpec`, `PedagogySpec`) with clear validation error formatting.
@@ -43,7 +43,7 @@
 
 ### Phase 1B: Tier-1 React Primitives, Theme Tokens & Host Action Batcher (MVP UI)
 - **Status:** 🔜 Planned
-- **Recommended Model Tier:** ⚡ **Balanced / Medium** (or 🧠 **Pro / High** if combined with 1A)
+- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (or 🧠 **Hydrogen (High)** if combined with 1A)
 - **Goal:** Connect the Host Console UI (`src/app/page.tsx`) and the 3 scene components to the Cartridge Engine, Theme Tokens, and Action Debouncer.
 - **Deliverables:**
   - [ ] Refactor `FractionSortingPlate.tsx`, `JiuJitsuScene.tsx` + `WaterBowlScene.tsx`, and `MathBotScene.tsx` to read all labels, colors, emojis, piece configs, and target values from `stage.config` and `stage.theme` (`ThemeTokens`).
@@ -58,7 +58,7 @@
 
 ### Phase 2: Local Module Library Modal, `.tutor.json` Import/Export & Creator Prompt Kit (MVP Complete)
 - **Status:** 🔜 Planned
-- **Recommended Model Tier:** ⚡ **Balanced / Medium**
+- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)**
 - **Goal:** Let parents, educators, and students install custom `.tutor.json` cartridges into their browser, export existing cartridges to remix externally, and copy the AI Builder Prompt in one click.
 - **Deliverables:**
   - [ ] `src/lib/cartridge/libraryStore.ts`: Browser `localStorage` persistence for user-installed `.tutor.json` cartridges alongside built-in cartridges.
@@ -77,7 +77,7 @@
 
 ### Phase 3: Open-Source Community Registry & New K-8 Primitives (Post-MVP)
 - **Status:** 💤 Post-MVP Backlog
-- **Recommended Model Tier:** ⚡ **Balanced / Medium** (3A Registry UI) / 🧠 **Pro / High** (3B New Primitives)
+- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (3A Registry UI) / 🧠 **Hydrogen (High)** (3C New Primitives)
 - **Deliverables:**
   - [ ] **Phase 3A — Community Hub Gallery:** Add a `"Browse Community"` tab inside `ModuleLibraryModal` that fetches approved cartridges from a public GitHub registry index (`registry.json`) for one-click install.
   - [ ] **Phase 3B — Automated PR Validator:** GitHub Action workflow that validates community-submitted `.tutor.json` files against `TutorCartridgeSchema`.
