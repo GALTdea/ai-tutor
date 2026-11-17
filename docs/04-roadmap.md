@@ -53,35 +53,35 @@
 
 ---
 
-### Phase 3: Director's Playbook Engine, Circuit-Breaker Referee & Voice/UX Polish 🎯 NEXT UP
-- **Status:** 🎯 Ready for Execution (Awaiting Approval)
+### Phase 3: Director's Playbook Engine, Circuit-Breaker Referee & Voice/UX Polish ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-17)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(recommended because this phase redesigns the core `.tutor.json` schema, the JIT prompt architecture, and the state/timer circuit breakers in `src/app/page.tsx`)*
 - **Goal:** Eliminate mid-activity interruptions and rigid `if-else` scripting by upgrading to the **Director's Playbook + 3 Circuit Breakers** architecture, while adding a **Mute / Silence Voice** control and cleaner voice UX.
 - **Deliverables:**
-  - [ ] **1. Director's Playbook Schema (`src/lib/cartridge/schema.ts`):**
+  - [x] **1. Director's Playbook Schema (`src/lib/cartridge/schema.ts`):**
     - Add `VibeSpecSchema` (`themeAnchor`, `hintPatience`, `explanationLength`, `celebrationStyle`) and `StagePlaybookSchema` (`initialSpeech`, `hookAndAnalogy`, `toneAndPacing`, `neverDoList[]`, `onBoardSolvedSpeech`, `masteryVibe`, `masteryCelebrationSpeech`, and `trapCards[]` with `{ id, trap, teacherMove, visualAction }`).
     - Include automatic backward-compatible normalization so both `schemaVersion: "2.0"` (Playbook) and `"1.0"` (legacy `pedagogy`) validate seamlessly.
-  - [ ] **2. Just-in-Time Stage Prompt Builder (`src/lib/cartridge/promptBuilder.ts`):**
+  - [x] **2. Just-in-Time Stage Prompt Builder (`src/lib/cartridge/promptBuilder.ts`):**
     - Inject **only** the active stage's `playbook` + `trapCards` + `vibe` dials.
-    - Add the **Rubber Band Rule** (handle kid tangents warmly in 1 sentence, then snap back via `themeAnchor`), **Precedence Hierarchy**, and **Circuit Breaker directives** (`3_STRIKES_REACHED`, `STALL_TIMER_CHECKIN`, `BOARD_SOLVED`).
-  - [ ] **3. Three Deterministic Circuit Breakers (`src/app/page.tsx` & `src/lib/cartridge/referee.ts`):**
+    - Add the **Rubber Band Rule** (handle kid tangents warmly in 1 sentence, then snap back via `themeAnchor`), **Precedence Hierarchy**, and **Circuit Breaker directives** (`BOARD_SOLVED`, `THREE_STRIKES`, `STALL_TIMER`, `EXPLICIT_CHECK`).
+  - [x] **3. Three Deterministic Circuit Breakers (`src/app/page.tsx` & `src/lib/cartridge/referee.ts`):**
     - **Remove the `1.8s` auto-interrupt timer** during routine piece dragging (**Quiet Manipulation Mode**).
-    - Trigger `/api/tutor` automatically **only** when: (a) `boardGoalReached` transitions to `true` (`650ms` settle), (b) a deterministic board misconception + **Check Board** occurs, (c) the **3-Strike Rule** (`consecutiveErrors >= 3`) trips and auto-reveals the stage's visual scaffold, or (d) the **20s Stall Timer** fires after 20 seconds of complete inactivity.
-    - Add an explicit, kid-friendly **"✨ Check My Board / Ask Coach"** button on the stage/dock so the student is always in control of when she wants feedback before solving the whole board.
-  - [ ] **4. Voice Silence / Mute Toggle & Voice Engine Clarity (`src/components/TutorDock.tsx`, `src/app/page.tsx`, `src/app/api/voice/route.ts`):**
-    - Add a persistent **Mute / Silence Voice** button/checkbox in the header and `TutorDock` (`isVoiceMuted` persisted in `localStorage`). Toggling mute stops audio immediately and switches to **Read-Along Mode** (smooth word-by-word text reveal without sound).
-    - Display the active Voice Engine badge (`OpenAI Expressive`, `Gemini Audio`, `Browser Voice`, or `Muted`) and refine browser TTS voice selection & prosody so even free mode sounds warmer.
-  - [ ] **5. Migrate Cartridges & Authoring Prompt:**
+    - Trigger `/api/tutor` automatically **only** when: (a) `boardGoalReached` transitions to `true` (`650ms` settle), (b) the student clicks **"Check My Board"** or speaks, (c) the **3-Strike Rule** (`consecutiveErrors >= 3`) trips and auto-reveals the stage's visual scaffold, or (d) the **20s Stall Timer** fires after 20 seconds of complete inactivity.
+    - Add an explicit, kid-friendly **"✨ Check My Board"** button on `TutorDock` so the student is always in control of when she wants feedback before solving the whole board.
+  - [x] **4. Voice Silence / Mute Toggle & Voice Engine Clarity (`src/components/TutorDock.tsx`, `src/app/page.tsx`):**
+    - Add a persistent **Mute / Silence Voice** button and checkbox in the header and `TutorDock` (`wondermath_voice_muted_v1` persisted in `localStorage`). Toggling mute stops audio immediately and switches to **Read-Along Mode** (smooth text display without sound).
+    - Display the active Voice Engine badge (`OpenAI Expressive`, `Gemini Native Audio`, `Browser Voice`, or `Muted (Read-Along)`) and refine browser TTS voice selection & prosody (`rate: 0.96`, `pitch: 1.02`).
+  - [x] **5. Migrate Cartridges & Authoring Prompt:**
     - Upgrade `src/cartridges/oranges.tutor.json`, `src/cartridges/bars.tutor.json`, `public/samples/pizza-party.tutor.json`, and `src/lib/cartridge/builderPrompt.ts` to the clean **Director's Playbook + Trap Cards** format.
 - **Verification Criteria:**
-  - `bun run build` passes with zero TypeScript errors.
+  - `npm run build` and `npx tsc --noEmit` pass with zero TypeScript or lint errors.
   - Moving orange slices or fraction bars **never** interrupts the student mid-activity; solving the board, clicking "Check My Board", hitting 3 strikes, or waiting 20s triggers the appropriate response.
   - The Mute / Silence checkbox immediately silences TTS and persists across stage changes and reloads.
 
 ---
 
-### Phase 4: Simple Daughter Profiles ("Seed + Living Profile") & Precedence Engine
-- **Status:** 🔜 Planned Next (MVP)
+### Phase 4: Simple Daughter Profiles ("Seed + Living Profile") & Precedence Engine 🎯 NEXT UP
+- **Status:** 🎯 Next Up (Ready for Planning)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)**
 - **Goal:** Add lightweight student profiles for both daughters—starting simply with **Name, Age, and Grade** as the seed, plus an organic **Living Profile** that learns her strengths and deficits as she plays modules.
 - **Deliverables:**
@@ -108,3 +108,4 @@
 - **Deliverables:**
   - [ ] **Phase 6A:** GitHub-backed Community Module Gallery (`registry.json`).
   - [ ] **Phase 6B:** New K-8 Tier-1 Primitives (`NUMBER_LINE`, `BALANCE_SCALE`, `CONCEPT_SORT_CARDS`).
+  - [ ] **Phase 6C:** Pluggable Voice Adapters — evaluate open-source / low-latency TTS backends (e.g., **Chatterbox**, Kokoro, or Cartesia/ElevenLabs) in `/api/voice`.

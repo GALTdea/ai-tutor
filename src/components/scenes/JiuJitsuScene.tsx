@@ -21,6 +21,7 @@ export interface FractionBarSceneProps {
   stage: FractionBarStage;
   board: FractionBarBoardState;
   referee: RefereeResult;
+  hasCheckedBoard?: boolean;
   update: (u: Partial<FractionBarBoardState>) => void;
   onAction: (summary: string) => void;
 }
@@ -49,6 +50,7 @@ export function JiuJitsuScene({
   stage,
   board,
   referee,
+  hasCheckedBoard = false,
   update,
   onAction,
 }: FractionBarSceneProps) {
@@ -103,7 +105,9 @@ export function JiuJitsuScene({
             title={stage.title}
             subtitle={stage.subtitle}
           />
-          {stage.referee.requiresBoardGoal && referee.boardGoalReached && (
+          {hasCheckedBoard &&
+            stage.referee.requiresBoardGoal &&
+            referee.boardGoalReached && (
             <span className="flex items-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Same-size slices!

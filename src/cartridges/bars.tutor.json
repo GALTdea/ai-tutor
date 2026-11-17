@@ -1,13 +1,16 @@
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "manifest": {
     "id": "bars",
-    "version": "1.0.0",
+    "version": "2.0.0",
     "title": "Fraction Studio: Slice & Align",
     "subtitle": "Adding Fractions with Unlike Denominators",
     "author": "WonderMath Team",
     "gradeLevel": "5th Grade",
     "subject": "Math > Fractions",
+    "chapter": "Chapter 1: Fraction Foundations",
+    "order": 2,
+    "skills": ["unlike-denominators", "equivalent-bars", "error-analysis"],
     "description": "Discover why slices must match size on the Jiu-Jitsu mat, align Choco's water bowls to sixths, and debug Math Bot's glitch!",
     "icon": "🥋",
     "forkedFrom": null
@@ -16,7 +19,13 @@
     "name": "Coach Mia",
     "voice": "coral",
     "language": "en-US",
-    "systemInstructions": "Warm, high-energy, playful Socratic 1-on-1 math tutor teaching adding fractions with unlike denominators through visual bars, water bowls, and a friendly robot boss challenge."
+    "systemInstructions": "Warm, playful, curious Socratic 1-on-1 math tutor teaching unlike denominators through Jiu-Jitsu bars, Choco's water bowls, and Math Bot's whiteboard."
+  },
+  "vibe": {
+    "themeAnchor": "Measuring training rounds, Choco's water bowls, and fixing Math Bot's whiteboard",
+    "hintPatience": "high",
+    "explanationLength": "bite_sized",
+    "celebrationStyle": "warm_understated"
   },
   "stages": [
     {
@@ -57,6 +66,7 @@
       },
       "referee": {
         "requiresBoardGoal": false,
+        "strikeScaffoldAction": "SHOW_TWO_SIXTHS_COMPARISON",
         "misconceptionTriggers": [
           {
             "id": "added-straight-across-2-6",
@@ -64,7 +74,7 @@
               "type": "STUDENT_KEYWORDS",
               "keywords": ["yes", "2/6", "two sixth", "2 out of 6"]
             },
-            "fallbackSpeech": "Look at how tiny two-sixths is compared to our big half slice—adding more training time couldn't give us less than we started with! Why do you think pushing these two different pieces together feels tricky right now?",
+            "fallbackSpeech": "Look at how tiny two-sixths is compared to our big half slice—adding more training time couldn't give us less than we started with! Why do you think calling them 2/6 feels tricky?",
             "coachNote": "Misconception Visual: 2/6 < 1/2",
             "visualAction": "SHOW_TWO_SIXTHS_COMPARISON"
           }
@@ -73,22 +83,32 @@
           "type": "CONCEPTUAL_CHECK_ONLY"
         }
       },
-      "pedagogy": {
-        "initialSpeech": "Okay, check this out! This morning you trained Jiu-Jitsu for 1/2 an hour, and this afternoon you did 1/4 hour of drills. If we push those two pieces together... can we just call it 2 pieces out of 6? What do you think?",
-        "coachNote": "Socratic Hook: Intuition of same-size pieces",
-        "onBoardSolvedSpeech": "Look closely at the blue 1/2 bar and the orange 1/4 piece. Are those two pieces the exact same size, or is one much bigger?",
+      "playbook": {
+        "initialSpeech": "Check this out! This morning you trained Jiu-Jitsu for 1/2 an hour, and this afternoon you did 1/4 hour of drills. If we push those two pieces together, can we just call it 2/6? What do you think?",
+        "coachNote": "Stage 1: Intuition of Same-Size Pieces",
+        "hookAndAnalogy": "Comparing a huge 1/2 training block against a smaller 1/4 drill block before adding.",
+        "toneAndPacing": "Playful and curious—spark intuition without lecturing.",
+        "neverDoList": [
+          "Never say 'find the LCD' or 'multiply denominators'.",
+          "Never tell her 'no, it's 3/4'—let her discover why 1/2 and 1/4 can't be counted as identical pieces yet."
+        ],
+        "onBoardSolvedSpeech": "Look closely at the blue 1/2 bar and the orange 1/4 piece. Are those two pieces the same size, or is one bigger?",
         "onBoardSolvedVisualAction": "NONE",
         "onBoardSolvedCoachNote": "Socratic Size Comparison",
-        "boardIncompleteSpeech": "Look closely at the blue 1/2 bar and the orange 1/4 piece. Are those two pieces the exact same size, or is one much bigger?",
-        "boardIncompleteVisualAction": "NONE",
-        "verbalNudgeSpeech": "Look closely at the blue 1/2 bar and the orange 1/4 piece. Are those two pieces the exact same size, or is one much bigger?",
-        "verbalNudgeVisualAction": "NONE",
-        "verbalNudgeCoachNote": "Socratic Size Comparison",
-        "masteryCelebrationSpeech": "Spot on! You can't count them together when one piece is way bigger than the other. Our orange piece is measured in fourths, but our blue piece is one giant half—tap the blue bar to slice it until its pieces are the exact same size as the orange fourths!",
+        "masteryVibe": "She notices and says the pieces are different sizes (one is bigger/smaller) so we can't just count them as '2 of the same thing' or 2/6.",
+        "masteryCelebrationSpeech": "Spot on! You can't count them together when one piece is way bigger than the other. Let's grab the slice tool on Stage 2!",
         "masteryVisualAction": "HIGHLIGHT_SLICE_TOOL",
         "masteryAdvanceStage": true,
         "masteryCelebrate": false,
         "masteryCoachNote": "Unlocked Stage 2: Slice Tool",
+        "trapCards": [
+          {
+            "id": "yes-2-6-trap",
+            "trap": "She agrees that 1/2 + 1/4 equals 2/6 (adding tops and bottoms straight across).",
+            "teacherMove": "Show the 2/6 comparison bar! Ask how adding afternoon drills onto a big 1/2 hour could possibly end up SMALLER than 1/2.",
+            "visualAction": "SHOW_TWO_SIXTHS_COMPARISON"
+          }
+        ],
         "expectedKeywords": [
           "no",
           "different",
@@ -97,8 +117,7 @@
           "smaller",
           "not equal",
           "same"
-        ],
-        "llmRubric": "Question on table: Can we push 1/2 and 1/4 together and call it 2/6? If the student says yes or 2/6, trigger SHOW_TWO_SIXTHS_COMPARISON and ask why it looks tricky. When the student realizes the pieces aren't the same size, advance to Stage 2 with HIGHLIGHT_SLICE_TOOL."
+        ]
       }
     },
     {
@@ -138,6 +157,7 @@
       },
       "referee": {
         "requiresBoardGoal": true,
+        "strikeScaffoldAction": "HIGHLIGHT_SLICE_TOOL",
         "misconceptionTriggers": [],
         "boardGoal": {
           "type": "BARS_ALIGNED",
@@ -145,49 +165,38 @@
           "requireCombined": false
         }
       },
-      "pedagogy": {
-        "initialSpeech": "So here's the thing—our orange piece is a fourth, but the blue one is a giant half. Tap the blue bar to slice it, and keep going until its pieces are the exact same size as the orange ones!",
-        "coachNote": "Discovering Same-Size Slices",
-        "onBoardSolvedSpeech": "Boom! Now that every single piece on the screen is a fourth, how many total fourths do we have if we combine the blue and orange blocks?",
+      "playbook": {
+        "initialSpeech": "Our orange piece is a fourth, but the blue one is a giant half. Tap the blue bar to slice it until its pieces match the exact size of the orange fourth!",
+        "coachNote": "Stage 2: Same-Size Slices",
+        "hookAndAnalogy": "Slicing the giant 1/2 bar right down the middle so every piece speaks the language of fourths.",
+        "toneAndPacing": "Let her tap and explore the slice lines quietly; celebrate once all pieces are fourths.",
+        "neverDoList": [
+          "Never give away '3/4' before she counts the aligned fourths herself."
+        ],
+        "onBoardSolvedSpeech": "Boom! Now every single piece on the screen is a fourth. If we push the blue and orange fourths together, what fraction of an hour did you train?",
         "onBoardSolvedVisualAction": "COMBINE_INTO_TARGET",
         "onBoardSolvedCoachNote": "Same-Size Units Achieved (2/4 + 1/4)",
-        "boardIncompleteSpeech": "Try tapping the blue bar to slice it—can you make its pieces the same size as the orange fourth?",
-        "boardIncompleteVisualAction": "HIGHLIGHT_SLICE_TOOL",
-        "verbalNudgeSpeech": "Count the blue fourths and the orange fourth—together, what fraction of an hour did you train?",
-        "verbalNudgeVisualAction": "COMBINE_INTO_TARGET",
-        "verbalNudgeCoachNote": "Prompting: Total Fourths",
-        "masteryCelebrationSpeech": "Boom, three-fourths! Now we're measuring Choco's water bowl: he drank 1/2 bowl before his walk and 1/3 bowl after. We can't slice thirds into halves, so try slicing both bars until their grid lines line up perfectly!",
+        "masteryVibe": "She states the combined fraction is 3/4 (three-fourths) and understands it's 2 fourths plus 1 fourth.",
+        "masteryCelebrationSpeech": "Boom, three-fourths! Next up: Choco's water bowls, where BOTH fractions need slicing!",
         "masteryVisualAction": "ADVANCE_STAGE",
         "masteryAdvanceStage": true,
         "masteryCelebrate": true,
         "masteryCoachNote": "Mastered 1/2 + 1/4 = 3/4",
+        "trapCards": [
+          {
+            "id": "says-just-3",
+            "trap": "She says '3' or '3 blocks' without naming the denominator (fourths).",
+            "teacherMove": "Confirm there are 3 colored pieces—then ask: 'Out of a full bar cut into fourths, what fraction name describes those 3 pieces together?'",
+            "visualAction": "COMBINE_INTO_TARGET"
+          }
+        ],
         "expectedKeywords": [
           "3/4",
           "three fourth",
           "three-fourth",
           "3 fourth",
           "three quarters"
-        ],
-        "subMilestones": [
-          {
-            "id": "missing-denominator-unit",
-            "triggerType": "STUDENT_KEYWORDS",
-            "exactMatches": ["3"],
-            "keywords": ["three pieces", "3 blocks"],
-            "speech": "We definitely have 3 colored blocks! But out of a full bar cut into fourths, what fraction name describes those 3 pieces together?",
-            "visualAction": "COMBINE_INTO_TARGET",
-            "coachNote": "Prompting for Denominator Unit"
-          },
-          {
-            "id": "verbal-two-fourths",
-            "triggerType": "STUDENT_KEYWORDS",
-            "keywords": ["2/4", "two fourth"],
-            "speech": "Boom! Now that every single piece on the screen is a fourth, how many total fourths do we have if we combine the blue and orange blocks?",
-            "visualAction": "COMBINE_INTO_TARGET",
-            "coachNote": "Same-Size Units Achieved (2/4 + 1/4)"
-          }
-        ],
-        "llmRubric": "Step 2A: Wait for the student to slice the blue 1/2 bar into 2/4, then trigger COMBINE_INTO_TARGET and ask for the total fraction. Step 2B: If they answer '3' without the denominator, ask '3 out of how many equal pieces?'. Advance to Stage 3 with celebrate:true when they answer 3/4 or three-fourths."
+        ]
       }
     },
     {
@@ -227,6 +236,7 @@
       },
       "referee": {
         "requiresBoardGoal": true,
+        "strikeScaffoldAction": "SHOW_RED_GUIDE_WIRE",
         "misconceptionTriggers": [],
         "boardGoal": {
           "type": "BARS_ALIGNED",
@@ -234,39 +244,37 @@
           "requireCombined": false
         }
       },
-      "pedagogy": {
-        "initialSpeech": "Now let's check on Choco! He drank 1/2 a bowl of water before his walk, and 1/3 of a bowl after. Use the scissors to cut both bowls until their lines match up perfectly—can you find it?",
-        "coachNote": "Aligning Both Denominators",
-        "onBoardSolvedSpeech": "Spot on—sixths are the secret match for both! Now that they speak the exact same language, how many sixths did Choco drink in all?",
+      "playbook": {
+        "initialSpeech": "Now let's check on Choco! He drank 1/2 a bowl before his walk and 1/3 after. Cut both bowls until their lines snap together at the exact same level!",
+        "coachNote": "Stage 3: Aligning Both Denominators",
+        "hookAndAnalogy": "Using laser lines across Choco's two water bowls until both bowls are measured in matching sixths.",
+        "toneAndPacing": "Patient and encouraging—let her experiment with the +/- cutters until the green lasers light up.",
+        "neverDoList": [
+          "Never just tell her 'cut both to 6'. Let her test cuts and notice multiples."
+        ],
+        "onBoardSolvedSpeech": "Spot on—sixths are the secret match for both! With 3/6 before the walk and 2/6 after, how much did Choco drink in all?",
         "onBoardSolvedVisualAction": "COMBINE_BOWLS",
         "onBoardSolvedCoachNote": "Grid Lines Snapped to Sixths",
-        "boardIncompleteSpeech": "Check out that red alignment wire—those lines don't match up just yet. Let's count by threes for the bottom bar: 3, 6, 9... can our top half bar slice cleanly into 6 pieces?",
-        "boardIncompleteVisualAction": "SHOW_RED_GUIDE_WIRE",
-        "verbalNudgeSpeech": "Now both bowls are cut into 6 equal parts—3/6 from before the walk and 2/6 from after. How many sixths is that altogether?",
-        "verbalNudgeVisualAction": "COMBINE_BOWLS",
-        "verbalNudgeCoachNote": "Prompting: Sum of Sixths",
-        "masteryCelebrationSpeech": "Five-sixths! You're unstoppable. Oh no—Math Bot just popped up and says one-third plus one-sixth equals two-ninths! How would you explain to Math Bot why he's wrong, and what should he do to the third instead?",
+        "masteryVibe": "She answers 5/6 (five-sixths) by combining the 3/6 and 2/6 portions.",
+        "masteryCelebrationSpeech": "Five-sixths! You're unstoppable. Uh oh—Math Bot just popped up with a glitch on his whiteboard!",
         "masteryVisualAction": "ADVANCE_STAGE",
         "masteryAdvanceStage": true,
         "masteryCelebrate": true,
         "masteryCoachNote": "Mastered Common Denominator (5/6)",
+        "trapCards": [
+          {
+            "id": "halves-vs-thirds-mismatch",
+            "trap": "She stops with mismatched lines (like 4 parts vs 3 parts) and asks if they match.",
+            "teacherMove": "Show the red guide wire and ask her to count by 3s on the right bowl (3, 6, 9)—which of those numbers can the left 1/2 bowl also slice cleanly into?",
+            "visualAction": "SHOW_RED_GUIDE_WIRE"
+          }
+        ],
         "expectedKeywords": [
           "5/6",
           "five sixth",
           "five-sixth",
           "5 sixth"
-        ],
-        "subMilestones": [
-          {
-            "id": "verbal-sixths",
-            "triggerType": "STUDENT_KEYWORDS",
-            "keywords": ["6 slices", "sixths", "aligned to 6"],
-            "speech": "Spot on—sixths are the secret match for both! Now that they speak the exact same language, how many sixths did Choco drink in all?",
-            "visualAction": "COMBINE_BOWLS",
-            "coachNote": "Grid Lines Snapped to Sixths"
-          }
-        ],
-        "llmRubric": "Step 3A: If the bowls have mismatching cut counts, trigger SHOW_RED_GUIDE_WIRE and hint counting by 3s (3, 6, 9...). Once both bowls are sliced to 6 parts (3/6 and 2/6), trigger COMBINE_BOWLS and ask how many sixths Choco drank in all. Step 3B: Advance to Stage 4 with celebrate:true when the student answers 5/6 or five-sixths."
+        ]
       }
     },
     {
@@ -304,28 +312,38 @@
       },
       "referee": {
         "requiresBoardGoal": false,
+        "strikeScaffoldAction": "SHOW_MATH_BOT_KNIFE_HINT",
         "misconceptionTriggers": [],
         "boardGoal": {
           "type": "ERROR_WHITEBOARD_FIXED",
           "requirePieceSliced": false
         }
       },
-      "pedagogy": {
-        "initialSpeech": "Uh oh... Math Bot just added straight across and says 1/3 plus 1/6 equals 2/9! Can you explain to him why that's not right—and what he should do to that third?",
+      "playbook": {
+        "initialSpeech": "Uh oh... Math Bot added straight across and wrote 1/3 + 1/6 = 2/9! Can you explain to him why that's not right—and what he should do to that third?",
         "coachNote": "Boss Challenge: Teach It Back",
-        "onBoardSolvedSpeech": "Nice slice—you turned that 1/3 into 2/6! Now tell Math Bot out loud why 1/3 + 1/6 wasn't 2/9, and what the real answer is!",
+        "hookAndAnalogy": "Coaching a confused robot who counts mismatched pieces like they're the same size.",
+        "toneAndPacing": "Playful, proud, letting the student be the teacher!",
+        "neverDoList": [
+          "Never fix Math Bot's whiteboard before the student explains both the mistake and the slice fix."
+        ],
+        "onBoardSolvedSpeech": "Nice slice—you turned 1/3 into 2/6! Now tell Math Bot out loud why 2/9 wasn't right, and what the real total is!",
         "onBoardSolvedVisualAction": "NONE",
         "onBoardSolvedCoachNote": "Sliced 1/3 into 2/6 — Awaiting Explanation",
-        "boardIncompleteSpeech": "Look at Math Bot's purple 1/3 piece and orange 1/6 piece. Why can't he just add the numbers straight across?",
-        "boardIncompleteVisualAction": "SHOW_MATH_BOT_KNIFE_HINT",
-        "verbalNudgeSpeech": "You spotted why Math Bot's pieces don't match! Now think about our slice rule: one of those thirds is twice as big as a sixth. What happens if you cut that single third right down the middle?",
-        "verbalNudgeVisualAction": "SHOW_MATH_BOT_KNIFE_HINT",
-        "verbalNudgeCoachNote": "Knife Hint Visual Activated",
-        "masteryCelebrationSpeech": "You completely cracked the code! You can't count things together until the pieces are identical—slicing one-third into two-sixths gives us three-sixths, and you just taught a computer how to see it!",
+        "masteryVibe": "She explains why adding straight across failed (different-sized pieces) AND how slicing 1/3 into 2/6 makes the real answer 3/6 (or 1/2).",
+        "masteryCelebrationSpeech": "You completely cracked the code! Slicing one-third into two-sixths gives us three-sixths—you just taught Math Bot how fractions really work!",
         "masteryVisualAction": "FIX_MATH_BOT_WHITEBOARD",
         "masteryAdvanceStage": false,
         "masteryCelebrate": true,
         "masteryCoachNote": "Module Mastered! Teach-It-Back Complete",
+        "trapCards": [
+          {
+            "id": "spotted-error-without-fix",
+            "trap": "She says '2/9 is wrong because the pieces are different sizes' without yet saying how to slice 1/3 or what the real total is.",
+            "teacherMove": "Reveal the knife hint on the 1/3 piece and ask what happens if she slices that single third right down the middle!",
+            "visualAction": "SHOW_MATH_BOT_KNIFE_HINT"
+          }
+        ],
         "expectedKeywords": [
           "2/6",
           "two sixth",
@@ -337,8 +355,7 @@
           "split",
           "middle",
           "double"
-        ],
-        "llmRubric": "The student must explain both why 1/3 + 1/6 = 2/9 is wrong (different-sized pieces) and how to fix it (slice 1/3 into 2/6 so 2/6 + 1/6 = 3/6 or 1/2). If partial, trigger SHOW_MATH_BOT_KNIFE_HINT. When they explain the fix, trigger FIX_MATH_BOT_WHITEBOARD with celebrate:true."
+        ]
       }
     }
   ]

@@ -14,9 +14,9 @@ Think of the platform like a **Game Console + Open Cartridge Ecosystem + Adaptiv
 
 ### Persona A: The Student (Each Daughter)
 - **Profile Launch:** Selects her own profile (seeded initially with her **Name, Age, and Grade**) and sees her current chapter and next module in her curriculum.
-- **Calm, Uninterrupted Tabletop ("Quiet Hands, Smart Coach"):**
-  1. **Manipulate in Peace:** While she drags, slices, or combines visual pieces on the board, she gets **instant (0ms)** visual feedback without the AI interrupting her mid-thought.
-  2. **Circuit Breakers & Verbalize:** Once the board goal is reached (or if she taps **"Check My Board"**, hits the **3-Strike Rule**, or pauses for **20s**), the tutor engages using the stage's **Director's Playbook** and her **Student Context Card**.
+- **Calm, Uninterrupted Tabletop ("Quiet Hands, Student-Initiated Check"):**
+  1. **Manipulate in Peace:** While she drags, slices, or combines visual pieces on the board, she works without unsolicited AI interruptions or premature `Board Solved!` spoilers.
+  2. **Student-Initiated Check, Help & Verbalize:** When she clicks **"Check My Work"** (or **"Help / Hint"**), the 0ms Deterministic Referee evaluates her board, reveals feedback, and triggers Coach Mia via the stage's **Director's Playbook** and her **Student Context Card**.
   3. **Voice or Quiet Read-Along:** She can listen to the expressive voice or toggle **Mute / Silence Voice** anytime to work quietly.
 
 ### Persona B: The Parent (Curriculum Architect & Co-Pilot)

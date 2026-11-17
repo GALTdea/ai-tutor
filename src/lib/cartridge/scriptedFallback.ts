@@ -1,87 +1,50 @@
 import { RefereeResult } from "./referee";
 import {
-  FractionBarBoardState,
+  CircuitBreakerEvent,
   PrimitiveBoardState,
   StageSpec,
-  SubMilestone,
   TutorCartridge,
   TutorTurnResponse,
 } from "./schema";
 
-function matchesSubMilestone(
-  milestone: SubMilestone,
-  normalizedInput: string,
-  isAction: boolean,
-  stage: StageSpec,
-  boardState: PrimitiveBoardState
-): boolean {
-  if (milestone.triggerType === "STUDENT_KEYWORDS") {
-    if (isAction) return false;
-    if (
-      milestone.exactMatches &&
-      milestone.exactMatches.some((exact) => normalizedInput === exact.toLowerCase())
-    ) {
-      return true;
-    }
-    if (
-      milestone.keywords &&
-      milestone.keywords.some((kw) => normalizedInput.includes(kw.toLowerCase()))
-    ) {
-      return true;
-    }
-    return false;
-  }
-
-  if (
-    milestone.triggerType === "BOARD_PROGRESS" &&
-    milestone.barSubdivisionMatch &&
-    stage.primitive === "FRACTION_BAR_SLICER" &&
-    boardState.primitive === "FRACTION_BAR_SLICER"
-  ) {
-    const cond = milestone.barSubdivisionMatch;
-    const barState: FractionBarBoardState = boardState;
-    if (cond.barA !== undefined && barState.barASubdivisions !== cond.barA) {
-      return false;
-    }
-    if (cond.barB !== undefined && barState.barBSubdivisions !== cond.barB) {
-      return false;
-    }
-    if (cond.alignedTotalParts !== undefined) {
-      const aParts = stage.config.barA.baseDenominator * barState.barASubdivisions;
-      const bParts = stage.config.barB.baseDenominator * barState.barBSubdivisions;
-      if (aParts !== cond.alignedTotalParts || bParts !== cond.alignedTotalParts) {
-        return false;
-      }
-    }
-    if (cond.combined !== undefined && barState.combinedInTarget !== cond.combined) {
-      return false;
-    }
-    return true;
-  }
-
-  return false;
-}
-
 /**
- * Universal Data-Driven Scripted Socratic Fallback Engine.
- * Works identically for built-in and custom user-imported .tutor.json cartridges
- * when no Gemini/OpenAI API key is configured.
+ * Lightweight Deterministic Fallback Engine (No API Key Mode).
+ * Uses the 0ms Referee + the active stage's Director's Playbook and Trap Cards
+ * without requiring complex nested `subMilestones` trees.
  */
 export function evaluateDataDrivenScriptedTurn(
   cartridge: TutorCartridge,
   stage: StageSpec,
-  boardState: PrimitiveBoardState,
+  _boardState: PrimitiveBoardState,
   refereeResult: RefereeResult,
-  lastUserMessage: string
+  lastUserMessage: string,
+  circuitBreakerEvent: CircuitBreakerEvent = "NONE",
+  attemptCount: number = 0
 ): TutorTurnResponse {
   const normalized = lastUserMessage.trim().toLowerCase();
-  const isAction = normalized.startsWith("[student action");
+  const isActionOrSystem =
+    normalized.startsWith("[student action") ||
+    normalized.startsWith("[circuit breaker") ||
+    normalized.startsWith("[check my board") ||
+    normalized.startsWith("[help / hint");
   const totalStages = cartridge.stages.length;
-  const nextStage = stage.pedagogy.masteryAdvanceStage
+  const { playbook } = stage;
+  const nextStage = playbook.masteryAdvanceStage
     ? Math.min(stage.stageNumber + 1, totalStages)
     : stage.stageNumber;
 
-  // 1. Misconception triggers take highest priority
+  // 1. Stall timer check-in (low-pressure, never repeats the board prompt aggressively)
+  if (circuitBreakerEvent === "STALL_TIMER") {
+    return {
+      speech:
+        "Take your time! Would you like a tiny clue, or are you still thinking about your next move?",
+      stage: stage.stageNumber,
+      visualAction: "NONE",
+      coachNote: "20s Gentle Check-In",
+    };
+  }
+
+  // 2. Deterministic board misconception trigger (highest pedagogical priority)
   if (refereeResult.activeMisconception) {
     return {
       speech: refereeResult.activeMisconception.fallbackSpeech,
@@ -91,31 +54,24 @@ export function evaluateDataDrivenScriptedTurn(
     };
   }
 
-  // 2. Check exact-match sub-milestones first (e.g., student says "3" without "fourths")
-  const subMilestones = stage.pedagogy.subMilestones || [];
-  if (!isAction) {
-    for (const milestone of subMilestones) {
-      if (
-        milestone.triggerType === "STUDENT_KEYWORDS" &&
-        milestone.exactMatches &&
-        milestone.exactMatches.some((exact) => normalized === exact.toLowerCase())
-      ) {
-        return {
-          speech: milestone.speech,
-          stage: stage.stageNumber,
-          visualAction: milestone.visualAction,
-          coachNote: milestone.coachNote,
-        };
-      }
-    }
+  // 3. 3-Strike Circuit Breaker: reveal visual scaffold + play first Trap Card teacherMove
+  if (circuitBreakerEvent === "THREE_STRIKES") {
+    const firstTrap = playbook.trapCards[0];
+    return {
+      speech: firstTrap
+        ? firstTrap.teacherMove
+        : `Let's pause and look at a visual clue together. ${playbook.hookAndAnalogy}`,
+      stage: stage.stageNumber,
+      visualAction: stage.referee.strikeScaffoldAction,
+      coachNote: "3-Strike Visual Scaffold",
+    };
   }
 
-  // 3. Evaluate Key 1 (Board Goal) + Key 2 (Verbal Gate)
+  // 4. Two-Key Referee Evaluation
   const boardReady =
     refereeResult.boardGoalReached || !refereeResult.requiresBoardGoal;
 
   if (boardReady) {
-    // 3A. Bonus nudge (e.g., Symmetric split -> nudge to try Asymmetric split)
     if (refereeResult.bonusNudge) {
       return {
         speech: refereeResult.bonusNudge.speech,
@@ -125,75 +81,62 @@ export function evaluateDataDrivenScriptedTurn(
       };
     }
 
-    // 3B. Check verbal mastery keywords when the student spoke/typed
-    const hitsMasteryKeywords =
-      !isAction &&
-      stage.pedagogy.expectedKeywords.some((kw) =>
-        normalized.includes(kw.toLowerCase())
-      );
+    // Check if the student spoke/typed a conceptual response
+    if (!isActionOrSystem && normalized.length > 0) {
+      const keywords = playbook.expectedKeywords || [];
+      const hitsKeywords =
+        keywords.length > 0
+          ? keywords.some((kw) => normalized.includes(kw.toLowerCase()))
+          : normalized.split(/\s+/).length >= 3;
 
-    if (hitsMasteryKeywords) {
-      return {
-        speech: stage.pedagogy.masteryCelebrationSpeech,
-        stage: nextStage,
-        visualAction: stage.pedagogy.masteryVisualAction,
-        celebrate: stage.pedagogy.masteryCelebrate,
-        coachNote: stage.pedagogy.masteryCoachNote,
-      };
-    }
-
-    // 3C. Check remaining student-keyword sub-milestones (e.g., spotted error in Boss stage without explaining the cut)
-    for (const milestone of subMilestones) {
-      if (
-        matchesSubMilestone(milestone, normalized, isAction, stage, boardState)
-      ) {
+      if (hitsKeywords) {
         return {
-          speech: milestone.speech,
-          stage: stage.stageNumber,
-          visualAction: milestone.visualAction,
-          coachNote: milestone.coachNote,
+          speech: playbook.masteryCelebrationSpeech,
+          stage: nextStage,
+          visualAction: playbook.masteryVisualAction,
+          celebrate: playbook.masteryCelebrate,
+          coachNote: playbook.masteryCoachNote,
         };
       }
-    }
 
-    // 3D. Board was just solved via screen action -> ask Socratic verbal check
-    if (isAction) {
+      // Gentle Socratic nudge rotating with trapCards if available
+      const trapHint = playbook.trapCards[attemptCount % Math.max(1, playbook.trapCards.length)];
       return {
-        speech: stage.pedagogy.onBoardSolvedSpeech,
+        speech:
+          attemptCount > 0 && trapHint
+            ? trapHint.teacherMove
+            : `Interesting thought! ${playbook.onBoardSolvedSpeech}`,
         stage: stage.stageNumber,
-        visualAction: stage.pedagogy.onBoardSolvedVisualAction,
-        coachNote:
-          stage.pedagogy.onBoardSolvedCoachNote || stage.pedagogy.coachNote,
+        visualAction: playbook.onBoardSolvedVisualAction,
+        coachNote: "Socratic Verbal Follow-Up",
       };
     }
 
-    // 3E. Student spoke/typed something that didn't hit mastery keywords yet -> gentle verbal nudge
+    // Board just solved or checked while solved -> ask the Socratic verbal question
     return {
-      speech: stage.pedagogy.verbalNudgeSpeech,
+      speech: playbook.onBoardSolvedSpeech,
       stage: stage.stageNumber,
-      visualAction: stage.pedagogy.verbalNudgeVisualAction,
-      coachNote:
-        stage.pedagogy.verbalNudgeCoachNote || stage.pedagogy.coachNote,
+      visualAction: playbook.onBoardSolvedVisualAction,
+      coachNote: playbook.onBoardSolvedCoachNote || playbook.coachNote,
     };
   }
 
-  // 4. Board Goal NOT reached yet -> check board/keyword sub-milestones first
-  for (const milestone of subMilestones) {
-    if (matchesSubMilestone(milestone, normalized, isAction, stage, boardState)) {
-      return {
-        speech: milestone.speech,
-        stage: stage.stageNumber,
-        visualAction: milestone.visualAction,
-        coachNote: milestone.coachNote,
-      };
-    }
+  // 5. Board NOT solved yet (e.g. student tapped "Check My Board" or typed a question)
+  const trapCard =
+    playbook.trapCards[attemptCount % Math.max(1, playbook.trapCards.length)];
+  if (attemptCount >= 1 && trapCard) {
+    return {
+      speech: trapCard.teacherMove,
+      stage: stage.stageNumber,
+      visualAction: trapCard.visualAction,
+      coachNote: "Playbook Trap Card Hint",
+    };
   }
 
-  // 5. Fallback to stage incomplete guidance
   return {
-    speech: stage.pedagogy.boardIncompleteSpeech,
+    speech: playbook.hookAndAnalogy,
     stage: stage.stageNumber,
-    visualAction: stage.pedagogy.boardIncompleteVisualAction,
-    coachNote: stage.pedagogy.coachNote,
+    visualAction: "NONE",
+    coachNote: playbook.coachNote,
   };
 }

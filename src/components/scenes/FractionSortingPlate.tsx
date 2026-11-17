@@ -20,6 +20,8 @@ export interface RadialSceneProps {
   stage: RadialSortingStage;
   board: RadialTableBoardState;
   referee: RefereeResult;
+  hasCheckedBoard?: boolean;
+  isChecking?: boolean;
   update: (u: Partial<RadialTableBoardState>) => void;
   onAction: (summary: string) => void;
   onImmediateAction?: (summary: string) => void;
@@ -44,6 +46,8 @@ export function FractionSortingPlate({
   stage,
   board,
   referee,
+  hasCheckedBoard = false,
+  isChecking = false,
   update,
   onAction,
   onImmediateAction,
@@ -111,13 +115,13 @@ export function FractionSortingPlate({
           subtitle={stage.subtitle}
         />
         <div className="flex items-center gap-2">
-          {/* 0ms Deterministic Referee Pill */}
-          {referee.activeMisconception ? (
+          {/* Referee status pill only appears AFTER student clicks Check My Work */}
+          {hasCheckedBoard && referee.activeMisconception ? (
             <span className="flex items-center gap-1.5 rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-black text-rose-700">
               <AlertTriangle className="h-3.5 w-3.5" />
               Check piece sizes!
             </span>
-          ) : referee.boardGoalReached && !referee.bonusNudge ? (
+          ) : hasCheckedBoard && referee.boardGoalReached && !referee.bonusNudge ? (
             <span className="flex items-center gap-1.5 rounded-2xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-black text-emerald-700">
               <CheckCircle2 className="h-3.5 w-3.5" />
               Board Solved! Explain why to advance
@@ -182,6 +186,7 @@ export function FractionSortingPlate({
           </span>
           <button
             type="button"
+            disabled={isChecking}
             onClick={() => {
               const summary = buildSummary(board.pieces);
               if (onImmediateAction) {
@@ -190,10 +195,10 @@ export function FractionSortingPlate({
                 onAction(summary);
               }
             }}
-            className="tactile-btn-amber flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-amber-950 cursor-pointer"
+            className="tactile-btn-amber flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-amber-950 disabled:opacity-50 cursor-pointer"
           >
             <Sparkles className="h-3.5 w-3.5" />
-            Check My Work!
+            {isChecking ? "Checking..." : "Check My Work!"}
           </button>
         </div>
 

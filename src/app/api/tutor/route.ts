@@ -3,6 +3,7 @@ import { getBuiltInCartridge } from "@/cartridges";
 import { buildCartridgeSystemPrompt } from "@/lib/cartridge/promptBuilder";
 import { evaluateReferee, RefereeResult } from "@/lib/cartridge/referee";
 import {
+  CircuitBreakerEvent,
   parseCartridge,
   PrimitiveBoardState,
   StageSpec,
@@ -17,6 +18,9 @@ interface TutorRequestPayload {
   cartridgeId?: string;
   stageNumber?: number;
   primitiveState?: PrimitiveBoardState;
+  circuitBreakerEvent?: CircuitBreakerEvent;
+  consecutiveErrors?: number;
+  attemptCount?: number;
   provider?: "gemini" | "openai";
   geminiKey?: string;
   openaiKey?: string;
@@ -92,6 +96,9 @@ export async function POST(req: NextRequest) {
       provider = "gemini",
       geminiKey,
       openaiKey,
+      circuitBreakerEvent = "NONE",
+      consecutiveErrors = 0,
+      attemptCount = 0,
     } = body;
 
     const { cartridge, stage, primitiveState } = resolveTurnContext(body);
@@ -102,7 +109,9 @@ export async function POST(req: NextRequest) {
       cartridge,
       stage,
       primitiveState,
-      refereeResult
+      refereeResult,
+      circuitBreakerEvent,
+      consecutiveErrors
     );
 
     const activeGeminiKey =
@@ -120,38 +129,82 @@ export async function POST(req: NextRequest) {
         parts: [{ text: m.content }],
       }));
 
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${activeGeminiKey}`,
+      const geminiModels: Array<{
+        id: string;
+        label: string;
+        useLowThinking: boolean;
+        timeoutMs: number;
+      }> = [
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: {
-              parts: [{ text: systemPrompt }],
-            },
-            contents: geminiContents,
-            generationConfig: {
-              temperature: 0.4,
-              responseMimeType: "application/json",
-            },
-          }),
-        }
-      );
+          id: "gemini-3.5-flash-lite",
+          label: "Gemini 3.5 Flash-Lite",
+          useLowThinking: false,
+          timeoutMs: 7000,
+        },
+        {
+          id: "gemini-3.1-flash-lite",
+          label: "Gemini 3.1 Flash-Lite",
+          useLowThinking: false,
+          timeoutMs: 7000,
+        },
+        {
+          id: "gemini-3.8-flash",
+          label: "Gemini 3.8 Flash",
+          useLowThinking: true,
+          timeoutMs: 8000,
+        },
+      ];
 
-      if (res.ok) {
-        const data = await res.json();
-        const rawText =
-          data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
-        const parsed = JSON.parse(rawText) as TutorTurnResponse;
-        const gated = enforceTwoKeyStageGate(parsed, stage, refereeResult);
-        return NextResponse.json({
-          ...gated,
-          refereeStatus: refereeResult.statusLabel,
-          boardGoalReached: refereeResult.boardGoalReached,
-          usedProvider: "Gemini 2.5 Flash",
-        });
+      for (const model of geminiModels) {
+        try {
+          const generationConfig: Record<string, unknown> = {
+            temperature: 0.45,
+            responseMimeType: "application/json",
+          };
+          if (model.useLowThinking) {
+            generationConfig.thinkingConfig = { thinkingLevel: "low" };
+          }
+
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${model.id}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": activeGeminiKey,
+              },
+              signal: AbortSignal.timeout(model.timeoutMs),
+              body: JSON.stringify({
+                systemInstruction: {
+                  parts: [{ text: systemPrompt }],
+                },
+                contents: geminiContents,
+                generationConfig,
+              }),
+            }
+          );
+
+          if (res.ok) {
+            const data = await res.json();
+            const rawText =
+              data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
+            const parsed = JSON.parse(rawText) as TutorTurnResponse;
+            const gated = enforceTwoKeyStageGate(parsed, stage, refereeResult);
+            return NextResponse.json({
+              ...gated,
+              refereeStatus: refereeResult.statusLabel,
+              boardGoalReached: refereeResult.boardGoalReached,
+              usedProvider: model.label,
+            });
+          }
+          console.warn(
+            `Gemini tutor (${model.id}) returned ${res.status}:`,
+            await res.text()
+          );
+        } catch (modelErr) {
+          console.warn(`Gemini tutor (${model.id}) failed/timed out:`, modelErr);
+        }
       }
-      console.error("Gemini tutor error:", res.status, await res.text());
     }
 
     // 2. Try OpenAI if selected and key exists (or as backup)
@@ -164,7 +217,7 @@ export async function POST(req: NextRequest) {
         },
         body: JSON.stringify({
           model: "gpt-4o-mini",
-          temperature: 0.4,
+          temperature: 0.45,
           response_format: { type: "json_object" },
           messages: [
             { role: "system", content: systemPrompt },
@@ -188,20 +241,22 @@ export async function POST(req: NextRequest) {
       console.error("OpenAI tutor error:", res.status, await res.text());
     }
 
-    // 3. Universal Data-Driven Scripted Socratic Engine fallback (no API key needed)
+    // 3. Lightweight Deterministic Playbook Fallback (no API key needed)
     const fallback = evaluateDataDrivenScriptedTurn(
       cartridge,
       stage,
       primitiveState,
       refereeResult,
-      lastUserMessage
+      lastUserMessage,
+      circuitBreakerEvent,
+      attemptCount
     );
 
     return NextResponse.json({
       ...fallback,
       refereeStatus: refereeResult.statusLabel,
       boardGoalReached: refereeResult.boardGoalReached,
-      usedProvider: "Scripted Socratic Engine (Add API Key for Live AI)",
+      usedProvider: "Playbook Fallback (Add API Key for Live AI)",
     });
   } catch (err) {
     console.error("Tutor API error:", err);

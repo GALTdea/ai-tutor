@@ -2,15 +2,29 @@
 
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Mic, RotateCcw, Keyboard, Send } from "lucide-react";
+import {
+  Mic,
+  RotateCcw,
+  Keyboard,
+  Send,
+  Volume2,
+  VolumeX,
+  Sparkles,
+  HelpCircle,
+} from "lucide-react";
 
 interface TutorDockProps {
   speech: string;
-  progress: number; // 0..1 how much of the speech has been spoken
+  progress: number; // 0..1 how much of the speech has been spoken/revealed
   speaking: boolean;
   thinking: boolean;
   listening: boolean;
   interim: string;
+  muted: boolean;
+  showCheckBoardButton?: boolean;
+  onToggleMute: () => void;
+  onCheckBoard: () => void;
+  onHelp: () => void;
   onMic: () => void;
   onSubmit: (text: string) => void;
   onReplay: () => void;
@@ -23,6 +37,11 @@ export function TutorDock({
   thinking,
   listening,
   interim,
+  muted,
+  showCheckBoardButton = true,
+  onToggleMute,
+  onCheckBoard,
+  onHelp,
   onMic,
   onSubmit,
   onReplay,
@@ -31,7 +50,9 @@ export function TutorDock({
   const [text, setText] = useState("");
 
   const words = speech.split(/\s+/).filter(Boolean);
-  const revealed = speaking ? Math.max(1, Math.ceil(progress * words.length)) : words.length;
+  const revealed = speaking
+    ? Math.max(1, Math.ceil(progress * words.length))
+    : words.length;
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -43,33 +64,61 @@ export function TutorDock({
   return (
     <div className="mx-auto w-full max-w-4xl px-4">
       <div className="flex items-end gap-3 md:gap-5">
-        <TutorAvatar speaking={speaking} thinking={thinking} listening={listening} />
+        <TutorAvatar
+          speaking={speaking && !muted}
+          thinking={thinking}
+          listening={listening}
+        />
 
         {/* Speech bubble */}
         <div className="relative flex-1 min-w-0">
-          <div className="relative rounded-[28px] bg-white px-5 py-4 md:px-7 md:py-5 tactile-card">
+          <div className="relative rounded-[28px] bg-white px-5 py-4 pr-12 md:px-7 md:py-5 md:pr-14 tactile-card">
             {/* Bubble tail */}
             <div className="absolute -left-[11px] bottom-6 h-5 w-5 rotate-45 border-b-2 border-l-2 border-[#E7E2D8] bg-white" />
 
             <AnimatePresence mode="wait">
               {listening ? (
-                <motion.div key="listen" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="min-h-[56px]">
-                  <div className="text-xs font-black uppercase tracking-widest text-rose-500">I&apos;m listening…</div>
+                <motion.div
+                  key="listen"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="min-h-[56px]"
+                >
+                  <div className="text-xs font-black uppercase tracking-widest text-rose-500">
+                    I&apos;m listening…
+                  </div>
                   <p className="mt-1 text-lg md:text-xl font-bold text-slate-700">
-                    {interim || <span className="text-slate-300">Say your answer out loud!</span>}
+                    {interim || (
+                      <span className="text-slate-300">
+                        Say your answer out loud!
+                      </span>
+                    )}
                   </p>
                 </motion.div>
               ) : thinking ? (
-                <motion.div key="think" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex min-h-[56px] items-center gap-2">
+                <motion.div
+                  key="think"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex min-h-[56px] items-center gap-2"
+                >
                   {[0, 1, 2].map((i) => (
                     <motion.span
                       key={i}
                       className="h-3 w-3 rounded-full bg-amber-400"
                       animate={{ y: [0, -8, 0] }}
-                      transition={{ repeat: Infinity, duration: 0.8, delay: i * 0.15 }}
+                      transition={{
+                        repeat: Infinity,
+                        duration: 0.8,
+                        delay: i * 0.15,
+                      }}
                     />
                   ))}
-                  <span className="ml-2 text-sm font-bold text-slate-400">Hmm, let me think…</span>
+                  <span className="ml-2 text-sm font-bold text-slate-400">
+                    Hmm, let me think…
+                  </span>
                 </motion.div>
               ) : (
                 <motion.p
@@ -80,7 +129,12 @@ export function TutorDock({
                   className="min-h-[56px] text-lg md:text-[22px] font-bold leading-snug text-slate-800"
                 >
                   {words.map((w, i) => (
-                    <span key={i} className={`transition-colors duration-200 ${i < revealed ? "text-slate-800" : "text-slate-300"}`}>
+                    <span
+                      key={i}
+                      className={`transition-colors duration-200 ${
+                        i < revealed ? "text-slate-800" : "text-slate-300"
+                      }`}
+                    >
                       {w}{" "}
                     </span>
                   ))}
@@ -88,37 +142,82 @@ export function TutorDock({
               )}
             </AnimatePresence>
 
-            <button
-              onClick={onReplay}
-              title="Say it again"
-              className="absolute right-3 top-3 rounded-full p-2 text-slate-300 hover:bg-slate-100 hover:text-slate-600"
-            >
-              <RotateCcw className="h-4 w-4" />
-            </button>
+            {!muted && (
+              <button
+                onClick={onReplay}
+                title="Say it again"
+                className="absolute right-3 top-3 rounded-full p-2 text-slate-300 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
+              >
+                <RotateCcw className="h-4 w-4" />
+              </button>
+            )}
           </div>
 
-          {/* Type instead */}
-          <div className="mt-3 flex items-center gap-2 pl-2">
+          {/* Action Bar: Check My Work + Help/Hint + Silence Voice Checkbox + Type Instead */}
+          <div className="mt-3 flex flex-wrap items-center gap-2.5 pl-2">
+            {showCheckBoardButton && (
+              <>
+                <button
+                  type="button"
+                  onClick={onCheckBoard}
+                  disabled={thinking}
+                  className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                  Check My Work
+                </button>
+                <button
+                  type="button"
+                  onClick={onHelp}
+                  disabled={thinking}
+                  className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
+                >
+                  <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
+                  Help / Hint
+                </button>
+              </>
+            )}
+
+            <label className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-white cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={muted}
+                onChange={onToggleMute}
+                className="h-3.5 w-3.5 accent-indigo-600 rounded cursor-pointer"
+              />
+              {muted ? (
+                <>
+                  <VolumeX className="h-3.5 w-3.5 text-rose-500" />
+                  <span className="text-rose-600 font-black">Voice Silenced</span>
+                </>
+              ) : (
+                <>
+                  <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
+                  <span>Silence Voice</span>
+                </>
+              )}
+            </label>
+
             {!typing ? (
               <button
                 onClick={() => setTyping(true)}
-                className="flex items-center gap-1.5 text-sm font-bold text-slate-400 hover:text-slate-600"
+                className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <Keyboard className="h-4 w-4" /> Type instead
               </button>
             ) : (
-              <form onSubmit={submit} className="flex flex-1 gap-2">
+              <form onSubmit={submit} className="flex flex-1 min-w-[220px] gap-2">
                 <input
                   autoFocus
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Type your answer or ask “why?”"
-                  className="flex-1 rounded-2xl border-2 border-[#E7E2D8] bg-white px-4 py-2.5 text-base font-semibold text-slate-700 outline-none placeholder:text-slate-300 focus:border-indigo-400"
+                  className="flex-1 rounded-2xl border-2 border-[#E7E2D8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 outline-none placeholder:text-slate-300 focus:border-indigo-400"
                 />
                 <button
                   type="submit"
                   disabled={!text.trim()}
-                  className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-4 text-sm font-black text-white disabled:opacity-40"
+                  className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-4 text-sm font-black text-white disabled:opacity-40 cursor-pointer"
                 >
                   <Send className="h-4 w-4" />
                 </button>
@@ -132,8 +231,10 @@ export function TutorDock({
           <motion.button
             onClick={onMic}
             whileTap={{ scale: 0.92 }}
-            className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white ${
-              listening ? "bg-rose-500 shadow-[0_6px_0_#BE123C]" : "tactile-btn-primary"
+            className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white cursor-pointer ${
+              listening
+                ? "bg-rose-500 shadow-[0_6px_0_#BE123C]"
+                : "tactile-btn-primary"
             }`}
             aria-label={listening ? "Stop listening" : "Talk"}
           >
@@ -151,7 +252,11 @@ export function TutorDock({
                     key={i}
                     className="w-1.5 rounded-full bg-white"
                     animate={{ height: [8, 28, 10, 22, 8] }}
-                    transition={{ repeat: Infinity, duration: 0.9, delay: i * 0.1 }}
+                    transition={{
+                      repeat: Infinity,
+                      duration: 0.9,
+                      delay: i * 0.1,
+                    }}
                   />
                 ))}
               </div>
@@ -168,7 +273,15 @@ export function TutorDock({
   );
 }
 
-function TutorAvatar({ speaking, thinking, listening }: { speaking: boolean; thinking: boolean; listening: boolean }) {
+function TutorAvatar({
+  speaking,
+  thinking,
+  listening,
+}: {
+  speaking: boolean;
+  thinking: boolean;
+  listening: boolean;
+}) {
   return (
     <div className="relative mb-9 shrink-0">
       {speaking && (
@@ -179,11 +292,18 @@ function TutorAvatar({ speaking, thinking, listening }: { speaking: boolean; thi
         />
       )}
       <motion.div
-        animate={thinking ? { rotate: [0, -8, 8, 0] } : listening ? { scale: [1, 1.05, 1] } : { y: [0, -4, 0] }}
+        animate={
+          thinking
+            ? { rotate: [0, -8, 8, 0] }
+            : listening
+            ? { scale: [1, 1.05, 1] }
+            : { y: [0, -4, 0] }
+        }
         transition={{ repeat: Infinity, duration: thinking ? 1.2 : 2.6 }}
         className="relative flex h-16 w-16 md:h-20 md:w-20 items-center justify-center rounded-full"
         style={{
-          background: "radial-gradient(circle at 35% 30%, #FFE29A, #FBBF24 55%, #F59E0B)",
+          background:
+            "radial-gradient(circle at 35% 30%, #FFE29A, #FBBF24 55%, #F59E0B)",
           boxShadow: "0 6px 0 #D97706, 0 10px 24px rgba(245,158,11,0.35)",
         }}
       >
@@ -191,11 +311,27 @@ function TutorAvatar({ speaking, thinking, listening }: { speaking: boolean; thi
           {/* eyes */}
           <motion.g
             animate={{ scaleY: [1, 1, 0.1, 1] }}
-            transition={{ repeat: Infinity, duration: 3.6, times: [0, 0.9, 0.95, 1] }}
+            transition={{
+              repeat: Infinity,
+              duration: 3.6,
+              times: [0, 0.9, 0.95, 1],
+            }}
             style={{ originY: "34px" }}
           >
-            <ellipse cx="29" cy="34" rx="4.5" ry={listening ? 6.5 : 5.5} fill="#3B2A10" />
-            <ellipse cx="51" cy="34" rx="4.5" ry={listening ? 6.5 : 5.5} fill="#3B2A10" />
+            <ellipse
+              cx="29"
+              cy="34"
+              rx="4.5"
+              ry={listening ? 6.5 : 5.5}
+              fill="#3B2A10"
+            />
+            <ellipse
+              cx="51"
+              cy="34"
+              rx="4.5"
+              ry={listening ? 6.5 : 5.5}
+              fill="#3B2A10"
+            />
             <circle cx="30.5" cy="32" r="1.5" fill="#fff" />
             <circle cx="52.5" cy="32" r="1.5" fill="#fff" />
           </motion.g>
@@ -213,7 +349,13 @@ function TutorAvatar({ speaking, thinking, listening }: { speaking: boolean; thi
               transition={{ repeat: Infinity, duration: 0.6 }}
             />
           ) : (
-            <path d="M31 50 Q40 58 49 50" stroke="#3B2A10" strokeWidth="3.5" fill="none" strokeLinecap="round" />
+            <path
+              d="M31 50 Q40 58 49 50"
+              stroke="#3B2A10"
+              strokeWidth="3.5"
+              fill="none"
+              strokeLinecap="round"
+            />
           )}
         </svg>
       </motion.div>

@@ -18,6 +18,8 @@ interface PrimitiveStageRendererProps {
   stage: StageSpec;
   boardState: PrimitiveBoardState;
   refereeResult: RefereeResult;
+  hasCheckedBoard: boolean;
+  isChecking?: boolean;
   onUpdateState: (partial: Partial<PrimitiveBoardState>) => void;
   onAction: (summary: string) => void;
   onImmediateAction: (summary: string) => void;
@@ -27,6 +29,8 @@ export function PrimitiveStageRenderer({
   stage,
   boardState,
   refereeResult,
+  hasCheckedBoard,
+  isChecking = false,
   onUpdateState,
   onAction,
   onImmediateAction,
@@ -40,6 +44,8 @@ export function PrimitiveStageRenderer({
         stage={stage}
         board={boardState}
         referee={refereeResult}
+        hasCheckedBoard={hasCheckedBoard}
+        isChecking={isChecking}
         update={(u) =>
           onUpdateState(u as Partial<RadialTableBoardState>)
         }
@@ -63,6 +69,7 @@ export function PrimitiveStageRenderer({
           stage={stage}
           board={boardState}
           referee={refereeResult}
+          hasCheckedBoard={hasCheckedBoard}
           update={(u) =>
             onUpdateState(u as Partial<FractionBarBoardState>)
           }
@@ -76,6 +83,7 @@ export function PrimitiveStageRenderer({
         stage={stage}
         board={boardState}
         referee={refereeResult}
+        hasCheckedBoard={hasCheckedBoard}
         update={(u) =>
           onUpdateState(u as Partial<FractionBarBoardState>)
         }

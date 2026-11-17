@@ -32,7 +32,8 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 3. **Director's Playbook + Circuit-Breaker Referee (Not Choose-Your-Own-Adventure Scripts):**
    - Cartridges provide a declarative **Director's Playbook** per stage (`vibe` dials, `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, `masteryVibe`, and plain-English `trapCards[]`) injected **just-in-time** for the active stage only.
    - The Host Console enforces **Deterministic Circuit Breakers**:
-     - **Quiet Manipulation:** Routine board dragging does **not** interrupt the student with unsolicited speech. The tutor speaks automatically only when `boardGoalReached` transitions to `true`, a **3-Strike Rule** (`consecutive_errors >= 3`) trips, a **20s Stall Timer** fires, or the student explicitly speaks / taps **"Check My Board"**.
+     - **Quiet Manipulation (Zero Spoilers / Zero Unsolicited Interruptions):** Routine board dragging does **not** interrupt the student with unsolicited speech or reveal `Board Solved!` spoiler badges. The tutor speaks only when the student clicks **"Check My Work"**, clicks **"Help / Hint"**, or speaks/types.
+     - **3-Strike Scaffold (`consecutiveErrors >= 3`):** On the 3rd unsuccessful Check, the board reveals its visual scaffold and shifts coaching strategy.
      - **Two-Key Progression Gate:** A stage only advances when `boardGoalReached === true` **AND** the student satisfies the Socratic verbal check (`masteryVibe`).
 4. **Precedence Hierarchy (Referee > Child Profile > Creator Playbook):**
    - **Deterministic Referee rules** always override AI improvisation.

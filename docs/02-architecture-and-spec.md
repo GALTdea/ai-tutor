@@ -47,21 +47,18 @@ flowchart TB
 
 ## 2. Core Runtime Subsystems
 
-### 2.1 The Three Deterministic Circuit Breakers (Replacing Blind Action Timers)
-Children need quiet focus while manipulating objects on screen. The Host Console never fires `/api/tutor` mid-drag on a short timer. Instead, it enforces four deterministic rules:
+### 2.1 Student-Initiated Check & Deterministic Circuit Breakers
+Children need quiet focus while manipulating objects on screen—without unsolicited interruptions or premature `Board Solved!` spoilers. The Host Console enforces:
 
-1. **Quiet Manipulation Mode:**
-   - While the student drags slices or taps bars and `boardGoalReached === false`, the **0ms Local Referee** updates visual indicators on the board silently.
-   - Automatic tutor speech is triggered **only** when:
-     - `boardGoalReached` transitions from `false` $\rightarrow$ `true` (after a brief `600ms` settle window so the child sees their solved board first),
-     - The student explicitly taps **"Check My Board / Need a Hint"** or speaks into the mic,
-     - The **3-Strike Rule** trips, OR
-     - The **20s Stall Timer** fires.
+1. **Quiet Manipulation Mode (Zero Spoilers Until Checked):**
+   - While the student drags slices or taps bars, the Host records actions silently in `pendingActionsRef` without calling `/api/tutor` and without revealing `Board Solved!` / misconception status badges.
+   - Tutor coaching runs **only** when the student initiates it:
+     - Clicks **"Check My Work"** (evaluates the board in `0ms`, reveals the referee badge, and triggers `BOARD_SOLVED`, `EXPLICIT_CHECK`, or `THREE_STRIKES`),
+     - Clicks **"Help / Hint"** (requests a Socratic clue without counting as a wrong strike), or
+     - Speaks into the mic / types a message.
 2. **The 3-Strike Rule (`consecutiveBoardErrors >= 3`):**
-   - If the student triggers 3 unsuccessful board checks or misconception states in a row on the same stage, the Host Console automatically activates the stage primitive's visual scaffold (e.g., showing the alignment wire, comparison bar, or knife hint) and stamps `[CIRCUIT BREAKER: 3_STRIKES_REACHED — Visual scaffold revealed; switch explanation strategy]` into the tutor prompt.
-3. **The Stall Timer (`20s` Idle Check-in):**
-   - If `20 seconds` pass with zero board manipulation, voice input, or TTS playback while the stage is unsolved, the Host triggers a single gentle, low-pressure check-in (*"Take your time—want a tiny clue, or are you still thinking?"*) and pauses the timer until the child interacts again.
-4. **The Two-Key Progression Gate:**
+   - If the student clicks **"Check My Work"** 3 times with an incomplete/incorrect board on the same stage, the Host Console automatically activates the stage primitive's visual scaffold (e.g., showing the alignment wire, comparison bar, or knife hint) and stamps `[CIRCUIT BREAKER: 3_STRIKES_REACHED — Visual scaffold revealed; switch explanation strategy]` into the tutor prompt.
+3. **The Two-Key Progression Gate:**
    - The Host Console rejects `"ADVANCE_STAGE"` unless `refereeResult.boardGoalReached === true` (or `requiresBoardGoal: false` for verbal-only stages).
 
 ### 2.2 The Director's Playbook & Just-in-Time Stage Injection (`src/lib/cartridge/promptBuilder.ts`)

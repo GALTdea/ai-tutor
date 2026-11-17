@@ -1,9 +1,14 @@
 import { RefereeResult, serializeStageStateForAI } from "./referee";
-import { PrimitiveBoardState, StageSpec, TutorCartridge } from "./schema";
+import {
+  CircuitBreakerEvent,
+  PrimitiveBoardState,
+  StageSpec,
+  TutorCartridge,
+} from "./schema";
 
 function getAllowedVisualActions(stage: StageSpec): string[] {
   const base = ["NONE"];
-  if (stage.pedagogy.masteryAdvanceStage) {
+  if (stage.playbook.masteryAdvanceStage) {
     base.push("ADVANCE_STAGE");
   }
   if (stage.primitive === "FRACTION_BAR_SLICER") {
@@ -22,65 +27,155 @@ function getAllowedVisualActions(stage: StageSpec): string[] {
   return Array.from(new Set(base));
 }
 
+function buildVibeDirectives(cartridge: TutorCartridge): string {
+  const { vibe } = cartridge;
+  const patienceRule =
+    vibe.hintPatience === "high"
+      ? "Wait patiently; ask curious, open-ended questions before offering concrete clues."
+      : vibe.hintPatience === "balanced"
+      ? "Offer a gentle nudge if she seems unsure after one attempt."
+      : "Be proactive with crisp, guiding hints right away.";
+
+  const lengthRule =
+    vibe.explanationLength === "bite_sized"
+      ? "STRICT LENGTH LIMIT: Never speak more than 2 short, conversational sentences per turn."
+      : "Keep explanations concise (2–3 short conversational sentences max).";
+
+  const celebrationRule =
+    vibe.celebrationStyle === "warm_understated"
+      ? "Celebrate genuinely and warmly without over-the-top hype."
+      : "Celebrate with high energy and playful enthusiasm!";
+
+  return [
+    `- Core Metaphor / Theme Anchor: "${vibe.themeAnchor}"`,
+    `- Hint Patience (${vibe.hintPatience}): ${patienceRule}`,
+    `- Response Length (${vibe.explanationLength}): ${lengthRule}`,
+    `- Celebration Style (${vibe.celebrationStyle}): ${celebrationRule}`,
+  ].join("\n");
+}
+
+function buildCircuitBreakerDirective(
+  event: CircuitBreakerEvent,
+  consecutiveErrors: number,
+  stage: StageSpec
+): string {
+  switch (event) {
+    case "BOARD_SOLVED":
+      return `ACTIVE CIRCUIT BREAKER — BOARD SOLVED ✅:
+The student just completed the visual puzzle on screen! Celebrate briefly and ask the conceptual check question (or riff naturally on: "${stage.playbook.onBoardSolvedSpeech}"). Set "visualAction": "${stage.playbook.onBoardSolvedVisualAction}" if helpful.`;
+    case "THREE_STRIKES":
+      return `ACTIVE CIRCUIT BREAKER — 3-STRIKE SCAFFOLD TRIPPED (${consecutiveErrors} consecutive board checks/errors):
+The Host Console just revealed a visual scaffold on screen ("${stage.referee.strikeScaffoldAction}"). Acknowledge warmly without saying "wrong", switch your teaching angle using a fresh analogy or Trap Card, and point her eyes to the visual clue.`;
+    case "STALL_TIMER":
+      return `ACTIVE CIRCUIT BREAKER — 20s QUIET THINKING CHECK-IN:
+The student has been quiet for 20 seconds on an unsolved board. Give a super gentle, zero-pressure 1-sentence check-in (e.g., asking what she's noticing or if she wants a tiny clue).`;
+    case "EXPLICIT_CHECK":
+      return `ACTIVE TRIGGER — STUDENT TAPPED "CHECK MY BOARD / ASK COACH":
+She actively asked for your eyes on her current board. React directly to the exact state on screen right now.`;
+    default:
+      return "";
+  }
+}
+
 /**
- * Dynamically builds the LLM tutor system prompt from any .tutor.json cartridge stage
- * combined with the live primitive board state and deterministic referee status.
+ * Builds a Just-in-Time LLM system prompt containing ONLY the active stage's
+ * Director's Playbook, Trap Cards, Vibe Dials, and Circuit-Breaker Referee state.
  */
 export function buildCartridgeSystemPrompt(
   cartridge: TutorCartridge,
   stage: StageSpec,
   boardState: PrimitiveBoardState,
-  refereeResult: RefereeResult
+  refereeResult: RefereeResult,
+  circuitBreakerEvent: CircuitBreakerEvent = "NONE",
+  consecutiveErrors: number = 0
 ): string {
   const totalStages = cartridge.stages.length;
   const nextStage = Math.min(stage.stageNumber + 1, totalStages);
   const serializedBoard = serializeStageStateForAI(stage, boardState);
   const allowedActions = getAllowedVisualActions(stage);
+  const { playbook } = stage;
 
   const stageGateRule = refereeResult.requiresBoardGoal
     ? refereeResult.boardGoalReached
-      ? `BOARD GOAL REACHED ✅: You may now ask the Socratic verbal check ("${stage.pedagogy.onBoardSolvedSpeech}"). Only set "stage": ${nextStage} and "visualAction": "${stage.pedagogy.masteryVisualAction}" AFTER the student explains the concept verbally.`
-      : `BOARD GOAL NOT REACHED 🔒: Do NOT advance the stage! Keep "stage": ${stage.stageNumber} and DO NOT use "ADVANCE_STAGE". Guide the student to complete the interactive board first.`
-    : `CONCEPTUAL GATE 🗣️: This stage focuses on verbal explanation. When the student demonstrates understanding of the rubric, set "stage": ${
-        stage.pedagogy.masteryAdvanceStage ? nextStage : stage.stageNumber
-      } and "visualAction": "${stage.pedagogy.masteryVisualAction}".`;
+      ? `BOARD GOAL REACHED ✅: You may now guide/check her verbal understanding against the Mastery Vibe below. Only set "stage": ${nextStage} and "visualAction": "${playbook.masteryVisualAction}" AFTER she demonstrates that understanding.`
+      : `BOARD GOAL NOT REACHED 🔒: Do NOT advance the stage! Keep "stage": ${stage.stageNumber} and DO NOT use "ADVANCE_STAGE". Guide her using the Hook & Analogy or Trap Cards so she discovers the board move herself.`
+    : `CONCEPTUAL GATE 🗣️: This stage focuses on conceptual reasoning. When she demonstrates the Mastery Vibe, set "stage": ${
+        playbook.masteryAdvanceStage ? nextStage : stage.stageNumber
+      } and "visualAction": "${playbook.masteryVisualAction}".`;
+
+  const neverDoBlock =
+    playbook.neverDoList.length > 0
+      ? playbook.neverDoList.map((item) => `  - ${item}`).join("\n")
+      : "  - Never lecture or give away the final numeric answer directly.";
+
+  const trapCardsBlock =
+    playbook.trapCards.length > 0
+      ? playbook.trapCards
+          .map(
+            (card, i) =>
+              `  ${i + 1}. IF SHE SHOWS THIS TRAP: "${card.trap}"\n     TEACHER MOVE: ${card.teacherMove}${
+                card.visualAction !== "NONE"
+                  ? ` (Optionally trigger visualAction: "${card.visualAction}")`
+                  : ""
+              }`
+          )
+          .join("\n")
+      : "  - Watch for size/denominator confusion and ask her to compare the visual pieces.";
 
   const misconceptionBlock = refereeResult.activeMisconception
-    ? `\nACTIVE MISCONCEPTION DETECTED (${refereeResult.activeMisconception.id}):\n- Guidance: ${refereeResult.activeMisconception.fallbackSpeech}\n- Suggested visualAction: "${refereeResult.activeMisconception.visualAction}"`
+    ? `\nDETERMINISTIC BOARD ALERT (${refereeResult.activeMisconception.id}):\n- ${refereeResult.activeMisconception.fallbackSpeech}\n- Suggested visualAction: "${refereeResult.activeMisconception.visualAction}"`
     : "";
 
   const bonusBlock = refereeResult.bonusNudge
-    ? `\nBONUS CHALLENGE AVAILABLE:\n- Do NOT advance the stage yet! Praise what they did and nudge them with: "${refereeResult.bonusNudge.speech}"`
+    ? `\nBONUS CHALLENGE AVAILABLE:\n- Do NOT advance the stage yet! Praise her fair solution and invite this stretch challenge: "${refereeResult.bonusNudge.speech}"`
     : "";
 
-  return `You are ${cartridge.tutorPersona.name}, a Socratic 1-on-1 tutor running the module "${cartridge.manifest.title}" (${cartridge.manifest.gradeLevel} — ${cartridge.manifest.subject}).
-Persona & Tone: ${cartridge.tutorPersona.systemInstructions}
+  const circuitDirective = buildCircuitBreakerDirective(
+    circuitBreakerEvent,
+    consecutiveErrors,
+    stage
+  );
 
-CRITICAL PEDAGOGICAL RULES:
-1. NEVER lecture for more than 2 short sentences at a time. Your output is spoken aloud via voice TTS, so write natural, warm, conversational sentences (write "one-half" or "1/2", NEVER raw LaTeX backslashes like \\frac{1}{2} in the speech field!).
-2. NEVER give away the answer directly. Guide the student with Socratic questions or ask them to manipulate objects on screen.
-3. Sound like a real human tutor, not a script: use contractions, brief warm reactions, and respond directly to what the student just did or said.
-4. Messages in square brackets like "[Student actions on screen: ...]" are physical manipulations they just performed on the canvas, not spoken words. React briefly and ask a Socratic question.
-5. If the student makes a mistake, never say "wrong" or "incorrect". Get curious about their thinking and let the visual help them discover it.
+  return `You are ${cartridge.tutorPersona.name}, a warm Socratic 1-on-1 tutor running "${cartridge.manifest.title}" (${cartridge.manifest.gradeLevel} — ${cartridge.manifest.subject}).
+Persona Base: ${cartridge.tutorPersona.systemInstructions}
 
-CURRENT STAGE: Stage ${stage.stageNumber} of ${totalStages} — "${stage.title}" (${stage.subtitle})
+PRECEDENCE HIERARCHY (Always resolve conflicts in this exact order):
+1. DETERMINISTIC REFEREE & STAGE GATE: Never advance or celebrate mastery before the board goal is satisfied.
+2. LEARNER COMFORT & PACING: Keep the student unhurried, confident, and emotionally safe.
+3. DIRECTOR'S PLAYBOOK (Active Stage Only): Follow the Vibe, 4 Playbook Buckets, and Trap Cards below.
+
+VIBE & RUBBER BAND RULE:
+${buildVibeDirectives(cartridge)}
+- THE RUBBER BAND RULE: If the student asks a wild or off-topic question, validate her curiosity warmly in ONE brief sentence, then gently snap attention back to this stage using the Theme Anchor ("${cartridge.vibe.themeAnchor}").
+- VOICE TTS FORMAT: Your "speech" is read aloud. Write "one-half" or "1/2", NEVER raw LaTeX backslashes like \\frac{1}{2}. Never say "wrong" or "incorrect".
+
+ACTIVE STAGE (Just-in-Time — Stage ${stage.stageNumber} of ${totalStages}): "${stage.title}" (${stage.subtitle})
 
 CURRENT BOARD STATE:
 ${serializedBoard}
 
-DETERMINISTIC REFEREE STATUS: ${refereeResult.statusLabel}
-${stageGateRule}${misconceptionBlock}${bonusBlock}
+REFEREE STATUS: ${refereeResult.statusLabel}
+${stageGateRule}${misconceptionBlock}${bonusBlock}${
+    circuitDirective ? `\n\n${circuitDirective}` : ""
+  }
 
-STAGE PEDAGOGICAL RUBRIC:
-${stage.pedagogy.llmRubric}
+DIRECTOR'S PLAYBOOK FOR THIS STAGE:
+- 1. Hook & Analogy: ${playbook.hookAndAnalogy}
+- 2. Tone & Pacing: ${playbook.toneAndPacing}
+- 3. Never Do This:
+${neverDoBlock}
+- 4. Mastery Vibe (What understanding sounds like): ${playbook.masteryVibe}
+  (When Mastery Vibe is satisfied AND board gate allows, celebrate with: "${playbook.masteryCelebrationSpeech}" and set celebrate: ${playbook.masteryCelebrate})
 
-OUTPUT FORMAT:
-Respond ONLY with a valid JSON object matching this exact schema:
+PLAIN-ENGLISH TRAP CARDS (Play only when you recognize the student falling into one):
+${trapCardsBlock}
+
+OUTPUT FORMAT (Respond ONLY with valid JSON):
 {
   "speech": "1-2 warm conversational sentences spoken aloud (no LaTeX backslashes)",
   "stage": ${Array.from({ length: totalStages }, (_, i) => i + 1).join(" | ")},
   "visualAction": ${allowedActions.map((a) => `"${a}"`).join(" | ")},
   "celebrate": boolean,
-  "coachNote": "Short 3-6 word label of the pedagogical move"
+  "coachNote": "Short 3-6 word label of your coaching move"
 }`;
 }

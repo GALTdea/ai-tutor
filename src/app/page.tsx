@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import { BUILT_IN_CARTRIDGES } from "@/cartridges";
 import {
+  CircuitBreakerEvent,
   createInitialPrimitiveState,
   PrimitiveBoardState,
   StageSpec,
@@ -10,18 +11,68 @@ import {
   TutorTurnResponse,
   VisualActionType,
 } from "@/lib/cartridge/schema";
-import { evaluateReferee } from "@/lib/cartridge/referee";
+import {
+  evaluateReferee,
+  serializeStageStateForAI,
+} from "@/lib/cartridge/referee";
 import { loadCustomCartridges } from "@/lib/cartridge/libraryStore";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
-import { BookOpen, RotateCcw, KeyRound, Check } from "lucide-react";
+import {
+  BookOpen,
+  RotateCcw,
+  KeyRound,
+  Check,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const ROLLING_BATCH_MS = 1800;
-const MILESTONE_BATCH_MS = 650;
+const VOICE_MUTE_STORAGE_KEY = "wondermath_voice_muted_v1";
+
+function applyVisualActionToBoard(
+  prev: PrimitiveBoardState,
+  action: VisualActionType
+): PrimitiveBoardState {
+  if (prev.primitive === "FRACTION_BAR_SLICER") {
+    switch (action) {
+      case "SHOW_TWO_SIXTHS_COMPARISON":
+        return { ...prev, showMisconceptionComparison: true };
+      case "HIGHLIGHT_SLICE_TOOL":
+        return { ...prev, showMisconceptionComparison: false };
+      case "SLICE_BAR_A_TO_FOURTHS":
+        return { ...prev, barASubdivisions: 2 };
+      case "COMBINE_INTO_TARGET":
+      case "COMBINE_BOWLS":
+        return { ...prev, combinedInTarget: true };
+      case "SHOW_RED_GUIDE_WIRE":
+        return { ...prev, showAlignmentWire: true };
+      case "ALIGN_BOWLS_TO_SIXTHS":
+        return {
+          ...prev,
+          barASubdivisions: 3,
+          barBSubdivisions: 2,
+          showAlignmentWire: false,
+        };
+    }
+  } else if (prev.primitive === "BOSS_ERROR_WHITEBOARD") {
+    switch (action) {
+      case "SHOW_MATH_BOT_KNIFE_HINT":
+        return { ...prev, showSliceHint: true };
+      case "FIX_MATH_BOT_WHITEBOARD":
+        return {
+          ...prev,
+          fixed: true,
+          pieceSliced: true,
+          showSliceHint: false,
+        };
+    }
+  }
+  return prev;
+}
 
 export default function Home() {
   const [activeCartridge, setActiveCartridge] = useState<TutorCartridge>(
@@ -50,10 +101,10 @@ export default function Home() {
     { role: "user" | "assistant"; content: string }[]
   >([]);
   const [currentSpeech, setCurrentSpeech] = useState<string>(
-    BUILT_IN_CARTRIDGES[0].stages[0].pedagogy.initialSpeech
+    BUILT_IN_CARTRIDGES[0].stages[0].playbook.initialSpeech
   );
   const [coachNote, setCoachNote] = useState<string | undefined>(
-    BUILT_IN_CARTRIDGES[0].stages[0].pedagogy.coachNote
+    BUILT_IN_CARTRIDGES[0].stages[0].playbook.coachNote
   );
 
   const [isListening, setIsListening] = useState(false);
@@ -62,14 +113,17 @@ export default function Home() {
   const [audioProgress, setAudioProgress] = useState(0);
   const [isLoadingTutor, setIsLoadingTutor] = useState(false);
 
-  // Key Settings & Library Modal
+  // Voice Mute, Check-State, Keys & Library Modal
+  const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
+  const [isVoiceMuted, setIsVoiceMuted] = useState(false);
+  const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Browser Voice");
   const [customCartridges, setCustomCartridges] = useState<TutorCartridge[]>([]);
   const [showLibraryModal, setShowLibraryModal] = useState(false);
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [providerUsed, setProviderUsed] = useState<string>(
-    "Scripted Socratic Engine"
+    "Director's Playbook Ready"
   );
 
   const allCartridges = useMemo(
@@ -79,15 +133,13 @@ export default function Home() {
 
   const quickSwitchCartridges = useMemo(() => {
     const base = allCartridges.slice(0, 3);
-    if (
-      !base.some((c) => c.manifest.id === activeCartridge.manifest.id)
-    ) {
+    if (!base.some((c) => c.manifest.id === activeCartridge.manifest.id)) {
       return [activeCartridge, ...base.slice(0, 2)];
     }
     return base;
   }, [allCartridges, activeCartridge]);
 
-  // Refs for audio, abort controllers, and Action Batcher
+  // Audio, Abort & Circuit-Breaker Refs
   const recognitionRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const progressAnimRef = useRef<number | null>(null);
@@ -95,34 +147,58 @@ export default function Home() {
 
   const tutorAbortRef = useRef<AbortController | null>(null);
   const voiceAbortRef = useRef<AbortController | null>(null);
+  const audioCacheRef = useRef<Map<string, { blob: Blob; engine: string }>>(
+    new Map()
+  );
   const pendingActionsRef = useRef<string[]>([]);
-  const batchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Latest-state refs so async Action Batcher flushes never read stale closures
+  // Circuit-Breaker tracking per active stage
+  const boardSolvedTriggeredRef = useRef(false);
+  const consecutiveErrorsRef = useRef(0);
+  const stageAttemptsRef = useRef(0);
+
+  // Latest-state refs so async callbacks never read stale closures
   const activeCartridgeRef = useRef(activeCartridge);
   const activeStageRef = useRef(activeStage);
   const primitiveStateRef = useRef(primitiveState);
   const messagesRef = useRef(messages);
   const keysRef = useRef({ geminiKey, openaiKey });
+  const stageNumberRef = useRef(stageNumber);
+  const isVoiceMutedRef = useRef(isVoiceMuted);
 
   activeCartridgeRef.current = activeCartridge;
   activeStageRef.current = activeStage;
   primitiveStateRef.current = primitiveState;
   messagesRef.current = messages;
   keysRef.current = { geminiKey, openaiKey };
+  stageNumberRef.current = stageNumber;
+  isVoiceMutedRef.current = isVoiceMuted;
 
-  // Load saved keys and custom cartridges from localStorage on mount & start intro
+  // Load saved keys, mute preference, and custom cartridges on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
       setCustomCartridges(loadCustomCartridges());
       const savedGemini = localStorage.getItem("GEMINI_KEY") || "";
       const savedOpenai = localStorage.getItem("OPENAI_KEY") || "";
+      const savedMuted =
+        localStorage.getItem(VOICE_MUTE_STORAGE_KEY) === "true";
+
       if (savedGemini) setGeminiKey(savedGemini);
       if (savedOpenai) setOpenaiKey(savedOpenai);
+      setIsVoiceMuted(savedMuted);
+      isVoiceMutedRef.current = savedMuted;
+
+      if (savedMuted) {
+        setVoiceEngineUsed("Muted (Read-Along)");
+      } else if (savedOpenai) {
+        setVoiceEngineUsed("OpenAI Expressive");
+      } else if (savedGemini) {
+        setVoiceEngineUsed("Gemini Native Audio");
+      }
 
       const timer = setTimeout(() => {
         speakText(
-          BUILT_IN_CARTRIDGES[0].stages[0].pedagogy.initialSpeech,
+          BUILT_IN_CARTRIDGES[0].stages[0].playbook.initialSpeech,
           savedOpenai,
           savedGemini
         );
@@ -130,7 +206,6 @@ export default function Home() {
 
       return () => {
         clearTimeout(timer);
-        if (batchTimerRef.current) clearTimeout(batchTimerRef.current);
         abortInFlightRequestsAndAudio();
       };
     }
@@ -166,6 +241,73 @@ export default function Home() {
     setIsLoadingTutor(false);
   };
 
+  const handleToggleVoiceMute = () => {
+    const nextMuted = !isVoiceMutedRef.current;
+    isVoiceMutedRef.current = nextMuted;
+    setIsVoiceMuted(nextMuted);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(VOICE_MUTE_STORAGE_KEY, String(nextMuted));
+    }
+    if (nextMuted) {
+      if (voiceAbortRef.current) {
+        voiceAbortRef.current.abort();
+        voiceAbortRef.current = null;
+      }
+      stopAudioPlayback();
+      setAudioProgress(1);
+      setVoiceEngineUsed("Muted (Read-Along)");
+    } else {
+      const activeOpenai = keysRef.current.openaiKey.trim();
+      const activeGemini = keysRef.current.geminiKey.trim();
+      setVoiceEngineUsed(
+        activeOpenai
+          ? "OpenAI Expressive"
+          : activeGemini
+          ? "Gemini Native Audio"
+          : "Browser Voice"
+      );
+    }
+  };
+
+  const playAudioBlob = async (
+    blob: Blob,
+    engineLabel: string,
+    rawText: string,
+    controller: AbortController,
+    hasCloudKey: boolean
+  ) => {
+    setVoiceEngineUsed(engineLabel);
+    const url = URL.createObjectURL(blob);
+    const audio = new Audio(url);
+    audioRef.current = audio;
+
+    audio.ontimeupdate = () => {
+      if (audio.duration) {
+        setAudioProgress(audio.currentTime / audio.duration);
+      }
+    };
+    audio.onended = () => {
+      isSpeakingRef.current = false;
+      setIsPlayingAudio(false);
+      setAudioProgress(1);
+      URL.revokeObjectURL(url);
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      if (controller.signal.aborted || isVoiceMutedRef.current) return;
+      if (hasCloudKey) {
+        isSpeakingRef.current = false;
+        setIsPlayingAudio(false);
+        setAudioProgress(1);
+        setVoiceEngineUsed("Cloud TTS Busy (Read-Along)");
+      } else {
+        fallbackBrowserTTS(rawText);
+      }
+    };
+
+    await audio.play();
+  };
+
   const speakText = async (
     rawText: string,
     overrideOpenai?: string,
@@ -177,6 +319,15 @@ export default function Home() {
     if (voiceAbortRef.current) {
       voiceAbortRef.current.abort();
     }
+
+    // Quiet Read-Along Mode when muted
+    if (isVoiceMutedRef.current) {
+      setAudioProgress(1);
+      setIsPlayingAudio(false);
+      setVoiceEngineUsed("Muted (Read-Along)");
+      return;
+    }
+
     const controller = new AbortController();
     voiceAbortRef.current = controller;
 
@@ -186,10 +337,31 @@ export default function Home() {
 
     const activeOpenai = (overrideOpenai ?? keysRef.current.openaiKey).trim();
     const activeGemini = (overrideGemini ?? keysRef.current.geminiKey).trim();
+    const hasCloudKey = Boolean(activeOpenai || activeGemini);
     const voice = activeCartridgeRef.current.tutorPersona.voice || "coral";
+    const cacheKey = `${activeOpenai ? "oai" : "gem"}:${voice}:${rawText}`;
+
+    // 0. Instant 0ms replay if audio is already cached in memory
+    if (hasCloudKey) {
+      const cached = audioCacheRef.current.get(cacheKey);
+      if (cached) {
+        try {
+          await playAudioBlob(
+            cached.blob,
+            cached.engine,
+            rawText,
+            controller,
+            hasCloudKey
+          );
+          return;
+        } catch {
+          // fall through to fresh fetch if autoplay/playback failed
+        }
+      }
+    }
 
     // 1. Try backend high-fidelity TTS (OpenAI or Gemini)
-    if (activeOpenai || activeGemini) {
+    if (hasCloudKey) {
       try {
         const res = await fetch("/api/voice", {
           method: "POST",
@@ -203,71 +375,92 @@ export default function Home() {
           }),
         });
 
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || isVoiceMutedRef.current) return;
 
         if (res.ok) {
           const contentType = res.headers.get("content-type") || "";
+          const engineHeader =
+            res.headers.get("X-Voice-Engine") || "Gemini Native Audio";
           if (contentType.includes("audio")) {
             const blob = await res.blob();
-            if (controller.signal.aborted) return;
+            if (controller.signal.aborted || isVoiceMutedRef.current) return;
 
-            const url = URL.createObjectURL(blob);
-            const audio = new Audio(url);
-            audioRef.current = audio;
+            if (audioCacheRef.current.size >= 30) {
+              const oldest = audioCacheRef.current.keys().next().value;
+              if (oldest) audioCacheRef.current.delete(oldest);
+            }
+            audioCacheRef.current.set(cacheKey, { blob, engine: engineHeader });
 
-            audio.ontimeupdate = () => {
-              if (audio.duration) {
-                setAudioProgress(audio.currentTime / audio.duration);
-              }
-            };
-            audio.onended = () => {
-              isSpeakingRef.current = false;
-              setIsPlayingAudio(false);
-              setAudioProgress(1);
-              URL.revokeObjectURL(url);
-            };
-            audio.onerror = () => {
-              URL.revokeObjectURL(url);
-              if (!controller.signal.aborted) {
-                fallbackBrowserTTS(rawText);
-              }
-            };
-
-            await audio.play();
+            await playAudioBlob(
+              blob,
+              engineHeader,
+              rawText,
+              controller,
+              hasCloudKey
+            );
             return;
           }
         }
       } catch (e: any) {
         if (e?.name === "AbortError") return;
-        console.warn("TTS API failed, falling back to browser:", e);
+        console.warn("Cloud TTS unavailable:", e);
       }
+
+      // Guard: when a cloud key is configured, never startle the student with robotic OS speech
+      if (!controller.signal.aborted && !isVoiceMutedRef.current) {
+        isSpeakingRef.current = false;
+        setIsPlayingAudio(false);
+        setAudioProgress(1);
+        setVoiceEngineUsed("Cloud TTS Busy (Read-Along)");
+      }
+      return;
     }
 
-    if (!controller.signal.aborted) {
+    if (!controller.signal.aborted && !isVoiceMutedRef.current) {
       fallbackBrowserTTS(rawText);
     }
   };
 
   const fallbackBrowserTTS = (text: string) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    if (
+      typeof window === "undefined" ||
+      !("speechSynthesis" in window) ||
+      isVoiceMutedRef.current
+    ) {
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
+      setAudioProgress(1);
       return;
     }
+
+    setVoiceEngineUsed("Browser Voice");
     const clean = normalizeMathForSpeech(text);
     const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.rate = 1.0;
-    utterance.pitch = 1.08;
+    utterance.rate = 0.96;
+    utterance.pitch = 1.02;
 
     const voices = window.speechSynthesis.getVoices();
-    const friendlyVoice = voices.find(
-      (v) =>
-        v.lang.startsWith("en") &&
-        (v.name.includes("Samantha") ||
-          v.name.includes("Victoria") ||
-          v.name.includes("Karen") ||
-          v.name.includes("Natural"))
-    );
+    const preferredOrder = [
+      "Samantha (Enhanced)",
+      "Ava (Enhanced)",
+      "Allison (Enhanced)",
+      "Google US English",
+      "Microsoft Aria",
+      "Samantha",
+      "Victoria",
+      "Karen",
+      "Natural",
+    ];
+    let friendlyVoice: SpeechSynthesisVoice | undefined;
+    for (const nameHint of preferredOrder) {
+      friendlyVoice = voices.find(
+        (v) => v.lang.startsWith("en") && v.name.includes(nameHint)
+      );
+      if (friendlyVoice) break;
+    }
+    if (!friendlyVoice) {
+      friendlyVoice = voices.find((v) => v.lang.startsWith("en"));
+    }
     if (friendlyVoice) utterance.voice = friendlyVoice;
 
     const approxDurationMs = Math.max(1600, clean.split(/\s+/).length * 360);
@@ -391,53 +584,16 @@ export default function Home() {
       const freshNextState = createInitialPrimitiveState(nextStageObj);
       stageNumberRef.current = nextStageObj.stageNumber;
       primitiveStateRef.current = freshNextState;
+      boardSolvedTriggeredRef.current = false;
+      consecutiveErrorsRef.current = 0;
+      stageAttemptsRef.current = 0;
+      pendingActionsRef.current = [];
+      setHasCheckedBoard(false);
       setStageNumber(nextStageObj.stageNumber);
       setPrimitiveState(freshNextState);
-    } else {
+    } else if (action !== "NONE") {
       setPrimitiveState((prev) => {
-        let next = prev;
-        if (prev.primitive === "FRACTION_BAR_SLICER") {
-          switch (action) {
-            case "SHOW_TWO_SIXTHS_COMPARISON":
-              next = { ...prev, showMisconceptionComparison: true };
-              break;
-            case "HIGHLIGHT_SLICE_TOOL":
-              next = { ...prev, showMisconceptionComparison: false };
-              break;
-            case "SLICE_BAR_A_TO_FOURTHS":
-              next = { ...prev, barASubdivisions: 2 };
-              break;
-            case "COMBINE_INTO_TARGET":
-            case "COMBINE_BOWLS":
-              next = { ...prev, combinedInTarget: true };
-              break;
-            case "SHOW_RED_GUIDE_WIRE":
-              next = { ...prev, showAlignmentWire: true };
-              break;
-            case "ALIGN_BOWLS_TO_SIXTHS":
-              next = {
-                ...prev,
-                barASubdivisions: 3,
-                barBSubdivisions: 2,
-                showAlignmentWire: false,
-              };
-              break;
-          }
-        } else if (prev.primitive === "BOSS_ERROR_WHITEBOARD") {
-          switch (action) {
-            case "SHOW_MATH_BOT_KNIFE_HINT":
-              next = { ...prev, showSliceHint: true };
-              break;
-            case "FIX_MATH_BOT_WHITEBOARD":
-              next = {
-                ...prev,
-                fixed: true,
-                pieceSliced: true,
-                showSliceHint: false,
-              };
-              break;
-          }
-        }
+        const next = applyVisualActionToBoard(prev, action);
         primitiveStateRef.current = next;
         return next;
       });
@@ -457,10 +613,10 @@ export default function Home() {
     }
   };
 
-  const stageNumberRef = useRef(stageNumber);
-  stageNumberRef.current = stageNumber;
-
-  const sendTutorTurn = async (inputText: string) => {
+  const sendTutorTurn = async (
+    inputText: string,
+    circuitBreakerEvent: CircuitBreakerEvent = "NONE"
+  ) => {
     abortInFlightRequestsAndAudio();
 
     const controller = new AbortController();
@@ -489,6 +645,9 @@ export default function Home() {
           cartridge,
           stageNumber: currentStage.stageNumber,
           primitiveState: currentBoard,
+          circuitBreakerEvent,
+          consecutiveErrors: consecutiveErrorsRef.current,
+          attemptCount: stageAttemptsRef.current,
           geminiKey: gKey,
           openaiKey: oKey,
           provider: gKey ? "gemini" : oKey ? "openai" : "gemini",
@@ -502,6 +661,7 @@ export default function Home() {
           await res.json();
         if (controller.signal.aborted) return;
 
+        stageAttemptsRef.current += 1;
         setCurrentSpeech(data.speech);
         setCoachNote(data.coachNote);
         if (data.usedProvider) setProviderUsed(data.usedProvider);
@@ -529,55 +689,98 @@ export default function Home() {
     }
   };
 
-  // Host Action Batcher: buffers rapid manipulations (~1.8s rolling, ~650ms on milestone)
+  /**
+   * Strict Quiet Manipulation Mode:
+   * Routine piece movements never interrupt the student or spoil the board.
+   * Actions are logged silently until she clicks Check My Work, Help / Hint, or talks.
+   */
   const queueScreenAction = (summary: string) => {
-    abortInFlightRequestsAndAudio();
     pendingActionsRef.current.push(summary);
+    setHasCheckedBoard(false);
+    boardSolvedTriggeredRef.current = false;
+  };
 
-    if (batchTimerRef.current) {
-      clearTimeout(batchTimerRef.current);
+  /**
+   * Explicit "Check My Work" Circuit Breaker:
+   * Evaluates board state in 0ms, reveals the referee badge, increments the
+   * 3-Strike counter if incomplete/misconception, and triggers the AI tutor.
+   */
+  const handleCheckMyBoard = () => {
+    setHasCheckedBoard(true);
+    const currentStage = activeStageRef.current;
+    const currentBoard = primitiveStateRef.current;
+    const latestReferee = evaluateReferee(currentStage, currentBoard);
+    const queuedActions = pendingActionsRef.current.splice(0);
+    const boardSummary = serializeStageStateForAI(currentStage, currentBoard);
+
+    const isSolved =
+      (!latestReferee.requiresBoardGoal || latestReferee.boardGoalReached) &&
+      !latestReferee.activeMisconception;
+
+    let breakerEvent: CircuitBreakerEvent = "EXPLICIT_CHECK";
+
+    if (isSolved) {
+      consecutiveErrorsRef.current = 0;
+      if (!boardSolvedTriggeredRef.current && latestReferee.requiresBoardGoal) {
+        boardSolvedTriggeredRef.current = true;
+        breakerEvent = "BOARD_SOLVED";
+      }
+    } else {
+      consecutiveErrorsRef.current += 1;
+      if (consecutiveErrorsRef.current >= 3) {
+        breakerEvent = "THREE_STRIKES";
+        const scaffold = currentStage.referee.strikeScaffoldAction;
+        if (scaffold !== "NONE") {
+          setPrimitiveState((prev) => {
+            const next = applyVisualActionToBoard(prev, scaffold);
+            primitiveStateRef.current = next;
+            return next;
+          });
+        }
+      }
     }
 
-    const latestReferee = evaluateReferee(
-      activeStageRef.current,
-      primitiveStateRef.current
-    );
-    const delayMs =
-      latestReferee.boardGoalReached || latestReferee.activeMisconception
-        ? MILESTONE_BATCH_MS
-        : ROLLING_BATCH_MS;
+    const actionContext =
+      queuedActions.length > 0
+        ? `[Check My Board — Recent actions: ${queuedActions.join(" -> ")}]`
+        : `[Check My Board — Current board:\n${boardSummary}]`;
 
-    batchTimerRef.current = setTimeout(() => {
-      batchTimerRef.current = null;
-      const actions = pendingActionsRef.current.splice(0);
-      if (actions.length === 0) return;
+    sendTutorTurn(actionContext, breakerEvent);
+  };
 
-      const batchedText =
-        actions.length === 1
-          ? `[Student action on screen: ${actions[0]}]`
-          : `[Student actions on screen: ${actions
-              .map((a, idx) => `${idx + 1}. ${a}`)
-              .join(" -> ")}]`;
+  /**
+   * Explicit "Help / Hint" button:
+   * Requests a gentle Socratic clue from the active Playbook without grading
+   * the board or adding a wrong-check strike.
+   */
+  const handleRequestHelp = () => {
+    const currentStage = activeStageRef.current;
+    const currentBoard = primitiveStateRef.current;
+    const queuedActions = pendingActionsRef.current.splice(0);
+    const boardSummary = serializeStageStateForAI(currentStage, currentBoard);
 
-      sendTutorTurn(batchedText);
-    }, delayMs);
+    const helpContext =
+      queuedActions.length > 0
+        ? `[Help / Hint requested — Recent actions: ${queuedActions.join(
+            " -> "
+          )}]\nCurrent board:\n${boardSummary}`
+        : `[Help / Hint requested — Give one brief Socratic clue based on the current board without advancing the stage]\n${boardSummary}`;
+
+    sendTutorTurn(helpContext, "NONE");
   };
 
   const handleImmediateStudentInput = (inputText: string) => {
-    if (batchTimerRef.current) {
-      clearTimeout(batchTimerRef.current);
-      batchTimerRef.current = null;
-    }
     const queuedActions = pendingActionsRef.current.splice(0);
     const combinedInput =
       queuedActions.length > 0 && !inputText.startsWith("[Student action")
         ? `[Recent board actions: ${queuedActions.join(" -> ")}] ${inputText}`
         : inputText;
 
-    sendTutorTurn(combinedInput);
+    sendTutorTurn(combinedInput, "NONE");
   };
 
   const handleUpdateBoardState = (partial: Partial<PrimitiveBoardState>) => {
+    setHasCheckedBoard(false);
     setPrimitiveState((prev) => {
       const next = { ...prev, ...partial } as PrimitiveBoardState;
       primitiveStateRef.current = next;
@@ -586,11 +789,11 @@ export default function Home() {
   };
 
   const resetToStage = (cartridge: TutorCartridge, targetStageNum: number) => {
-    if (batchTimerRef.current) {
-      clearTimeout(batchTimerRef.current);
-      batchTimerRef.current = null;
-    }
     pendingActionsRef.current = [];
+    boardSolvedTriggeredRef.current = false;
+    consecutiveErrorsRef.current = 0;
+    stageAttemptsRef.current = 0;
+    setHasCheckedBoard(false);
     abortInFlightRequestsAndAudio();
 
     const targetStage =
@@ -607,14 +810,23 @@ export default function Home() {
     setStageNumber(targetStage.stageNumber);
     setPrimitiveState(freshState);
     setMessages([]);
-    setCurrentSpeech(targetStage.pedagogy.initialSpeech);
-    setCoachNote(targetStage.pedagogy.coachNote);
-    speakText(targetStage.pedagogy.initialSpeech);
+    setCurrentSpeech(targetStage.playbook.initialSpeech);
+    setCoachNote(targetStage.playbook.coachNote);
+    speakText(targetStage.playbook.initialSpeech);
   };
 
   const handleSaveKeys = () => {
     localStorage.setItem("GEMINI_KEY", geminiKey.trim());
     localStorage.setItem("OPENAI_KEY", openaiKey.trim());
+    if (!isVoiceMutedRef.current) {
+      setVoiceEngineUsed(
+        openaiKey.trim()
+          ? "OpenAI Expressive"
+          : geminiKey.trim()
+          ? "Gemini Native Audio"
+          : "Browser Voice"
+      );
+    }
     setShowKeyModal(false);
   };
 
@@ -695,7 +907,11 @@ export default function Home() {
                         : "tactile-card text-slate-400 hover:text-slate-600"
                     }`}
                   >
-                    {done ? <Check className="h-4 w-4 stroke-[3]" /> : s.stageNumber}
+                    {done ? (
+                      <Check className="h-4 w-4 stroke-[3]" />
+                    ) : (
+                      s.stageNumber
+                    )}
                     <span className="hidden sm:inline">{s.tabLabel}</span>
                   </button>
                 );
@@ -705,6 +921,28 @@ export default function Home() {
 
           {/* Action buttons */}
           <div className="flex items-center gap-2">
+            <button
+              onClick={handleToggleVoiceMute}
+              title={
+                isVoiceMuted
+                  ? "Unmute Tutor Voice"
+                  : "Silence Voice (Read-Along Mode)"
+              }
+              className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs font-black tactile-card cursor-pointer transition-colors ${
+                isVoiceMuted
+                  ? "bg-rose-50 text-rose-600 border-rose-200"
+                  : "bg-white text-slate-700 hover:bg-slate-50"
+              }`}
+            >
+              {isVoiceMuted ? (
+                <VolumeX className="h-4 w-4 text-rose-500" />
+              ) : (
+                <Volume2 className="h-4 w-4 text-emerald-600" />
+              )}
+              <span className="hidden md:inline">
+                {isVoiceMuted ? "Muted" : "Voice"}
+              </span>
+            </button>
             <button
               onClick={() => setShowLibraryModal(true)}
               title="Browse, import, or export .tutor.json modules"
@@ -755,11 +993,11 @@ export default function Home() {
               stage={activeStage}
               boardState={primitiveState}
               refereeResult={refereeResult}
+              hasCheckedBoard={hasCheckedBoard}
+              isChecking={isLoadingTutor}
               onUpdateState={handleUpdateBoardState}
               onAction={queueScreenAction}
-              onImmediateAction={(summary) =>
-                handleImmediateStudentInput(`[Student action on screen: ${summary}]`)
-              }
+              onImmediateAction={handleCheckMyBoard}
             />
           </motion.div>
         </AnimatePresence>
@@ -774,18 +1012,26 @@ export default function Home() {
           thinking={isLoadingTutor}
           listening={isListening}
           interim={interimText}
+          muted={isVoiceMuted}
+          showCheckBoardButton={true}
+          onToggleMute={handleToggleVoiceMute}
+          onCheckBoard={handleCheckMyBoard}
+          onHelp={handleRequestHelp}
           onMic={handleToggleMic}
           onSubmit={(t) => handleImmediateStudentInput(t)}
           onReplay={() => speakText(currentSpeech)}
         />
 
-        {/* Quiet Coach Pill & Engine badge */}
-        <div className="mx-auto mt-2 flex max-w-4xl items-center justify-between px-6 text-[11px] font-bold text-slate-400">
+        {/* Quiet Coach Pill, Voice Engine & LLM Engine badge */}
+        <div className="mx-auto mt-2 flex max-w-4xl flex-wrap items-center justify-between gap-2 px-6 text-[11px] font-bold text-slate-400">
           <span>{coachNote ? `💡 ${coachNote}` : ""}</span>
-          <span className="flex items-center gap-1.5 font-mono">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            {providerUsed}
-          </span>
+          <div className="flex items-center gap-3 font-mono">
+            <span>🔊 {voiceEngineUsed}</span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              {providerUsed}
+            </span>
+          </div>
         </div>
       </footer>
 
@@ -831,7 +1077,10 @@ export default function Home() {
             </div>
 
             <p className="text-xs font-semibold text-slate-500 leading-relaxed">
-              Add your OpenAI or Gemini key to hear <strong>real human-like voices</strong> and talk with live AI! Keys are saved locally in your browser.
+              Add your OpenAI or Gemini key to hear{" "}
+              <strong>real human-like voices</strong> and unlock full{" "}
+              <strong>Director&apos;s Playbook AI</strong> coaching! Keys are
+              saved locally in your browser.
             </p>
 
             <div className="space-y-3">
@@ -850,13 +1099,13 @@ export default function Home() {
 
               <div>
                 <label className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-600">
-                  Gemini Key (Gemini 2.5 Flash + Native Aoede Voice)
+                  Gemini Key (Gemini 3.8 Flash + Native Aoede Voice)
                 </label>
                 <input
                   type="password"
                   value={geminiKey}
                   onChange={(e) => setGeminiKey(e.target.value)}
-                  placeholder="AIzaSy..."
+                  placeholder="AQ.Ab8... or AIzaSy..."
                   className="w-full rounded-xl border-2 border-[#E7E2D8] px-3 py-2 text-sm font-mono text-slate-800 outline-none focus:border-indigo-400"
                 />
               </div>

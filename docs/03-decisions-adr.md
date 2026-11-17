@@ -67,10 +67,9 @@ This document records the key architectural and product decisions made for the p
 - **Decision:**
   1. **Director's Playbook in `.tutor.json`:** Creators supply `vibe` dials (`themeAnchor`, `hintPatience`, `explanationLength`, `celebrationStyle`), 4 structured stage buckets (`hookAndAnalogy`, `toneAndPacing`, `neverDoList`, `masteryVibe`), and plain-English `trapCards[]` (`trap` + `teacherMove`).
   2. **Just-in-Time Stage Injection:** The Host Console injects only the active stage's playbook into the LLM prompt so the tutor never leaks or jumps ahead to later stages.
-  3. **Three Deterministic Circuit Breakers in Host Console:**
-     - **Quiet Manipulation + Explicit/Solved Trigger:** The tutor stays silent during routine piece movements until `boardGoalReached === true`, the student taps **"Check My Board"** or speaks, or a circuit breaker trips.
-     - **3-Strike Rule (`consecutiveErrors >= 3`):** Automatically triggers the primitive's visual scaffold and instructs the AI to switch strategies.
-     - **20s Stall Timer:** Gently checks in only after 20 seconds of complete inactivity.
+  3. **Student-Initiated Check & Circuit Breakers in Host Console:**
+     - **Quiet Manipulation & Zero Pre-Check Spoilers:** The tutor stays silent and referee status badges (`Board Solved!`, `Check piece sizes!`) stay hidden during piece movements until the student clicks **"Check My Work"**, **"Help / Hint"**, or speaks/types.
+     - **3-Strike Rule (`consecutiveErrors >= 3`):** Automatically triggers the primitive's visual scaffold on the 3rd unsuccessful Check and instructs the AI to switch strategies.
 
 ---
 

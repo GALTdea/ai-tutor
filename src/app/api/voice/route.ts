@@ -1,6 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeMathForSpeech } from "@/lib/speech";
 
+interface CachedAudio {
+  bytes: Uint8Array;
+  contentType: string;
+  engine: string;
+}
+
+const MAX_CACHE_ENTRIES = 40;
+const serverVoiceCache = new Map<string, CachedAudio>();
+
+function getCachedVoice(key: string): CachedAudio | undefined {
+  const hit = serverVoiceCache.get(key);
+  if (!hit) return undefined;
+  // Refresh LRU order
+  serverVoiceCache.delete(key);
+  serverVoiceCache.set(key, hit);
+  return hit;
+}
+
+function setCachedVoice(key: string, value: CachedAudio): void {
+  if (serverVoiceCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = serverVoiceCache.keys().next().value;
+    if (oldestKey) serverVoiceCache.delete(oldestKey);
+  }
+  serverVoiceCache.set(key, value);
+}
+
 // Convert raw PCM16 24kHz mono (returned by Gemini TTS) into a valid WAV buffer
 function pcm16ToWav(pcmBuffer: Buffer, sampleRate = 24000): Buffer {
   const numChannels = 1;
@@ -27,6 +53,20 @@ function pcm16ToWav(pcmBuffer: Buffer, sampleRate = 24000): Buffer {
   return Buffer.concat([header, pcmBuffer]);
 }
 
+function audioResponse(
+  bytes: Uint8Array,
+  contentType: string,
+  engine: string
+): NextResponse {
+  return new NextResponse(new Uint8Array(bytes), {
+    headers: {
+      "Content-Type": contentType,
+      "Cache-Control": "no-store",
+      "X-Voice-Engine": engine,
+    },
+  });
+}
+
 export async function POST(req: NextRequest) {
   try {
     const {
@@ -46,7 +86,13 @@ export async function POST(req: NextRequest) {
     const activeGeminiKey =
       geminiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
 
-    // 1. Try OpenAI Steerable Expressive TTS (gpt-4o-mini-tts) first if OpenAI key is available
+    const cacheKey = `${activeOpenaiKey ? "oai" : "gem"}:${voice}:${spokenText}`;
+    const cached = getCachedVoice(cacheKey);
+    if (cached) {
+      return audioResponse(cached.bytes, cached.contentType, cached.engine);
+    }
+
+    // 1. Try OpenAI Expressive TTS first if OpenAI key is available
     if (activeOpenaiKey) {
       const response = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST",
@@ -59,22 +105,17 @@ export async function POST(req: NextRequest) {
           voice,
           input: spokenText,
           instructions:
-            "You are a warm, upbeat, expressive 1-on-1 tutor talking to a 10-year-old girl. Sound genuinely curious, playful, and encouraging—never robotic or monotone. Pause naturally before asking a question.",
+            "You are a warm, upbeat, expressive 1-on-1 tutor talking to a young student. Sound genuinely curious, playful, and encouraging—never robotic or monotone. Pause naturally before asking a question.",
         }),
       });
 
       if (response.ok) {
-        const audioBuffer = await response.arrayBuffer();
-        return new NextResponse(audioBuffer, {
-          headers: {
-            "Content-Type": "audio/mpeg",
-            "Cache-Control": "no-store",
-            "X-Voice-Engine": "OpenAI gpt-4o-mini-tts (Expressive)",
-          },
-        });
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const engine = "OpenAI gpt-4o-mini-tts (Expressive)";
+        setCachedVoice(cacheKey, { bytes, contentType: "audio/mpeg", engine });
+        return audioResponse(bytes, "audio/mpeg", engine);
       }
 
-      // Fallback to tts-1-hd if gpt-4o-mini-tts is not enabled on the key
       const hdResponse = await fetch("https://api.openai.com/v1/audio/speech", {
         method: "POST",
         headers: {
@@ -90,62 +131,99 @@ export async function POST(req: NextRequest) {
       });
 
       if (hdResponse.ok) {
-        const audioBuffer = await hdResponse.arrayBuffer();
-        return new NextResponse(audioBuffer, {
-          headers: {
-            "Content-Type": "audio/mpeg",
-            "Cache-Control": "no-store",
-            "X-Voice-Engine": "OpenAI TTS-1-HD (Nova)",
-          },
-        });
+        const bytes = new Uint8Array(await hdResponse.arrayBuffer());
+        const engine = "OpenAI TTS-1-HD (Nova)";
+        setCachedVoice(cacheKey, { bytes, contentType: "audio/mpeg", engine });
+        return audioResponse(bytes, "audio/mpeg", engine);
       }
     }
 
-    // 2. Try Gemini 2.5 Flash Native Audio TTS if Gemini key is available
+    // 2. Try Gemini Native Audio TTS (3.8 Flash-Lite TTS for speed -> 3.8 Flash TTS fallback)
     if (activeGeminiKey) {
-      const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${activeGeminiKey}`,
+      const geminiTtsModels = [
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
+          id: "gemini-3.8-flash-lite-tts",
+          label: "Gemini 3.8 Flash-Lite TTS (Aoede)",
+        },
+        {
+          id: "gemini-3.8-flash-tts",
+          label: "Gemini 3.8 Flash TTS (Aoede)",
+        },
+      ];
+
+      for (const ttsModel of geminiTtsModels) {
+        try {
+          const geminiRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel.id}:generateContent`,
+            {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-goog-api-key": activeGeminiKey,
+              },
+              signal: AbortSignal.timeout(18000),
+              body: JSON.stringify({
+                contents: [
                   {
-                    text: `Say in a warm, friendly, enthusiastic, natural tutoring voice: ${spokenText}`,
+                    parts: [{ text: spokenText }],
                   },
                 ],
-              },
-            ],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: "Aoede",
+                generationConfig: {
+                  responseModalities: ["AUDIO"],
+                  speechConfig: {
+                    voiceConfig: {
+                      prebuiltVoiceConfig: {
+                        voiceName: "Aoede",
+                      },
+                    },
                   },
                 },
-              },
-            },
-          }),
-        }
-      );
+              }),
+            }
+          );
 
-      if (geminiRes.ok) {
-        const data = await geminiRes.json();
-        const base64Audio =
-          data?.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-        if (base64Audio) {
-          const pcmBuffer = Buffer.from(base64Audio, "base64");
-          const wavBuffer = pcm16ToWav(pcmBuffer, 24000);
-          return new NextResponse(new Uint8Array(wavBuffer), {
-            headers: {
-              "Content-Type": "audio/wav",
-              "Cache-Control": "no-store",
-              "X-Voice-Engine": "Gemini 2.5 Native Audio (Aoede)",
-            },
-          });
+          if (geminiRes.ok) {
+            const data = await geminiRes.json();
+            const inlineData =
+              data?.candidates?.[0]?.content?.parts?.find(
+                (p: any) => p?.inlineData?.data
+              )?.inlineData;
+
+            if (inlineData?.data) {
+              const rawBuffer = Buffer.from(inlineData.data, "base64");
+              const mimeType: string = (inlineData.mimeType || "").toLowerCase();
+              const alreadyWav =
+                mimeType.includes("wav") ||
+                (rawBuffer.length >= 4 &&
+                  rawBuffer.subarray(0, 4).toString("ascii") === "RIFF");
+
+              const finalBytes = alreadyWav
+                ? new Uint8Array(rawBuffer)
+                : new Uint8Array(pcm16ToWav(rawBuffer, 24000));
+              const responseContentType =
+                mimeType && !mimeType.includes("l16") && !mimeType.includes("pcm")
+                  ? mimeType
+                  : "audio/wav";
+
+              setCachedVoice(cacheKey, {
+                bytes: finalBytes,
+                contentType: responseContentType,
+                engine: ttsModel.label,
+              });
+              return audioResponse(
+                finalBytes,
+                responseContentType,
+                ttsModel.label
+              );
+            }
+          } else {
+            console.warn(
+              `Gemini TTS (${ttsModel.id}) returned ${geminiRes.status}:`,
+              await geminiRes.text()
+            );
+          }
+        } catch (ttsErr) {
+          console.warn(`Gemini TTS (${ttsModel.id}) error:`, ttsErr);
         }
       }
     }
