@@ -2,152 +2,132 @@
 
 ## 1. High-Level Systems Architecture
 
-The application is split into two strictly decoupled layers:
-1. **The Host Console (Runtime Engine):** Lesson-agnostic Next.js application managing audio (STT/TTS), the Socratic AI turn loop, the Action Batcher, the Deterministic Referee, and the local Cartridge Library.
-2. **The Declarative Cartridge (`.tutor.json`):** A 100% pure-JSON package validated by Zod that configures the stages, visual primitives, theme tokens, referee rules, and Socratic pedagogy.
+The platform separates **what happens on the board**, **how the teacher teaches**, and **who the child is** into three clean layers:
+1. **Layer 1 — The 0ms Deterministic Referee & Circuit Breakers (Host Console):** Owns the mathematical truth of the board, progression locks, and deterministic circuit breakers (`3-Strike Scaffold`, `20s Stall Timer`, and `Quiet Manipulation`).
+2. **Layer 2 — The Creator's "Director's Playbook" (`.tutor.json` Cartridge):** A 100% pure-JSON package validated by Zod that defines each stage's primitive config, board goal, vibe dials, 4 structured prompt buckets, and plain-English Trap Cards.
+3. **Layer 3 — The Child Profile ("Seed + Living Context Card"):** Stores each daughter's seed profile (`name`, `age`, `grade`) and organically learned insights (`strengths`, `activeDeficits`, `trapCardsHit`), distilled into a compact runtime card with strict precedence rules.
 
 ```mermaid
 flowchart TB
-    subgraph Library["1. Cartridge Library (Browser Storage + Built-ins)"]
-        BuiltIn["Built-in Cartridges (oranges.tutor.json, bars.tutor.json)"]
-        Imported["User-Imported Cartridges (.tutor.json in localStorage)"]
+    subgraph Layer2["Layer 2: Pure-JSON Cartridge (.tutor.json)"]
+        Manifest["Manifest + Chapter/Skill Tags + Vibe Dials"]
+        Playbook["Stage Director's Playbook (4 Buckets + Trap Cards)"]
+        StageConfig["Primitive Config + Referee BoardGoal"]
     end
 
-    subgraph Host["2. Host Console Runtime (Lesson-Agnostic)"]
-        Validator["Zod Schema Validator"]
-        StageRenderer["Primitive Stage Renderer"]
-        Batcher["Action Debouncer (1.8s Rolling Buffer + AbortController)"]
-        Referee["Local Deterministic Referee (0ms Evaluation)"]
-        TutorAPI["/api/tutor (Live LLM OR Data-Driven Scripted Fallback)"]
-        VoiceDock["TutorDock + /api/voice (STT / TTS)"]
+    subgraph Layer3["Layer 3: Child Profile Store"]
+        Seed["Simple Seed (Name, Age, Grade)"]
+        Living["Living Ledger (Strengths, Deficits, Trap Cards Hit)"]
+        ContextCard["Distilled StudentContextCard (~100 tokens)"]
     end
 
-    subgraph Primitives["3. Built-in Tier-1 React Primitives"]
-        P1["RADIAL_SORTING_TABLE (Wedges + Containers)"]
-        P2["FRACTION_BAR_SLICER (Sliceable Bars + Bowls)"]
-        P3["BOSS_ERROR_WHITEBOARD (Misconception Fixer)"]
+    subgraph Layer1["Layer 1: Host Console & Circuit-Breaker Referee"]
+        Primitives["Tier-1 React Primitives"]
+        Referee["0ms Deterministic Referee (Board Truth)"]
+        CircuitBreakers["Circuit Breakers (Quiet Hands, 3-Strike Rule, 20s Stall Timer)"]
+        JITPrompt["Just-in-Time Stage Prompt Builder (Precedence Engine)"]
+        TutorAPI["/api/tutor (LLM + Deterministic Fallback)"]
+        VoiceDock["TutorDock + Mute/Silence Toggle + /api/voice"]
     end
 
-    BuiltIn --> Validator
-    Imported --> Validator
-    Validator --> StageRenderer
-    StageRenderer --> Primitives
-    Primitives -->|"Board State Change"| Referee
-    Referee -->|"0ms Visual Feedback (Solved / Misconception)"| StageRenderer
-    Primitives -->|"Action Event"| Batcher
-    Batcher -->|"Batched Log + Referee Status"| TutorAPI
-    TutorAPI -->|"Speech + VisualAction + Stage Gate Check"| VoiceDock
-    TutorAPI -->|"Validated VisualAction"| StageRenderer
+    StageConfig --> Primitives
+    Primitives -->|"Every Move (0ms)"| Referee
+    Referee -->|"Instant Visual Badge"| Primitives
+    Referee -->|"Board Solved / Error Count"| CircuitBreakers
+    Playbook -->|"Active Stage Only"| JITPrompt
+    Seed --> ContextCard
+    Living --> ContextCard
+    ContextCard --> JITPrompt
+    CircuitBreakers -->|"Trigger Only on Solved, Check, 3-Strike, or 20s Stall"| JITPrompt
+    JITPrompt --> TutorAPI
+    TutorAPI --> VoiceDock
 ```
 
 ---
 
 ## 2. Core Runtime Subsystems
 
-### 2.1 Primitive-Owned State Serialization (Zero Code in Cartridges)
-- Cartridges **never** include JavaScript/TypeScript functions.
-- Instead, each registered Tier-1 Primitive (`RADIAL_SORTING_TABLE`, `FRACTION_BAR_SLICER`, `BOSS_ERROR_WHITEBOARD`) exports its own deterministic serializer:
-  ```ts
-  serializePrimitiveState(stageConfig: StageSpec, boardState: PrimitiveState): string
-  ```
-- This generates the human-readable `[CURRENT BOARD STATE]` block injected into the LLM system prompt using the stage's custom labels and theme tokens.
+### 2.1 The Three Deterministic Circuit Breakers (Replacing Blind Action Timers)
+Children need quiet focus while manipulating objects on screen. The Host Console never fires `/api/tutor` mid-drag on a short timer. Instead, it enforces four deterministic rules:
 
-### 2.2 The Two-Key Deterministic Referee (`src/lib/cartridge/referee.ts`)
-To guarantee **0ms tactile feedback** for children while preserving WonderMath's **"Manipulate $\rightarrow$ Verbalize"** Socratic pedagogy, progression is governed by two keys:
+1. **Quiet Manipulation Mode:**
+   - While the student drags slices or taps bars and `boardGoalReached === false`, the **0ms Local Referee** updates visual indicators on the board silently.
+   - Automatic tutor speech is triggered **only** when:
+     - `boardGoalReached` transitions from `false` $\rightarrow$ `true` (after a brief `600ms` settle window so the child sees their solved board first),
+     - The student explicitly taps **"Check My Board / Need a Hint"** or speaks into the mic,
+     - The **3-Strike Rule** trips, OR
+     - The **20s Stall Timer** fires.
+2. **The 3-Strike Rule (`consecutiveBoardErrors >= 3`):**
+   - If the student triggers 3 unsuccessful board checks or misconception states in a row on the same stage, the Host Console automatically activates the stage primitive's visual scaffold (e.g., showing the alignment wire, comparison bar, or knife hint) and stamps `[CIRCUIT BREAKER: 3_STRIKES_REACHED — Visual scaffold revealed; switch explanation strategy]` into the tutor prompt.
+3. **The Stall Timer (`20s` Idle Check-in):**
+   - If `20 seconds` pass with zero board manipulation, voice input, or TTS playback while the stage is unsolved, the Host triggers a single gentle, low-pressure check-in (*"Take your time—want a tiny clue, or are you still thinking?"*) and pauses the timer until the child interacts again.
+4. **The Two-Key Progression Gate:**
+   - The Host Console rejects `"ADVANCE_STAGE"` unless `refereeResult.boardGoalReached === true` (or `requiresBoardGoal: false` for verbal-only stages).
 
-1. **Key 1 — Board Goal Evaluation (`0ms` Client Referee):**
-   - Runs synchronously in the browser on every board state update.
-   - Evaluates `stage.referee.misconceptionTriggers` (specific wrong moves that warrant immediate Socratic coaching) and `stage.referee.boardGoal` (whether the visual puzzle on screen is solved).
-   - **Immediate Micro-Feedback:** As soon as `boardGoal` is met, the UI displays a "Board Solved! ✨" state without waiting for a network call, and stamps `[REFEREE STATUS: BOARD_SOLVED ✅ — Ask the onBoardSolvedPrompt]` into the tutor context.
-2. **Key 2 — Socratic Verbal Gate (LLM / Scripted Engine + Hard Client Guard):**
-   - Once `boardGoalReached === true`, the tutor asks the stage's `onBoardSolvedPrompt` (*"How do you know both plates are equal?"*).
-   - When the student answers (via voice or text) and satisfies `verbalMasteryCriteria`, the tutor returns `"visualAction": "ADVANCE_STAGE"`.
-   - **Hard Client Guard:** The Host Console rejects `"ADVANCE_STAGE"` unless the Local Referee confirms `boardGoalReached === true` (or the stage explicitly sets `requiresBoardGoal: false`, such as an intuition-hook conversation stage).
+### 2.2 The Director's Playbook & Just-in-Time Stage Injection (`src/lib/cartridge/promptBuilder.ts`)
+Instead of brittle `if-else` speech trees and `subMilestones`, each stage provides a **Director's Playbook** that is injected **just-in-time** (the LLM only sees the active stage's playbook so it never leaks or jumps ahead to future stages):
 
-### 2.3 Host Action Batcher & Audio Interrupt (`1.8s` Telemetry Queue)
-Children manipulate multiple pieces rapidly. Sending every click directly to `/api/tutor` causes overlapping TTS audio and race conditions.
-- **Rolling Debounce Buffer:** Student screen actions are pushed to an array buffer (`pendingActionsRef`). Each new manipulation resets a `1800ms` timer (unless an immediate `misconceptionTrigger` or `boardGoal` milestone is hit, which uses a shorter `600ms` settle timer).
-- **Audio & Request Interrupt:** If the student manipulates the board or clicks the mic while a previous `/api/tutor` or `/api/voice` request is in flight, an `AbortController` cancels the stale request and stops active TTS playback immediately.
-- **Chronological Batch Payload:** When the buffer flushes, `/api/tutor` receives a single consolidated message:
-  ```text
-  [Student actions on screen: 1. Moved 1/2 slice to Halves Plate -> 2. Moved 1/4 slice to Quarters Plate]
-  [REFEREE STATUS: BOARD_SOLVED ✅]
-  ```
+1. **Vibe Metadata (`vibe`):**
+   - `themeAnchor`: The core metaphor of the lesson (e.g., *"Sharing orange snacks fairly with your sister"*). Paired with the Host Console's **Rubber Band Rule**: *Validate any tangential kid question in one warm sentence, then use `themeAnchor` to gently snap focus back to the current stage.*
+   - `hintPatience`: `"high"` | `"balanced"` | `"proactive"`
+   - `explanationLength`: `"bite_sized"` (max 2 short sentences) | `"standard"`
+   - `celebrationStyle`: `"warm_understated"` | `"high_energy"`
+2. **The Four Structured Prompt Buckets (`playbook`):**
+   - `hookAndAnalogy`: How to introduce the stage's puzzle and metaphor in plain language.
+   - `toneAndPacing`: Specific coaching demeanor for this step.
+   - `neverDoList`: Hard pedagogical boundaries (e.g., `["Never say 'common denominator' yet", "Never give away the final numerator"]`).
+   - `masteryVibe`: What true conceptual understanding sounds like when the child explains *why* her solved board works.
+3. **Plain-English Trap Cards (`playbook.trapCards[]`):**
+   - Each card has `{ id?, trap: string, teacherMove: string, visualAction?: VisualActionType }`.
+   - The LLM monitors both `[CURRENT BOARD STATE]` and the student's spoken/typed words. When it recognizes a mental block matching `trap`, it executes `teacherMove` (and optional `visualAction`).
 
-### 2.4 Universal Data-Driven Scripted Fallback Engine
-Every `.tutor.json` cartridge must work **with or without an API key**.
-When no Gemini or OpenAI key is configured (or if the network call fails), `/api/tutor` runs `evaluateDataDrivenScriptedTurn(cartridgeStage, refereeResult, lastStudentInput)`:
-1. If a `misconceptionTrigger` is active $\rightarrow$ returns that trigger's `fallbackSpeech` and `visualAction`.
-2. If `boardGoalReached === true`:
-   - If the student just solved the board on screen (input is a `[Student actions...]` event) $\rightarrow$ returns `pedagogy.onBoardSolvedSpeech`.
-   - If the student spoke/typed a response matching any string in `pedagogy.expectedKeywords` $\rightarrow$ returns `pedagogy.masteryCelebrationSpeech`, sets `celebrate: true`, and advances to the next stage!
-   - Otherwise $\rightarrow$ returns `pedagogy.verbalNudgeSpeech` (gently re-asking the conceptual question).
-3. If `boardGoalReached === false` $\rightarrow$ checks stage sub-milestones or returns `pedagogy.boardIncompleteSpeech` + optional hint `visualAction`.
+### 2.3 Precedence Hierarchy & Student Context Card
+When combining the Referee, Child Profile, and Creator Playbook, `buildCartridgeSystemPrompt` enforces an explicit tie-breaker:
+1. **Priority 1 — Deterministic Referee & Circuit Breakers:** Hard board state and stage gate rules always win.
+2. **Priority 2 — Child Profile (`StudentContextCard`):** The student's age, grade, and pacing needs override the cartridge creator's `toneAndPacing` / `hintPatience`. Includes the **Anti-Over-Seasoning Rule** (use personal context naturally, never forced into every turn).
+3. **Priority 3 — Creator's Director's Playbook:** Metaphor, 4 buckets, and Trap Cards.
 
----
-
-## 3. Tier-1 Manipulative Primitives & Theme Tokens
-
-Instead of locking creators into rigid themes (`orange` vs `jiujitsu`), each primitive locks only its **mathematical geometry** while exposing **Theme Tokens** that allow infinite storytelling customization via pure JSON:
-
-```ts
-export interface ThemeTokens {
-  badgeEmoji: string;          // e.g. "🍊", "🍕", "🧪", "🥋"
-  badgeLabel: string;          // e.g. "Snack Table", "Pizza Parlor", "Wizard Lab"
-  accentColor: "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky";
-  itemSingular: string;        // e.g. "orange slice", "pizza slice", "potion dose"
-  itemPlural: string;          // e.g. "orange slices", "pizza slices", "potion doses"
-  visualVariant?: string;      // e.g. "citrus" | "pizza" | "pie" | "mat" | "liquid_bowl" | "robot"
-}
-```
-
-### Primitive 1: `RADIAL_SORTING_TABLE`
-- **Geometry:** Circular fraction wedges (`1/2`, `1/3`, `1/4`, `1/6`, `1/8`) that can be dragged or tapped between a center table and 1–3 target containers/plates.
-- **Referee Goal Types:**
-  - `EXACT_CONTAINER_COUNTS`: Each container must hold specific counts of each denominator (e.g., Sorting Like Terms).
-  - `EQUAL_CONTAINER_SUMS`: All target containers must have equal fractional sums and `center` must be empty (e.g., Fair Share Challenge, with optional `asymmetricBonus` prompt).
-  - `TARGET_CONTAINER_SUM`: A container must reach an exact target value like `0.75` (e.g., Smoothie Blender, with optional `requireMixedDenominators` check).
-
-### Primitive 2: `FRACTION_BAR_SLICER`
-- **Geometry:** Two horizontal fraction bars (or liquid bowls) with base fractions (`1/2`, `1/3`, `1/4`, etc.) that students can tap/slice into subdivisions (`1x..6x`) and combine into a target bar.
-- **Supported `visualAction`s:** `SHOW_MISCONCEPTION_BAR`, `HIGHLIGHT_SLICE_TOOL`, `SLICE_FIRST_BAR_TO_MATCH`, `SHOW_ALIGNMENT_WIRE`, `ALIGN_BOTH_BARS`, `COMBINE_BARS`.
-- **Referee Goal Types:**
-  - `CONCEPTUAL_CHECK_ONLY`: Stage 1 intuition hook (e.g., *"Can 1/2 + 1/4 equal 2/6?"*).
-  - `BARS_SLICED_AND_COMBINED`: Target subdivision reached on one or both bars + student names the combined fraction.
-
-### Primitive 3: `BOSS_ERROR_WHITEBOARD`
-- **Geometry:** A character/robot whiteboard displaying a common mathematical misconception (e.g., `1/3 + 1/6 = 2/9 ERROR`) alongside interactive visual pieces the student can slice to prove and fix the error.
-- **Supported `visualAction`s:** `SHOW_KNIFE_HINT`, `FIX_WHITEBOARD`.
-- **Referee Goal Types:**
-  - `ERROR_FIXED_AND_EXPLAINED`: Student slices the mismatched piece (or explains both *why* the error happened and *how* slicing fixes it).
+### 2.4 Voice Control, Mute Toggle & Deterministic Offline Fallback
+- **Mute / Silence Voice Checkbox:** Located in the header / `TutorDock` and persisted in `localStorage`. Toggling mute immediately stops any active TTS audio (`stopAudioPlayback()`) and keeps the app in quiet **Read-Along Mode** until unmuted.
+- **Voice Engine Indicator:** Displays whether audio is powered by `OpenAI Expressive`, `Gemini Native Audio`, `Browser TTS`, or `Muted (Read-Along)`.
+- **Lightweight Deterministic Fallback (No API Key Mode):** When no API key is configured, `scriptedFallback.ts` uses the 0ms Referee + the stage's `playbook` fields (`initialSpeech`, `onBoardSolvedSpeech`, `trapCards`, and optional `expectedKeywords`) so built-in and custom cartridges remain playable offline without requiring complex `subMilestones`.
 
 ---
 
-## 4. Complete `.tutor.json` Cartridge Schema Overview
-
-Every cartridge file (`*.tutor.json`) conforms to the `TutorCartridgeSchema` (validated via Zod in `src/lib/cartridge/schema.ts`):
+## 3. Complete `.tutor.json` Cartridge Schema (`schemaVersion: "2.0"` with `1.0` Backward Compatibility)
 
 ```json
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "manifest": {
-    "id": "wondermath-oranges-v1",
+    "id": "oranges",
+    "version": "2.0.0",
     "title": "Fraction Chef: Orange Slices",
     "subtitle": "Like Terms, Equivalence & Unlike Denominators",
     "author": "WonderMath Team",
     "gradeLevel": "5th Grade",
     "subject": "Math > Fractions",
+    "chapter": "Chapter 1: Fraction Foundations",
+    "order": 1,
+    "skills": ["like-denominators", "visual-equivalence", "unlike-denominators"],
     "description": "Sort halves and quarters, share snacks fairly, and blend a 3/4 smoothie!",
     "icon": "🍊"
   },
   "tutorPersona": {
     "name": "Coach Mia",
     "voice": "coral",
-    "systemInstructions": "Warm, playful, high-energy Socratic 1-on-1 tutor. Max 2 short sentences per turn. Never use raw LaTeX backslashes in speech."
+    "language": "en-US",
+    "systemInstructions": "Warm, playful Socratic 1-on-1 math tutor."
+  },
+  "vibe": {
+    "themeAnchor": "Sharing fresh orange slices and making smoothies in the family kitchen",
+    "hintPatience": "high",
+    "explanationLength": "bite_sized",
+    "celebrationStyle": "warm_understated"
   },
   "stages": [
     {
-      "id": "stage-1",
+      "id": "oranges-stage-1-sorting",
       "stageNumber": 1,
       "tabLabel": "Sorting",
       "title": "1. Like Terms Sorting",
@@ -162,18 +142,39 @@ Every cartridge file (`*.tutor.json`) conforms to the `TutorCartridgeSchema` (va
         "visualVariant": "citrus"
       },
       "config": { ... },
-      "referee": { ... },
-      "pedagogy": {
-        "initialSpeech": "...",
-        "coachNote": "Submodule 1: Like-Size Grouping",
-        "onBoardSolvedSpeech": "...",
-        "boardIncompleteSpeech": "...",
-        "verbalNudgeSpeech": "...",
-        "masteryCelebrationSpeech": "...",
-        "expectedKeywords": ["size", "small", "tiny", "eighth", "1/8", "different", "same"],
-        "llmRubric": "..."
+      "referee": {
+        "requiresBoardGoal": true,
+        "boardGoal": { ... },
+        "strikeScaffoldAction": "NONE"
+      },
+      "playbook": {
+        "initialSpeech": "Let's prep some snacks! Look at the orange slices on the cutting board—can you move all the exact halves onto the Halves plate, and all the exact quarters onto the Quarters plate?",
+        "hookAndAnalogy": "Grouping fruit slices that are cut to the exact same size so every plate is uniform.",
+        "toneAndPacing": "Warm, observant, and unhurried. Let the physical slice sizes do the work.",
+        "neverDoList": [
+          "Never use the phrase 'common denominator' in Stage 1.",
+          "Never tell her the 1/8 slice is too small—ask her to compare its size to the other slices."
+        ],
+        "onBoardSolvedSpeech": "Nice sorting! You left that tiny 1/8 piece in the middle. Since it's still an orange slice, why didn't it go on the Halves or Quarters plate?",
+        "masteryVibe": "The student explains in her own words that pieces on a plate must be the exact same size, and the 1/8 slice is smaller/different.",
+        "masteryCelebrationSpeech": "Spot on! Slices have to be the exact same size to be counted together.",
+        "trapCards": [
+          {
+            "id": "intruder-eighth-on-plate",
+            "trap": "The student places the tiny 1/8 slice onto the Halves or Quarters plate because 'it is still an orange'.",
+            "teacherMove": "Don't say it's wrong. Ask her to look closely at that tiny 1/8 slice next to the others on the plate—would it be a fair trade if two sisters each grabbed one slice from that plate?",
+            "visualAction": "NONE"
+          },
+          {
+            "id": "bigger-denominator-bigger-piece",
+            "trap": "The student thinks 1/8 is larger than 1/4 or 1/2 because 8 is a bigger number.",
+            "teacherMove": "Ask which slice she would rather have if she were super hungry: 1/2 of a pizza or 1/8 of a pizza.",
+            "visualAction": "NONE"
+          }
+        ]
       }
     }
   ]
 }
 ```
+*(Note: `TutorCartridgeSchema` automatically normalizes legacy `schemaVersion: "1.0"` cartridges with `pedagogy` into `playbook` so existing imported files continue to work without breaking.)*

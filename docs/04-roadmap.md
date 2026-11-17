@@ -8,8 +8,8 @@
 
 | Model Tier | When to Use | Examples in This Roadmap |
 | :--- | :--- | :--- |
-| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee logic, and complex system refactors. | **Phase 1A** (Cartridge Schema, Referee Engine, Data-Driven Tutor Engine), **Phase 3C** (New Primitives Architecture) |
-| ⚡ **Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI components, wiring up modals, localStorage import/export, and Theme Token styling once contracts are defined. | **Phase 1B** (Primitive Refactor & Host Batcher), **Phase 2** (Module Library Modal & Import/Export), **Phase 3A** (Registry UI) |
+| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee & circuit-breaker logic, and prompt engineering refactors. | **Phase 1A** (Completed), **Phase 3** (Director's Playbook, Circuit Breakers & Voice/UX Polish), **Phase 4** (Seed + Living Profile Engine) |
+| ⚡ **Argon / Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI views, modals, curriculum chapter organizers, and localStorage/persistence wiring once contracts are defined. | **Phase 1B & 2** (Completed), **Phase 5** (Parent Curriculum Organizer & Insights UI), **Phase 6A** (Registry UI) |
 | 🚀 **Flash** *(Gemini Flash)* | Authoring or remixing `.tutor.json` cartridges, tweaking copy/prompts, and updating documentation. | Creating new `.tutor.json` lessons, updating docs |
 
 ---
@@ -25,60 +25,86 @@
 
 ---
 
-### Phase 1A: Cartridge Schema, Deterministic Referee & Data-Driven Tutor Engine (MVP Core) ✅ COMPLETED
+### Phase 1A: Cartridge Schema, Deterministic Referee & Data-Driven Tutor Engine ✅ COMPLETED
 - **Status:** ✅ Completed (2026-11-16)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)**
-- **Goal:** Build the lesson-agnostic `.tutor.json` engine and convert both `Oranges` and `Bars` into pure JSON cartridges without breaking any existing gameplay.
 - **Deliverables:**
-  - [x] `src/lib/cartridge/schema.ts`: Complete Zod + TypeScript schema (`TutorCartridge`, `StageSpec`, `ThemeTokens`, `RefereeSpec`, `PedagogySpec`) with clear validation error formatting.
-  - [x] `src/lib/cartridge/referee.ts`: Client/server Deterministic Referee (`evaluateReferee`) implementing `0ms` evaluation for `RADIAL_SORTING_TABLE`, `FRACTION_BAR_SLICER`, and `BOSS_ERROR_WHITEBOARD` plus state-to-English serializers (`serializeStageStateForAI`).
-  - [x] `src/lib/cartridge/promptBuilder.ts` & `scriptedFallback.ts`: Dynamic system prompt builder and universal **Data-Driven Scripted Fallback Engine** so any `.tutor.json` cartridge works with or without an API key.
-  - [x] `src/cartridges/oranges.tutor.json` & `src/cartridges/bars.tutor.json`: Full pure-JSON representations of both flagship modules with zero loss of pedagogical nuance.
-  - [x] Update `src/app/api/tutor/route.ts` to accept a `cartridgeStage` + `boardState` payload and enforce the Two-Key Referee gate.
-- **Verification Criteria:**
-  - `bun run build` passes with zero TypeScript errors.
-  - Both `oranges.tutor.json` and `bars.tutor.json` pass Zod schema validation and unit/smoke tests for all stage transitions.
+  - [x] `src/lib/cartridge/schema.ts`, `referee.ts`, `promptBuilder.ts`, `scriptedFallback.ts`
+  - [x] `src/cartridges/oranges.tutor.json` & `src/cartridges/bars.tutor.json`
+  - [x] Two-Key Referee gate in `src/app/api/tutor/route.ts`
 
 ---
 
-### Phase 1B: Tier-1 React Primitives, Theme Tokens & Host Action Batcher (MVP UI) ✅ COMPLETED
-- **Status:** ✅ Completed (2026-11-16)
-- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (or 🧠 **Hydrogen (High)** if combined with 1A)
-- **Goal:** Connect the Host Console UI (`src/app/page.tsx`) and the 3 scene components to the Cartridge Engine, Theme Tokens, and Action Debouncer.
-- **Deliverables:**
-  - [x] Refactor `FractionSortingPlate.tsx`, `JiuJitsuScene.tsx` + `WaterBowlScene.tsx`, and `MathBotScene.tsx` to read all labels, colors, emojis, piece configs, and target values from `stage.config` and `stage.theme` (`ThemeTokens`).
-  - [x] Add `0ms` referee visual feedback on the board (e.g., solved badge/glow when `boardGoalReached === true`) while waiting for the Socratic verbal check.
-  - [x] Add the **Host Action Batcher (`1.8s` debounce buffer + `AbortController`)** in `src/app/page.tsx` so rapid dragging batches cleanly into a single chronological log and never causes overlapping TTS voices.
-  - [x] Add the **Hard Stage Gate** in `src/app/page.tsx` so the stage only advances when `referee.boardGoalReached` permits it.
-- **Verification Criteria:**
-  - `bun run build` succeeds.
-  - End-to-end walkthrough of all 3 stages of `Oranges` and all 4 stages of `Bars` in both Scripted Mode and Live AI Mode.
-
----
-
-### Phase 2: Local Module Library Modal, `.tutor.json` Import/Export & Creator Prompt Kit (MVP Complete) ✅ COMPLETED
+### Phase 1B: Tier-1 React Primitives, Theme Tokens & Host Runtime ✅ COMPLETED
 - **Status:** ✅ Completed (2026-11-16)
 - **Recommended Model Tier:** ⚡ **Hydrogen (Medium)**
-- **Goal:** Let parents, educators, and students install custom `.tutor.json` cartridges into their browser, export existing cartridges to remix externally, and copy the AI Builder Prompt in one click.
 - **Deliverables:**
-  - [x] `src/lib/cartridge/libraryStore.ts`: Browser `localStorage` persistence for user-installed `.tutor.json` cartridges alongside built-in cartridges.
-  - [x] `src/components/ModuleLibraryModal.tsx`: Accessible from the top Studio Header:
-    - Browse & launch installed cartridges (Built-in + Custom Installed).
-    - **"+ Import `.tutor.json`"** button (file upload or paste JSON) with friendly Zod validation error reporting.
-    - **"⬇ Export `.tutor.json`"** button on any module so a parent can download it and customize it with an external AI.
-    - **"📋 Copy AI Builder Prompt"** button that copies the standalone prompt from `docs/05-cartridge-authoring-guide.md` (`src/lib/cartridge/builderPrompt.ts`) to the clipboard.
-    - Delete button for user-imported modules.
-  - [x] Create 1 sample custom-themed cartridge (`public/samples/pizza-party.tutor.json`) to test importing and playing a remixed module end-to-end.
-- **Verification Criteria:**
-  - Importing a valid `.tutor.json` adds it to the switcher, persists across page reloads, and plays through all stages in both Scripted and Live AI modes.
-  - Importing an invalid JSON file displays a clear, helpful validation error without crashing.
+  - [x] Refactored `FractionSortingPlate.tsx`, `JiuJitsuScene.tsx`, `WaterBowlScene.tsx`, and `MathBotScene.tsx` to use `ThemeTokens`
+  - [x] `0ms` referee visual feedback and Hard Stage Gate in `src/app/page.tsx`
 
 ---
 
-### Phase 3: Open-Source Community Registry & New K-8 Primitives (Post-MVP)
-- **Status:** 💤 Post-MVP Backlog
-- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (3A Registry UI) / 🧠 **Hydrogen (High)** (3C New Primitives)
+### Phase 2: Local Module Library Modal, `.tutor.json` Import/Export & Creator Prompt Kit ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-16)
+- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)**
 - **Deliverables:**
-  - [ ] **Phase 3A — Community Hub Gallery:** Add a `"Browse Community"` tab inside `ModuleLibraryModal` that fetches approved cartridges from a public GitHub registry index (`registry.json`) for one-click install.
-  - [ ] **Phase 3B — Automated PR Validator:** GitHub Action workflow that validates community-submitted `.tutor.json` files against `TutorCartridgeSchema`.
-  - [ ] **Phase 3C — New Tier-1 Primitives:** Expand beyond fractions with new open-source K-8 primitives (`NUMBER_LINE`, `BALANCE_SCALE`, `CONCEPT_SORT_CARDS`).
+  - [x] `src/lib/cartridge/libraryStore.ts` & `src/components/ModuleLibraryModal.tsx`
+  - [x] Import/Export `.tutor.json` + one-click Copy AI Builder Prompt + `public/samples/pizza-party.tutor.json`
+
+---
+
+### Phase 3: Director's Playbook Engine, Circuit-Breaker Referee & Voice/UX Polish 🎯 NEXT UP
+- **Status:** 🎯 Ready for Execution (Awaiting Approval)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(recommended because this phase redesigns the core `.tutor.json` schema, the JIT prompt architecture, and the state/timer circuit breakers in `src/app/page.tsx`)*
+- **Goal:** Eliminate mid-activity interruptions and rigid `if-else` scripting by upgrading to the **Director's Playbook + 3 Circuit Breakers** architecture, while adding a **Mute / Silence Voice** control and cleaner voice UX.
+- **Deliverables:**
+  - [ ] **1. Director's Playbook Schema (`src/lib/cartridge/schema.ts`):**
+    - Add `VibeSpecSchema` (`themeAnchor`, `hintPatience`, `explanationLength`, `celebrationStyle`) and `StagePlaybookSchema` (`initialSpeech`, `hookAndAnalogy`, `toneAndPacing`, `neverDoList[]`, `onBoardSolvedSpeech`, `masteryVibe`, `masteryCelebrationSpeech`, and `trapCards[]` with `{ id, trap, teacherMove, visualAction }`).
+    - Include automatic backward-compatible normalization so both `schemaVersion: "2.0"` (Playbook) and `"1.0"` (legacy `pedagogy`) validate seamlessly.
+  - [ ] **2. Just-in-Time Stage Prompt Builder (`src/lib/cartridge/promptBuilder.ts`):**
+    - Inject **only** the active stage's `playbook` + `trapCards` + `vibe` dials.
+    - Add the **Rubber Band Rule** (handle kid tangents warmly in 1 sentence, then snap back via `themeAnchor`), **Precedence Hierarchy**, and **Circuit Breaker directives** (`3_STRIKES_REACHED`, `STALL_TIMER_CHECKIN`, `BOARD_SOLVED`).
+  - [ ] **3. Three Deterministic Circuit Breakers (`src/app/page.tsx` & `src/lib/cartridge/referee.ts`):**
+    - **Remove the `1.8s` auto-interrupt timer** during routine piece dragging (**Quiet Manipulation Mode**).
+    - Trigger `/api/tutor` automatically **only** when: (a) `boardGoalReached` transitions to `true` (`650ms` settle), (b) a deterministic board misconception + **Check Board** occurs, (c) the **3-Strike Rule** (`consecutiveErrors >= 3`) trips and auto-reveals the stage's visual scaffold, or (d) the **20s Stall Timer** fires after 20 seconds of complete inactivity.
+    - Add an explicit, kid-friendly **"✨ Check My Board / Ask Coach"** button on the stage/dock so the student is always in control of when she wants feedback before solving the whole board.
+  - [ ] **4. Voice Silence / Mute Toggle & Voice Engine Clarity (`src/components/TutorDock.tsx`, `src/app/page.tsx`, `src/app/api/voice/route.ts`):**
+    - Add a persistent **Mute / Silence Voice** button/checkbox in the header and `TutorDock` (`isVoiceMuted` persisted in `localStorage`). Toggling mute stops audio immediately and switches to **Read-Along Mode** (smooth word-by-word text reveal without sound).
+    - Display the active Voice Engine badge (`OpenAI Expressive`, `Gemini Audio`, `Browser Voice`, or `Muted`) and refine browser TTS voice selection & prosody so even free mode sounds warmer.
+  - [ ] **5. Migrate Cartridges & Authoring Prompt:**
+    - Upgrade `src/cartridges/oranges.tutor.json`, `src/cartridges/bars.tutor.json`, `public/samples/pizza-party.tutor.json`, and `src/lib/cartridge/builderPrompt.ts` to the clean **Director's Playbook + Trap Cards** format.
+- **Verification Criteria:**
+  - `bun run build` passes with zero TypeScript errors.
+  - Moving orange slices or fraction bars **never** interrupts the student mid-activity; solving the board, clicking "Check My Board", hitting 3 strikes, or waiting 20s triggers the appropriate response.
+  - The Mute / Silence checkbox immediately silences TTS and persists across stage changes and reloads.
+
+---
+
+### Phase 4: Simple Daughter Profiles ("Seed + Living Profile") & Precedence Engine
+- **Status:** 🔜 Planned Next (MVP)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
+- **Goal:** Add lightweight student profiles for both daughters—starting simply with **Name, Age, and Grade** as the seed, plus an organic **Living Profile** that learns her strengths and deficits as she plays modules.
+- **Deliverables:**
+  - [ ] `src/lib/profile/profileStore.ts`: Local persistence for multiple child profiles (`id`, `name`, `age`, `grade`, `avatar`, plus organic `livingProfile`: `strengths[]`, `activeDeficits[]`, `trapCardsHit[]`, `completedStageIds[]`).
+  - [ ] **Simple Profile Switcher & Onboarding Modal:** Switch between Daughter 1 & Daughter 2 in the header, or add/edit a profile in 15 seconds (Name, Age, Grade).
+  - [ ] **Student Context Card Distiller + Precedence Rules (`promptBuilder.ts`):** Inject the 100-token `StudentContextCard` into `/api/tutor` with the **Anti-Over-Seasoning Rule** and **Child Profile > Creator Playbook** precedence.
+  - [ ] **Automatic Post-Stage Living Profile Updater:** Record objective stage signals (board solve time, 3-strikes hit, trap cards triggered, verbal turns to mastery) into her Living Profile.
+
+---
+
+### Phase 5: Parent Mode, Curriculum Organizer (Chapters/Skills) & AI Curriculum Co-Pilot
+- **Status:** 🔜 Planned (Completes Family MVP)
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
+- **Goal:** Let the parent organize multiple modules by **Chapter / Skill** into a complete curriculum for each daughter, inspect what the system has learned about her, and generate targeted new modules.
+- **Deliverables:**
+  - [ ] **Chapter & Skill Curriculum View:** Organize `.tutor.json` cartridges into ordered Chapters & Skills with per-daughter mastery badges (`Not Started`, `In Progress`, `Mastered`).
+  - [ ] **Parent Learning Profile View:** View each daughter's organically learned Strengths, Active Deficits, and Trap Cards triggered, plus a one-click **"📋 Copy Personalized Module Prompt"** pre-loaded with her profile so external AI generates her next tailored lesson.
+
+---
+
+### Phase 6: Open-Source Community Registry & Additional K-8 Primitives (Post-MVP)
+- **Status:** 💤 Post-MVP Backlog
+- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (6A Registry) / 🧠 **Hydrogen (High)** (6B New Primitives)
+- **Deliverables:**
+  - [ ] **Phase 6A:** GitHub-backed Community Module Gallery (`registry.json`).
+  - [ ] **Phase 6B:** New K-8 Tier-1 Primitives (`NUMBER_LINE`, `BALANCE_SCALE`, `CONCEPT_SORT_CARDS`).

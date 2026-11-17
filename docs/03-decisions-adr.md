@@ -7,7 +7,7 @@ This document records the key architectural and product decisions made for the p
 ## ADR-001: Separate Host Console from Pure-JSON Cartridges (`.tutor.json`)
 - **Status:** Accepted (2026-11-16)
 - **Context:** Initially, both lessons (`oranges` and `bars`) had their state types, stage metadata, system prompts, and fallback logic hardcoded inside `src/lib/lessonPrompt.ts`, `src/app/page.tsx`, and `src/app/api/tutor/route.ts`.
-- **Decision:** Decouple the **Host Console** from **Pure-JSON Cartridges (`.tutor.json`)**. Push state-to-text serialization (`describeStateForAI`) down into the built-in React Primitives so cartridges contain **zero executable JS/TS code**.
+- **Decision:** Decouple the **Host Console** from **Pure-JSON Cartridges (`.tutor.json`)**. Push state-to-text serialization (`serializeStageStateForAI`) down into the built-in React Primitives so cartridges contain **zero executable JS/TS code**.
 - **Consequences:**
   - Any `.tutor.json` file can be safely validated with Zod and imported into the browser with zero XSS or `eval()` risk.
   - External AI tools (ChatGPT, Claude, Gemini) can reliably generate and customize cartridges without syntax/compilation errors.
@@ -18,17 +18,16 @@ This document records the key architectural and product decisions made for the p
 - **Status:** Accepted (2026-11-16)
 - **Context:** Relying solely on an LLM to count pieces on screen and decide when to advance stages introduces 1.5–3s network latency and risks premature stage advancement when a child says *"I get it!"* before solving the board. Conversely, advancing the stage purely on board state skips the Socratic *"Explain why"* conversation.
 - **Decision:** Implement a **Two-Key Referee**:
-  1. **Key 1 (Client-Side Deterministic Referee):** Evaluates `boardGoal` and `misconceptionTriggers` locally in `0ms` for instant visual feedback and unlocks the verbal check question.
-  2. **Key 2 (Socratic Verbal Gate):** Requires `boardGoalReached === true` **plus** verbal explanation (evaluated by the LLM or keyword fallback) before advancing the stage. The client runtime blocks `"ADVANCE_STAGE"` if `boardGoalReached` is false.
+  1. **Key 1 (Client-Side Deterministic Referee):** Evaluates `boardGoal` locally in `0ms` for instant visual feedback and unlocks the verbal check question.
+  2. **Key 2 (Socratic Verbal Gate):** Requires `boardGoalReached === true` **plus** verbal explanation satisfying `masteryVibe` before advancing the stage. The client runtime blocks `"ADVANCE_STAGE"` if `boardGoalReached` is false.
 - **Consequences:** Instant tactile responsiveness on the board, zero LLM counting hallucinations, and preserved Socratic depth.
 
 ---
 
-## ADR-003: Host Action Batcher / Debouncer with `AbortController`
-- **Status:** Accepted (2026-11-16)
-- **Context:** Children drag and click multiple pieces in rapid succession. Firing `/api/tutor` and `/api/voice` on every single piece movement causes overlapping TTS voices, race conditions, and wasted API calls.
-- **Decision:** Add a rolling **Action Batcher (~1.8s debounce window)** in the Host Console paired with an `AbortController` that cancels stale in-flight tutor/TTS requests whenever the student performs a new action or taps the mic.
-- **Consequences:** Smooth single-voice audio playback and richer behavioral context (`[Actions over last 2s: ...]`) for the AI tutor.
+## ADR-003: Host Action Batcher (`1.8s` Debouncer)
+- **Status:** **Superseded by ADR-008 (2026-11-17)**
+- **Context:** Originally we buffered screen manipulations with a rolling `1.8s` debounce timer before calling `/api/tutor`.
+- **Why Superseded:** In real testing, a `1.8s` timer interrupted the user halfway through sorting orange slices whenever they paused briefly to think. Replaced by **Quiet Manipulation + Deterministic Circuit Breakers** in ADR-008.
 
 ---
 
@@ -48,18 +47,36 @@ This document records the key architectural and product decisions made for the p
 
 ---
 
-## ADR-006: Universal Data-Driven Scripted Fallback Engine
-- **Status:** Accepted (2026-11-16)
-- **Context:** Previously, the no-API-key fallback (`evaluateScriptedSocraticTurn`) had hardcoded `if/else` branches specific to `oranges` and `bars`.
-- **Decision:** Make the Scripted Socratic Fallback Engine 100% **data-driven from the `.tutor.json` cartridge** (reading `referee`, `expectedKeywords`, `onBoardSolvedSpeech`, `verbalNudgeSpeech`, and `masteryCelebrationSpeech`).
-- **Consequences:** Every custom `.tutor.json` module imported by a user works immediately in free **"No API Key" mode** as well as Live AI mode.
+## ADR-006: Universal Scripted Fallback Engine
+- **Status:** Amended by ADR-008 (2026-11-17)
+- **Context:** Previously, every cartridge required `subMilestones[]`, `expectedKeywords[]`, and 6 separate fallback strings to drive a branching scripted conversation without an API key.
+- **Decision:** Keep a lightweight deterministic fallback derived directly from the stage's **Director's Playbook** (`initialSpeech`, `onBoardSolvedSpeech`, `trapCards[0]`, `masteryCelebrationSpeech`) while removing the requirement for complex `subMilestones` trees.
 
 ---
 
-## ADR-007: Defer Community Gallery & Sandboxed Iframes to Post-MVP
-- **Status:** Accepted (2026-11-16)
-- **Context:** Both a cloud/GitHub community browser and an `<iframe sandbox>` for custom JS cartridges add significant infrastructure overhead before the core `.tutor.json` cartridge ecosystem is validated.
+## ADR-007: Defer Public Community Gallery to Post-MVP (Prioritize Family Curriculum & Profiles)
+- **Status:** Accepted (2026-11-17)
+- **Context:** The primary MVP goal is a complete, multi-module curriculum console for the user's two daughters that learns their strengths and deficits over time.
+- **Decision:** Prioritize **Phase 3 (Director's Playbook + Circuit Breakers + Voice/UX Polish)**, **Phase 4 (Simple Daughter Profiles: Seed + Living Profile)**, and **Phase 5 (Chapter/Skill Curriculum Organizer + Parent Insights)** as the true Family MVP. Move the public GitHub Community Registry to **Phase 6 (Post-MVP)**.
+
+---
+
+## ADR-008: Director's Playbook + 3 Deterministic Circuit Breakers (Replacing Conditional `if-else` Trees)
+- **Status:** Accepted (2026-11-17)
+- **Context:** Authoring conditional `subMilestones` and rigid `misconceptionTriggers` for every possible student move turns cartridge creation into a brittle choose-your-own-adventure tree, while a `1.8s` action timer causes the AI tutor to interrupt students mid-activity.
 - **Decision:**
-  - Ship MVP (Phases 1 & 2) with built-in starter cartridges + local `.tutor.json` file import/export (`localStorage`).
-  - Build the GitHub-backed **"Browse Community Modules"** gallery in **Phase 3 (Post-MVP)**.
-  - Defer `<iframe sandbox>` custom JS cartridges indefinitely; open-source developers contribute new reusable React Primitives directly to the repository instead.
+  1. **Director's Playbook in `.tutor.json`:** Creators supply `vibe` dials (`themeAnchor`, `hintPatience`, `explanationLength`, `celebrationStyle`), 4 structured stage buckets (`hookAndAnalogy`, `toneAndPacing`, `neverDoList`, `masteryVibe`), and plain-English `trapCards[]` (`trap` + `teacherMove`).
+  2. **Just-in-Time Stage Injection:** The Host Console injects only the active stage's playbook into the LLM prompt so the tutor never leaks or jumps ahead to later stages.
+  3. **Three Deterministic Circuit Breakers in Host Console:**
+     - **Quiet Manipulation + Explicit/Solved Trigger:** The tutor stays silent during routine piece movements until `boardGoalReached === true`, the student taps **"Check My Board"** or speaks, or a circuit breaker trips.
+     - **3-Strike Rule (`consecutiveErrors >= 3`):** Automatically triggers the primitive's visual scaffold and instructs the AI to switch strategies.
+     - **20s Stall Timer:** Gently checks in only after 20 seconds of complete inactivity.
+
+---
+
+## ADR-009: Simple "Seed + Living Profile" with Explicit Precedence Hierarchy
+- **Status:** Accepted (2026-11-17)
+- **Context:** Modules created externally don't know the specific child playing them, while dumping a huge unstructured document into every prompt causes "over-seasoning" (forcing the child's hobbies into every sentence) or pacing collisions.
+- **Decision:**
+  - Start with a lightweight **Profile Seed** (`name`, `age`, `grade`) per daughter, plus an organically updated **Living Profile** (`strengths[]`, `activeDeficits[]`, `trapCardsHit[]`) updated as she completes stages.
+  - Distill this at runtime into a compact `StudentContextCard` with strict precedence: **Referee Rules > Child Profile > Creator Playbook**, plus the **Anti-Over-Seasoning Rule**.

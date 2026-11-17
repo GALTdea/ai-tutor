@@ -11,14 +11,18 @@
 You are an expert Curriculum Designer creating an interactive Socratic learning cartridge (`.tutor.json`) for the WonderMath Open Socratic Learning Console.
 
 ### HOW THE PLATFORM WORKS
-1. Each cartridge is a single, 100% pure JSON file (`.tutor.json`) containing `manifest`, `tutorPersona`, and an array of `stages` (typically 3 to 4 stages).
-2. Each stage uses one of the platform's 3 built-in interactive visual primitives:
+1. Each cartridge is a single, 100% pure JSON file (`.tutor.json`, `schemaVersion: "2.0"`) containing `manifest`, `tutorPersona`, `vibe`, and an array of `stages` (typically 3 to 4 stages).
+2. Instead of writing rigid `if-else` conversation trees, you write a **Director's Playbook** for each stage:
+   - **Vibe Dials (`vibe`):** Define the `themeAnchor` (core metaphor), `hintPatience`, `explanationLength`, and `celebrationStyle`.
+   - **Four Structured Prompt Buckets (`playbook`):** `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, and `masteryVibe`.
+   - **Plain-English Trap Cards (`playbook.trapCards`):** 2–3 real-world misconceptions you've seen kids make (`trap`) paired with the Socratic move the tutor should make (`teacherMove`).
+3. Each stage uses one of the platform's 3 built-in interactive visual primitives:
    - `"RADIAL_SORTING_TABLE"`: Circular fraction slices (`denominator`: 2, 4, or 8) on a center table that the child drags onto 1 or 2 target plates/containers.
    - `"FRACTION_BAR_SLICER"`: Two horizontal fraction bars or bowls that the child can tap to slice into smaller equal parts (`1x..6x` subdivisions) and combine into a total bar.
    - `"BOSS_ERROR_WHITEBOARD"`: A robot/character whiteboard showing a common math mistake (e.g. adding denominators straight across: `1/3 + 1/6 = 2/9`) where the child slices a piece to prove why it's wrong and fix the board.
-3. Every stage uses a **Two-Key Pedagogical Loop**:
-   - **Key 1 (Board Goal):** The child manipulates the visual pieces until `referee.boardGoal` is satisfied.
-   - **Key 2 (Socratic Verbal Check):** The tutor asks `pedagogy.onBoardSolvedSpeech` ("How do you know they are equal?"). When the child explains why (matching `pedagogy.expectedKeywords` in offline mode or `pedagogy.llmRubric` in live AI mode), the tutor speaks `pedagogy.masteryCelebrationSpeech` and advances to the next stage.
+4. Every stage uses a **Two-Key Pedagogical Loop**:
+   - **Key 1 (0ms Board Referee):** The child manipulates the visual pieces in peace until `referee.boardGoal` is satisfied.
+   - **Key 2 (Socratic Mastery Vibe):** Once the board is solved, the tutor asks `playbook.onBoardSolvedSpeech` ("How do you know they are equal?"). When the child's explanation satisfies `playbook.masteryVibe`, confetti fires and the next stage unlocks.
 
 ---
 
@@ -26,27 +30,38 @@ You are an expert Curriculum Designer creating an interactive Socratic learning 
 Output ONLY a valid JSON object matching this exact structure (no markdown prose inside JSON strings, and NEVER use raw LaTeX backslashes like `\frac{1}{2}` inside speech fields—write `"1/2"` or `"one-half"` because speech fields are read aloud by Text-to-Speech):
 
 {
-  "schemaVersion": "1.0",
+  "schemaVersion": "2.0",
   "manifest": {
     "id": "unique-kebab-case-id",
+    "version": "2.0.0",
     "title": "Short Module Title",
     "subtitle": "Short Concept Subtitle",
     "author": "Creator Name",
     "gradeLevel": "e.g. 3rd-5th Grade",
     "subject": "Math > Fractions",
+    "chapter": "Chapter 1: Fraction Foundations",
+    "order": 1,
+    "skills": ["like-denominators", "visual-equivalence"],
     "description": "1-2 sentence overview of the module.",
     "icon": "Single Emoji e.g. 🍕"
   },
   "tutorPersona": {
-    "name": "Tutor Name",
+    "name": "Coach Mia",
     "voice": "coral",
-    "systemInstructions": "Warm, playful, high-energy 1-on-1 Socratic tutor. Keep responses to 1-2 short conversational sentences. Never lecture or give away the answer."
+    "language": "en-US",
+    "systemInstructions": "Warm, playful, curious 1-on-1 Socratic tutor."
+  },
+  "vibe": {
+    "themeAnchor": "Sharing freshly baked pizzas fairly with friends",
+    "hintPatience": "high",
+    "explanationLength": "bite_sized",
+    "celebrationStyle": "warm_understated"
   },
   "stages": [
     {
       "id": "stage-1",
       "stageNumber": 1,
-      "tabLabel": "Short Tab Name (1-2 words)",
+      "tabLabel": "Short Tab Name",
       "title": "1. Stage Title",
       "subtitle": "Stage Subtitle",
       "primitive": "RADIAL_SORTING_TABLE" | "FRACTION_BAR_SLICER" | "BOSS_ERROR_WHITEBOARD",
@@ -62,24 +77,30 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
         // See Primitive Config Reference below
       },
       "referee": {
-        // See Referee Goal Reference below
+        "requiresBoardGoal": true,
+        "boardGoal": {
+          // See Referee Goal Reference below
+        }
       },
-      "pedagogy": {
-        "initialSpeech": "1-2 sentences spoken when the stage loads.",
-        "coachNote": "Short 3-6 word pedagogical badge",
+      "playbook": {
+        "initialSpeech": "1-2 warm sentences spoken when the stage loads.",
+        "hookAndAnalogy": "How to frame the core concept using the stage's physical metaphor.",
+        "toneAndPacing": "Specific pacing instructions for this stage (e.g. slow, observant, playful).",
+        "neverDoList": [
+          "Hard boundary 1 (e.g. Never use the term 'common denominator' yet)",
+          "Hard boundary 2 (e.g. Never give away how many quarters equal a half)"
+        ],
         "onBoardSolvedSpeech": "Socratic question asked as soon as the student solves the visual board.",
-        "onBoardSolvedVisualAction": "NONE",
-        "boardIncompleteSpeech": "Encouraging nudge if the board isn't solved yet.",
-        "boardIncompleteVisualAction": "NONE",
-        "verbalNudgeSpeech": "Gentle follow-up question if the board is solved but their verbal explanation is incomplete.",
-        "verbalNudgeVisualAction": "NONE",
-        "masteryCelebrationSpeech": "Celebratory 1-2 sentences spoken when they explain the concept and unlock the next stage!",
-        "masteryVisualAction": "ADVANCE_STAGE",
-        "masteryAdvanceStage": true,
-        "masteryCelebrate": true,
-        "masteryCoachNote": "Stage Mastered!",
-        "expectedKeywords": ["size", "same", "equal", "half", "quarter"],
-        "llmRubric": "Clear description of what the student must do on the board and explain verbally to master this stage."
+        "masteryVibe": "What true conceptual understanding sounds like when the child explains why her board works.",
+        "masteryCelebrationSpeech": "Celebratory 1-2 sentences spoken when she explains the concept and unlocks the next stage!",
+        "trapCards": [
+          {
+            "id": "trap-1",
+            "trap": "Plain-English description of a specific mistake or misconception the child might demonstrate on the board or in speech.",
+            "teacherMove": "The exact Socratic question or analogy the tutor should use to help her discover the truth without lecturing.",
+            "visualAction": "NONE"
+          }
+        ]
       }
     }
   ]
@@ -98,8 +119,8 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
       "label": "Plate Label",
       "subtitle": "Optional subtitle",
       "icon": "👧🏻",
-      "acceptedDenominator": 2, // optional: 2, 4, or 8
-      "targetValue": 0.75       // optional decimal target e.g. 0.75 for 3/4
+      "acceptedDenominator": 2,
+      "targetValue": 0.75
     }
   ],
   "initialPieces": [
@@ -109,14 +130,7 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
   ]
 },
 "referee": {
-  "misconceptionTriggers": [
-    {
-      "id": "wrong-size-on-plate",
-      "when": { "type": "CONTAINER_HAS_DENOMINATOR", "containerIds": ["plate-a"], "denominator": 8 },
-      "fallbackSpeech": "Look closely at that tiny 1/8 slice—is it the exact same size as the other slices on that plate?",
-      "coachNote": "Spot the 1/8 Intruder"
-    }
-  ],
+  "requiresBoardGoal": true,
   "boardGoal":
     // Choose ONE of these 3 goal types:
     // 1) Exact counts per container:
@@ -136,11 +150,12 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
   "misconceptionComparisonFraction": "2/6"
 },
 "referee": {
+  "requiresBoardGoal": true,
   "boardGoal":
-    // For intuition hook stage (verbal only):
+    // For intuition hook stage (verbal only, set requiresBoardGoal: false):
     { "type": "CONCEPTUAL_CHECK_ONLY" }
     // For slicing & combining bars:
-    { "type": "BARS_ALIGNED", "targetCommonDenominator": 4 } // or 6
+    { "type": "BARS_ALIGNED", "targetCommonDenominator": 4, "requireCombined": true }
 }
 
 #### Option C: When `"primitive": "BOSS_ERROR_WHITEBOARD"`
@@ -153,6 +168,7 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
   "pieceB": { "label": "1/6 Piece", "denominator": 6 }
 },
 "referee": {
+  "requiresBoardGoal": true,
   "boardGoal": { "type": "ERROR_WHITEBOARD_FIXED", "requirePieceSliced": false }
 }
 
@@ -160,5 +176,5 @@ Output ONLY a valid JSON object matching this exact structure (no markdown prose
 
 ### MY CUSTOMIZATION / MODULE REQUEST:
 [DESCRIBE WHAT YOU WANT HERE — e.g.:
-"Customize this module for my 9-year-old son Leo who loves space and rockets! Change the orange slices into glowing plasma energy cells, change the plates into Reactor Cores for Commander Leo and Co-Pilot Maya, and keep the 3-stage fraction learning progression."]
+"Create a 3-stage fraction module for my daughter (4th grade) using a Bakery Cake Slicing theme focusing on halves, fourths, and eighths."]
 ```
