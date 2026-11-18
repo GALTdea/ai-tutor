@@ -531,22 +531,180 @@ function normalizeRawCartridge(raw: unknown): unknown {
   };
 }
 
+const MATH_EPSILON = 1e-5;
+
+function canSubsetSum(values: number[], target: number): boolean {
+  const sorted = [...values].sort((a, b) => b - a);
+  const dfs = (idx: number, remaining: number): boolean => {
+    if (Math.abs(remaining) < MATH_EPSILON) return true;
+    if (remaining < -MATH_EPSILON || idx >= sorted.length) return false;
+    if (dfs(idx + 1, remaining - sorted[idx])) return true;
+    return dfs(idx + 1, remaining);
+  };
+  return dfs(0, target);
+}
+
+function canPartitionEqual(values: number[], numBuckets: number): boolean {
+  if (numBuckets < 2 || values.length < numBuckets) return false;
+  const total = values.reduce((s, v) => s + v, 0);
+  if (total <= MATH_EPSILON) return false;
+  const target = total / numBuckets;
+  if (values.some((v) => v > target + MATH_EPSILON)) return false;
+
+  const sorted = [...values].sort((a, b) => b - a);
+  const buckets = new Array<number>(numBuckets).fill(0);
+
+  const dfs = (idx: number): boolean => {
+    if (idx === sorted.length) {
+      return buckets.every((b) => Math.abs(b - target) < MATH_EPSILON);
+    }
+    const val = sorted[idx];
+    for (let i = 0; i < numBuckets; i++) {
+      if (buckets[i] + val <= target + MATH_EPSILON) {
+        buckets[i] += val;
+        if (dfs(idx + 1)) return true;
+        buckets[i] -= val;
+      }
+      if (buckets[i] < MATH_EPSILON) break; // Symmetry pruning
+    }
+    return false;
+  };
+
+  return dfs(0);
+}
+
 /**
- * Validates raw JSON into a TutorCartridge with friendly, readable errors.
+ * Deterministic 4-Point Math Self-Check:
+ * Catches unsolvable puzzles or scaffold-to-denominator mismatches on import.
+ */
+function validateCartridgeMath(cartridge: TutorCartridge): string[] {
+  const errors: string[] = [];
+
+  cartridge.stages.forEach((stage, idx) => {
+    const prefix = `stages[${idx}] (${stage.id})`;
+
+    if (stage.primitive === "RADIAL_SORTING_TABLE") {
+      const pieces = stage.config.initialPieces;
+      const pieceValues = pieces.map((p) => 1 / p.denominator);
+      const containerIds = new Set(stage.config.containers.map((c) => c.id));
+      const goal = stage.referee.boardGoal;
+
+      if (goal.type === "EXACT_CONTAINER_COUNTS") {
+        const availableCounts: Record<number, number> = {};
+        for (const p of pieces) {
+          availableCounts[p.denominator] =
+            (availableCounts[p.denominator] || 0) + 1;
+        }
+        const requiredCounts: Record<number, number> = {};
+        for (const [loc, denomMap] of Object.entries(goal.counts)) {
+          if (loc !== "center" && !containerIds.has(loc)) {
+            errors.push(
+              `${prefix}: EXACT_CONTAINER_COUNTS references unknown container "${loc}".`
+            );
+          }
+          for (const [denomStr, count] of Object.entries(denomMap)) {
+            const denom = Number(denomStr);
+            requiredCounts[denom] = (requiredCounts[denom] || 0) + count;
+          }
+        }
+        for (const [denomStr, req] of Object.entries(requiredCounts)) {
+          const denom = Number(denomStr);
+          const avail = availableCounts[denom] || 0;
+          if (req > avail) {
+            errors.push(
+              `${prefix}: boardGoal requires ${req}x 1/${denom} pieces, but initialPieces only provides ${avail}.`
+            );
+          }
+        }
+      } else if (goal.type === "EQUAL_CONTAINER_SUMS") {
+        for (const cid of goal.containerIds) {
+          if (!containerIds.has(cid)) {
+            errors.push(
+              `${prefix}: EQUAL_CONTAINER_SUMS references unknown container "${cid}".`
+            );
+          }
+        }
+        if (goal.requireCenterEmpty && pieces.length <= 20) {
+          if (!canPartitionEqual(pieceValues, goal.containerIds.length)) {
+            errors.push(
+              `${prefix}: initialPieces cannot partition into ${goal.containerIds.length} equal container sums.`
+            );
+          }
+        }
+      } else if (goal.type === "TARGET_CONTAINER_SUM") {
+        if (!containerIds.has(goal.containerId)) {
+          errors.push(
+            `${prefix}: TARGET_CONTAINER_SUM references unknown container "${goal.containerId}".`
+          );
+        }
+        if (pieces.length <= 20 && !canSubsetSum(pieceValues, goal.targetValue)) {
+          errors.push(
+            `${prefix}: targetValue (${goal.targetValue}) cannot be reached by any subset of initialPieces.`
+          );
+        }
+      }
+    } else if (stage.primitive === "FRACTION_BAR_SLICER") {
+      const goal = stage.referee.boardGoal;
+      if (goal.type === "BARS_ALIGNED") {
+        const { barA, barB } = stage.config;
+        const target = goal.targetCommonDenominator;
+        if (
+          target % barA.baseDenominator !== 0 ||
+          target / barA.baseDenominator > barA.maxSubdivisions
+        ) {
+          errors.push(
+            `${prefix}: barA (1/${barA.baseDenominator}, maxSubdivisions=${barA.maxSubdivisions}) cannot slice into targetCommonDenominator=${target}.`
+          );
+        }
+        if (
+          target % barB.baseDenominator !== 0 ||
+          target / barB.baseDenominator > barB.maxSubdivisions
+        ) {
+          errors.push(
+            `${prefix}: barB (1/${barB.baseDenominator}, maxSubdivisions=${barB.maxSubdivisions}) cannot slice into targetCommonDenominator=${target}.`
+          );
+        }
+
+        const scaffold = stage.referee.strikeScaffoldAction;
+        if (scaffold === "SLICE_BAR_A_TO_FOURTHS" && target !== 4) {
+          errors.push(
+            `${prefix}: strikeScaffoldAction "SLICE_BAR_A_TO_FOURTHS" requires targetCommonDenominator=4 (got ${target}).`
+          );
+        }
+        if (scaffold === "ALIGN_BOWLS_TO_SIXTHS" && target !== 6) {
+          errors.push(
+            `${prefix}: strikeScaffoldAction "ALIGN_BOWLS_TO_SIXTHS" requires targetCommonDenominator=6 (got ${target}).`
+          );
+        }
+      }
+    }
+  });
+
+  return errors;
+}
+
+/**
+ * Validates raw JSON into a TutorCartridge with schema + mathematical self-checks.
  */
 export function parseCartridge(raw: unknown):
   | { success: true; data: TutorCartridge }
   | { success: false; errors: string[] } {
   const normalized = normalizeRawCartridge(raw);
   const result = TutorCartridgeSchema.safeParse(normalized);
-  if (result.success) {
-    return { success: true, data: result.data };
+  if (!result.success) {
+    const errors = result.error.issues.map((issue) => {
+      const path = issue.path.length > 0 ? issue.path.join(".") : "root";
+      return `${path}: ${issue.message}`;
+    });
+    return { success: false, errors };
   }
-  const errors = result.error.issues.map((issue) => {
-    const path = issue.path.length > 0 ? issue.path.join(".") : "root";
-    return `${path}: ${issue.message}`;
-  });
-  return { success: false, errors };
+
+  const mathErrors = validateCartridgeMath(result.data);
+  if (mathErrors.length > 0) {
+    return { success: false, errors: mathErrors };
+  }
+
+  return { success: true, data: result.data };
 }
 
 /**
