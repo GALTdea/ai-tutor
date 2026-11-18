@@ -17,6 +17,12 @@ import {
 } from "@/lib/cartridge/referee";
 import { loadCustomCartridges } from "@/lib/cartridge/libraryStore";
 import {
+  CurriculumOverride,
+  getNextRecommendedCartridge,
+  getSuggestedNextPlacement,
+  loadCurriculumOverrides,
+} from "@/lib/cartridge/curriculumStore";
+import {
   ChildProfile,
   createDefaultSeedProfiles,
   distillStudentContextCard,
@@ -132,6 +138,10 @@ export default function Home() {
   );
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
+  const [justCompletedModule, setJustCompletedModule] = useState(false);
+  const [curriculumOverrides, setCurriculumOverrides] = useState<
+    Record<string, CurriculumOverride>
+  >({});
   const [isVoiceMuted, setIsVoiceMuted] = useState(false);
   const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Browser Voice");
   const [customCartridges, setCustomCartridges] = useState<TutorCartridge[]>([]);
@@ -156,6 +166,28 @@ export default function Home() {
   const allCartridges = useMemo(
     () => [...BUILT_IN_CARTRIDGES, ...customCartridges],
     [customCartridges]
+  );
+
+  const nextUpRecommendation = useMemo(
+    () =>
+      getNextRecommendedCartridge(
+        BUILT_IN_CARTRIDGES,
+        customCartridges,
+        curriculumOverrides,
+        activeProfile,
+        activeCartridge.manifest.id
+      ),
+    [customCartridges, curriculumOverrides, activeProfile, activeCartridge]
+  );
+
+  const suggestedPlacement = useMemo(
+    () =>
+      getSuggestedNextPlacement(
+        BUILT_IN_CARTRIDGES,
+        customCartridges,
+        curriculumOverrides
+      ),
+    [customCartridges, curriculumOverrides]
   );
 
   const quickSwitchCartridges = useMemo(() => {
@@ -210,6 +242,7 @@ export default function Home() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       setCustomCartridges(loadCustomCartridges());
+      setCurriculumOverrides(loadCurriculumOverrides());
       const loadedProfiles = loadProfileState();
       setProfiles(loadedProfiles.profiles);
       setActiveProfileId(loadedProfiles.activeProfileId);
@@ -645,6 +678,7 @@ export default function Home() {
       setPrimitiveState(freshNextState);
     } else {
       if (isFinalStageMastered) {
+        setJustCompletedModule(true);
         const updatedProfiles = recordStageProgress(
           activeProfileIdRef.current,
           cartridge,
@@ -873,6 +907,7 @@ export default function Home() {
       moduleHadThreeStrikesRef.current = false;
     }
     setHasCheckedBoard(false);
+    setJustCompletedModule(false);
     abortInFlightRequestsAndAudio();
 
     const targetStage =
@@ -1092,6 +1127,26 @@ export default function Home() {
 
       {/* Bottom Tutor Dock */}
       <footer className="w-full pb-6 pt-2">
+        {justCompletedModule && nextUpRecommendation && (
+          <div className="mx-auto mb-3 flex max-w-4xl justify-center px-4">
+            <button
+              type="button"
+              onClick={() =>
+                resetToStage(
+                  nextUpRecommendation.item.cartridge,
+                  nextUpRecommendation.item.cartridge.stages[0].stageNumber
+                )
+              }
+              className="tactile-btn-emerald flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-black text-white shadow-md cursor-pointer"
+            >
+              <span>
+                🎉 Module Complete! Up Next for {activeProfile.name}:{" "}
+                {nextUpRecommendation.item.cartridge.manifest.icon}{" "}
+                {nextUpRecommendation.item.cartridge.manifest.title} &rarr;
+              </span>
+            </button>
+          </div>
+        )}
         <TutorDock
           speech={currentSpeech}
           progress={audioProgress}
@@ -1130,6 +1185,8 @@ export default function Home() {
         customCartridges={customCartridges}
         activeCartridgeId={activeCartridge.manifest.id}
         activeProfile={activeProfile}
+        curriculumOverrides={curriculumOverrides}
+        onOverridesChange={setCurriculumOverrides}
         onSelectCartridge={(cartridge) =>
           resetToStage(cartridge, cartridge.stages[0].stageNumber)
         }
@@ -1153,6 +1210,8 @@ export default function Home() {
         onClose={() => setShowProfileModal(false)}
         profiles={profiles}
         activeProfileId={activeProfile.id}
+        suggestedChapter={suggestedPlacement.chapter}
+        suggestedOrder={suggestedPlacement.order}
         onSelectProfile={(id) => {
           persistActiveProfileId(id);
           setActiveProfileId(id);

@@ -34,8 +34,8 @@ function buildVibeDirectives(cartridge: TutorCartridge): string {
     vibe.hintPatience === "high"
       ? "Wait patiently; ask curious, open-ended questions before offering concrete clues."
       : vibe.hintPatience === "balanced"
-        ? "Offer a gentle nudge if she seems unsure after one attempt."
-        : "Be proactive with crisp, guiding hints right away.";
+      ? "Offer a gentle nudge if she seems unsure after one attempt."
+      : "Be proactive with crisp, guiding hints right away.";
 
   const lengthRule =
     vibe.explanationLength === "bite_sized"
@@ -135,8 +135,9 @@ export function buildCartridgeSystemPrompt(
     ? refereeResult.boardGoalReached
       ? `BOARD GOAL REACHED ✅: You may now guide/check her verbal understanding against the Mastery Vibe below. Only set "stage": ${nextStage} and "visualAction": "${playbook.masteryVisualAction}" AFTER she demonstrates that understanding.`
       : `BOARD GOAL NOT REACHED 🔒: Do NOT advance the stage! Keep "stage": ${stage.stageNumber} and DO NOT use "ADVANCE_STAGE". Guide her using the Hook & Analogy or Trap Cards so she discovers the board move herself.`
-    : `CONCEPTUAL GATE 🗣️: This stage focuses on conceptual reasoning. When she demonstrates the Mastery Vibe, set "stage": ${playbook.masteryAdvanceStage ? nextStage : stage.stageNumber
-    } and "visualAction": "${playbook.masteryVisualAction}".`;
+    : `CONCEPTUAL GATE 🗣️: This stage focuses on conceptual reasoning. When she demonstrates the Mastery Vibe, set "stage": ${
+        playbook.masteryAdvanceStage ? nextStage : stage.stageNumber
+      } and "visualAction": "${playbook.masteryVisualAction}".`;
 
   const neverDoBlock =
     playbook.neverDoList.length > 0
@@ -146,14 +147,15 @@ export function buildCartridgeSystemPrompt(
   const trapCardsBlock =
     playbook.trapCards.length > 0
       ? playbook.trapCards
-        .map(
-          (card, i) =>
-            `  ${i + 1}. IF SHE SHOWS THIS TRAP: "${card.trap}"\n     TEACHER MOVE: ${card.teacherMove}${card.visualAction !== "NONE"
-              ? ` (Optionally trigger visualAction: "${card.visualAction}")`
-              : ""
-            }`
-        )
-        .join("\n")
+          .map(
+            (card, i) =>
+              `  ${i + 1}. IF SHE SHOWS THIS TRAP: "${card.trap}"\n     TEACHER MOVE: ${card.teacherMove}${
+                card.visualAction !== "NONE"
+                  ? ` (Optionally trigger visualAction: "${card.visualAction}")`
+                  : ""
+              }`
+          )
+          .join("\n")
       : "  - Watch for size/denominator confusion and ask her to compare the visual pieces.";
 
   const misconceptionBlock = refereeResult.activeMisconception
@@ -191,8 +193,9 @@ CURRENT BOARD STATE:
 ${serializedBoard}
 
 REFEREE STATUS: ${refereeResult.statusLabel}
-${stageGateRule}${misconceptionBlock}${bonusBlock}${circuitDirective ? `\n\n${circuitDirective}` : ""
-    }
+${stageGateRule}${misconceptionBlock}${bonusBlock}${
+    circuitDirective ? `\n\n${circuitDirective}` : ""
+  }
 
 DIRECTOR'S PLAYBOOK FOR THIS STAGE:
 - 1. Hook & Analogy: ${playbook.hookAndAnalogy}

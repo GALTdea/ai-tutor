@@ -1,3 +1,5 @@
+import type { ChildProfile } from "@/lib/profile/profileStore";
+
 /**
  * Standalone AI Cartridge Builder Prompt copied by parents/educators
  * into external AI assistants (ChatGPT, Claude, Gemini) to create or remix
@@ -193,3 +195,44 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
 ### MY CUSTOMIZATION / MODULE REQUEST:
 [DESCRIBE WHAT YOU WANT HERE — e.g.: "Create a 3-stage fraction module for my 9-year-old daughter using a Bakery Cake Slicing theme!"]
 `;
+
+/**
+ * Generates a personalized Builder Prompt pre-loaded with the active daughter's
+ * Seed + Living Profile (strengths, 3-strike deficits, and next chapter placement)
+ * so external AIs create targeted follow-up modules in her curriculum.
+ */
+export function buildPersonalizedCreatorPrompt(
+  profile: ChildProfile,
+  suggestedChapter: string = "Chapter 1: Fraction Foundations",
+  suggestedOrder: number = 4
+): string {
+  const strengthsLine =
+    profile.masteredSkills.length > 0
+      ? profile.masteredSkills.join(", ")
+      : "Just getting started (no mastered skills logged yet)";
+
+  const deficitsBlock =
+    profile.activeDeficits.length > 0
+      ? profile.activeDeficits
+          .map(
+            (d) =>
+              `- [${d.skillTag}] (${d.strikeCount}x 3-strike on "${d.stageTitle}"): ${d.trapSummary}`
+          )
+          .join("\n")
+      : "- None flagged yet — build a natural next progression step after her current modules.";
+
+  const customRequest = `### PERSONALIZED LEARNER DIAGNOSTIC BRIEF (DESIGN THE NEXT MODULE FOR HER)
+- **Student:** ${profile.name} (Age ${profile.age}, ${profile.grade})
+- **Recommended Placement:** Set manifest.chapter = "${suggestedChapter}" and manifest.order = ${suggestedOrder}
+- **Mastered Skills (Build on these, don't repeat basic drills):** ${strengthsLine}
+- **Active Deficits / Practice Targets (Design Trap Cards & visual boards to address these directly):**
+${deficitsBlock}
+
+### MY THEME / GOAL FOR THIS NEW MODULE:
+Create a fresh 3-to-4 stage .tutor.json module tailored for ${profile.name}'s age (${profile.age}, ${profile.grade}) that strengthens the practice targets above using a fun everyday theme (e.g., baking, pizza, potions, or sports)!`;
+
+  return CARTRIDGE_BUILDER_PROMPT.replace(
+    /### MY CUSTOMIZATION \/ MODULE REQUEST:[\s\S]*$/,
+    customRequest
+  );
+}

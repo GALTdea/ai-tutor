@@ -7,8 +7,11 @@ import {
   resetChildLivingStats,
   upsertChildProfile,
 } from "@/lib/profile/profileStore";
+import { buildPersonalizedCreatorPrompt } from "@/lib/cartridge/builderPrompt";
 import {
+  Check,
   CheckCircle2,
+  Copy,
   GraduationCap,
   Plus,
   RotateCcw,
@@ -25,6 +28,8 @@ interface ProfileModalProps {
   onClose: () => void;
   profiles: ChildProfile[];
   activeProfileId: string;
+  suggestedChapter?: string;
+  suggestedOrder?: number;
   onSelectProfile: (id: string) => void;
   onProfilesChange: (updated: ChildProfile[], nextActiveId?: string) => void;
 }
@@ -34,6 +39,8 @@ export function ProfileModal({
   onClose,
   profiles,
   activeProfileId,
+  suggestedChapter,
+  suggestedOrder,
   onSelectProfile,
   onProfilesChange,
 }: ProfileModalProps) {
@@ -45,6 +52,7 @@ export function ProfileModal({
   const [ageInput, setAgeInput] = useState("8");
   const [gradeInput, setGradeInput] = useState("3rd Grade");
   const [avatarInput, setAvatarInput] = useState("👧🏻");
+  const [copiedPrompt, setCopiedPrompt] = useState(false);
 
   useEffect(() => {
     if (isOpen) {
@@ -368,6 +376,48 @@ export function ProfileModal({
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Parent AI Curriculum Co-Pilot */}
+              <div className="rounded-xl border-2 border-indigo-200 bg-indigo-50/60 p-3.5 flex flex-wrap items-center justify-between gap-3">
+                <div className="space-y-0.5 max-w-sm">
+                  <div className="text-xs font-black text-indigo-950">
+                    Parent AI Curriculum Co-Pilot
+                  </div>
+                  <p className="text-[11px] font-semibold text-indigo-800/80">
+                    Copies a prompt pre-loaded with {activeProfile.name}&apos;s age, strengths, and practice targets so any AI builds her next module.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const prompt = buildPersonalizedCreatorPrompt(
+                        activeProfile,
+                        suggestedChapter,
+                        suggestedOrder
+                      );
+                      await navigator.clipboard.writeText(prompt);
+                      setCopiedPrompt(true);
+                      setTimeout(() => setCopiedPrompt(false), 2500);
+                    } catch {
+                      setCopiedPrompt(false);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-indigo-700 cursor-pointer"
+                >
+                  {copiedPrompt ? (
+                    <>
+                      <Check className="h-3.5 w-3.5" />
+                      Copied for {activeProfile.name}!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy Prompt for {activeProfile.name}
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           )}

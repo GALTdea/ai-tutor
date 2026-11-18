@@ -7,11 +7,19 @@ import {
   installCustomCartridge,
   uninstallCustomCartridge,
 } from "@/lib/cartridge/libraryStore";
-import { CARTRIDGE_BUILDER_PROMPT } from "@/lib/cartridge/builderPrompt";
 import {
-  ChildProfile,
-  getModuleLearningStatus,
-} from "@/lib/profile/profileStore";
+  buildPersonalizedCreatorPrompt,
+  CARTRIDGE_BUILDER_PROMPT,
+} from "@/lib/cartridge/builderPrompt";
+import {
+  clearCurriculumOverride,
+  CurriculumOverride,
+  getNextRecommendedCartridge,
+  getSuggestedNextPlacement,
+  groupCartridgesByChapter,
+  saveCurriculumOverride,
+} from "@/lib/cartridge/curriculumStore";
+import { ChildProfile } from "@/lib/profile/profileStore";
 import {
   BookOpen,
   Check,
@@ -24,6 +32,9 @@ import {
   AlertCircle,
   Compass,
   ShieldCheck,
+  FolderKanban,
+  ArrowRight,
+  SlidersHorizontal,
 } from "lucide-react";
 
 interface ModuleLibraryModalProps {
@@ -33,6 +44,10 @@ interface ModuleLibraryModalProps {
   customCartridges: TutorCartridge[];
   activeCartridgeId: string;
   activeProfile?: ChildProfile;
+  curriculumOverrides: Record<string, CurriculumOverride>;
+  onOverridesChange: (
+    updated: Record<string, CurriculumOverride>
+  ) => void;
   onSelectCartridge: (cartridge: TutorCartridge) => void;
   onCustomCartridgesChange: (updated: TutorCartridge[]) => void;
 }
@@ -44,6 +59,8 @@ export function ModuleLibraryModal({
   customCartridges,
   activeCartridgeId,
   activeProfile,
+  curriculumOverrides,
+  onOverridesChange,
   onSelectCartridge,
   onCustomCartridgesChange,
 }: ModuleLibraryModalProps) {
@@ -54,8 +71,35 @@ export function ModuleLibraryModal({
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [importSuccessMsg, setImportSuccessMsg] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
+  const [copiedPersonalPrompt, setCopiedPersonalPrompt] = useState(false);
+
+  // Inline Chapter/Order/Skills organizer state
+  const [editingCartridgeId, setEditingCartridgeId] = useState<string | null>(
+    null
+  );
+  const [editChapter, setEditChapter] = useState("");
+  const [editOrder, setEditOrder] = useState("1");
+  const [editSkills, setEditSkills] = useState("");
 
   if (!isOpen) return null;
+
+  const chapterGroups = groupCartridgesByChapter(
+    builtInCartridges,
+    customCartridges,
+    curriculumOverrides,
+    activeProfile
+  );
+  const nextRecommendation = getNextRecommendedCartridge(
+    builtInCartridges,
+    customCartridges,
+    curriculumOverrides,
+    activeProfile
+  );
+  const suggestedPlacement = getSuggestedNextPlacement(
+    builtInCartridges,
+    customCartridges,
+    curriculumOverrides
+  );
 
   const handleInstallRaw = (rawText: string) => {
     setImportErrors([]);
@@ -113,6 +157,22 @@ export function ModuleLibraryModal({
       setTimeout(() => setCopiedPrompt(false), 2500);
     } catch {
       setCopiedPrompt(false);
+    }
+  };
+
+  const handleCopyPersonalizedPrompt = async () => {
+    if (!activeProfile) return;
+    try {
+      const prompt = buildPersonalizedCreatorPrompt(
+        activeProfile,
+        suggestedPlacement.chapter,
+        suggestedPlacement.order
+      );
+      await navigator.clipboard.writeText(prompt);
+      setCopiedPersonalPrompt(true);
+      setTimeout(() => setCopiedPersonalPrompt(false), 2500);
+    } catch {
+      setCopiedPersonalPrompt(false);
     }
   };
 
@@ -195,23 +255,44 @@ export function ModuleLibraryModal({
                       3. Import the <code>.tutor.json</code> file below!
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyPrompt}
-                    className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-indigo-700 cursor-pointer"
-                  >
-                    {copiedPrompt ? (
-                      <>
-                        <Check className="h-3.5 w-3.5" />
-                        Prompt Copied!
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        Copy AI Builder Prompt
-                      </>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {activeProfile && (
+                      <button
+                        type="button"
+                        onClick={handleCopyPersonalizedPrompt}
+                        className="flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-black text-white shadow-sm hover:bg-indigo-700 cursor-pointer"
+                      >
+                        {copiedPersonalPrompt ? (
+                          <>
+                            <Check className="h-3.5 w-3.5" />
+                            Copied for {activeProfile.name}!
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5" />
+                            Copy Prompt for {activeProfile.name}
+                          </>
+                        )}
+                      </button>
                     )}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyPrompt}
+                      className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-50 cursor-pointer"
+                    >
+                      {copiedPrompt ? (
+                        <>
+                          <Check className="h-3.5 w-3.5" />
+                          Generic Prompt Copied!
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Generic Builder Prompt
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -306,124 +387,324 @@ export function ModuleLibraryModal({
                 )}
               </div>
 
-              {/* Installed Modules List */}
-              <div className="space-y-3">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
-                  Installed Modules ({builtInCartridges.length + customCartridges.length})
+              {/* Up Next Recommendation Banner */}
+              {nextRecommendation && activeProfile && (
+                <div
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 ${
+                    nextRecommendation.reason === "review"
+                      ? "border-rose-200 bg-rose-50/70"
+                      : "border-emerald-200 bg-emerald-50/70"
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="text-[11px] font-black uppercase tracking-wider text-slate-500">
+                      {nextRecommendation.reason === "review"
+                        ? `🎯 Recommended Review for ${activeProfile.name}`
+                        : `▶ Up Next in ${activeProfile.name}'s Curriculum`}
+                    </div>
+                    <div className="text-sm font-black text-slate-800">
+                      {nextRecommendation.item.cartridge.manifest.icon}{" "}
+                      {nextRecommendation.item.cartridge.manifest.title}
+                      <span className="ml-2 text-xs font-bold text-slate-500">
+                        ({nextRecommendation.item.chapter} &bull; #
+                        {nextRecommendation.item.order})
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSelectCartridge(nextRecommendation.item.cartridge);
+                      onClose();
+                    }}
+                    className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white cursor-pointer"
+                  >
+                    Start Lesson
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {/* Chapter-Grouped Curriculum Map */}
+              <div className="space-y-5">
+                <h3 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-400">
+                  <FolderKanban className="h-3.5 w-3.5" />
+                  Curriculum Chapters ({builtInCartridges.length + customCartridges.length} modules)
                 </h3>
 
-                <div className="grid gap-3">
-                  {[
-                    ...customCartridges.map((c) => ({ cartridge: c, isCustom: true })),
-                    ...builtInCartridges.map((c) => ({ cartridge: c, isCustom: false })),
-                  ].map(({ cartridge, isCustom }) => {
-                    const isActive = cartridge.manifest.id === activeCartridgeId;
-                    const learningBadge = getModuleLearningStatus(
-                      activeProfile,
-                      cartridge
-                    );
-                    return (
-                      <div
-                        key={cartridge.manifest.id}
-                        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-4 transition-colors ${
-                          isActive
-                            ? "border-indigo-400 bg-indigo-50/40"
-                            : "border-[#E7E2D8] bg-white"
-                        }`}
-                      >
-                        <div className="flex items-start gap-3 min-w-[220px] flex-1">
-                          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-2xl">
-                            {cartridge.manifest.icon}
-                          </div>
-                          <div className="space-y-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <h4 className="text-sm font-black text-slate-800">
-                                {cartridge.manifest.title}
-                              </h4>
-                              <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
-                                  isCustom
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : "bg-slate-100 text-slate-600"
-                                }`}
-                              >
-                                {isCustom ? "Installed" : "Built-in"}
-                              </span>
-                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
-                                {cartridge.manifest.gradeLevel}
-                              </span>
-                              {learningBadge === "mastered" && (
-                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
-                                  ✅ Mastered
-                                </span>
-                              )}
-                              {learningBadge === "review" && (
-                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-700">
-                                  🎯 Practice Needed
-                                </span>
-                              )}
-                              {learningBadge === "in_progress" && (
-                                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-800">
-                                  ⏳ In Progress
-                                </span>
-                              )}
-                              <span className="text-[11px] font-bold text-slate-400">
-                                {cartridge.stages.length} stages
-                              </span>
-                            </div>
-                            <p className="text-xs font-semibold text-slate-500">
-                              {cartridge.manifest.description}
-                            </p>
-                          </div>
-                        </div>
-
+                {chapterGroups.map((group) => {
+                  const pct =
+                    group.totalCount > 0
+                      ? Math.round((group.masteredCount / group.totalCount) * 100)
+                      : 0;
+                  return (
+                    <div key={group.chapter} className="space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <h4 className="text-sm font-black text-slate-800">
+                          {group.chapter}
+                        </h4>
                         <div className="flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => downloadCartridgeFile(cartridge)}
-                            title="Export .tutor.json to remix externally"
-                            className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-black text-slate-600 hover:bg-slate-50 cursor-pointer"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                            Export
-                          </button>
-
-                          {isCustom && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const updated = uninstallCustomCartridge(
-                                  cartridge.manifest.id
-                                );
-                                onCustomCartridgesChange(updated);
-                              }}
-                              title="Remove installed module"
-                              className="flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          )}
-
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onSelectCartridge(cartridge);
-                              onClose();
-                            }}
-                            className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black cursor-pointer ${
-                              isActive
-                                ? "bg-indigo-600 text-white"
-                                : "tactile-btn-primary text-white"
-                            }`}
-                          >
-                            <Play className="h-3.5 w-3.5" />
-                            {isActive ? "Playing" : "Launch"}
-                          </button>
+                          <span className="text-xs font-bold text-slate-500">
+                            {group.masteredCount} / {group.totalCount} mastered
+                          </span>
+                          <div className="h-2 w-24 overflow-hidden rounded-full bg-slate-200">
+                            <div
+                              className="h-full rounded-full bg-emerald-500 transition-all"
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      <div className="grid gap-3">
+                        {group.items.map(
+                          ({
+                            cartridge,
+                            isCustom,
+                            chapter,
+                            order,
+                            skills,
+                            badge,
+                          }) => {
+                            const isActive =
+                              cartridge.manifest.id === activeCartridgeId;
+                            const isEditing =
+                              editingCartridgeId === cartridge.manifest.id;
+                            const hasOverride = Boolean(
+                              curriculumOverrides[cartridge.manifest.id]
+                            );
+
+                            return (
+                              <div
+                                key={cartridge.manifest.id}
+                                className={`rounded-2xl border-2 p-4 transition-colors space-y-3 ${
+                                  isActive
+                                    ? "border-indigo-400 bg-indigo-50/40"
+                                    : "border-[#E7E2D8] bg-white"
+                                }`}
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div className="flex items-start gap-3 min-w-[220px] flex-1">
+                                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-2xl">
+                                      {cartridge.manifest.icon}
+                                    </div>
+                                    <div className="space-y-1">
+                                      <div className="flex flex-wrap items-center gap-2">
+                                        <span className="rounded-lg bg-slate-100 px-1.5 py-0.5 text-[10px] font-black text-slate-600">
+                                          #{order}
+                                        </span>
+                                        <h4 className="text-sm font-black text-slate-800">
+                                          {cartridge.manifest.title}
+                                        </h4>
+                                        <span
+                                          className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
+                                            isCustom
+                                              ? "bg-emerald-100 text-emerald-800"
+                                              : "bg-slate-100 text-slate-600"
+                                          }`}
+                                        >
+                                          {isCustom ? "Installed" : "Built-in"}
+                                        </span>
+                                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
+                                          {cartridge.manifest.gradeLevel}
+                                        </span>
+                                        {badge === "mastered" && (
+                                          <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
+                                            ✅ Mastered
+                                          </span>
+                                        )}
+                                        {badge === "review" && (
+                                          <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-700">
+                                            🎯 Practice Needed
+                                          </span>
+                                        )}
+                                        {badge === "in_progress" && (
+                                          <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-800">
+                                            ⏳ In Progress
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-xs font-semibold text-slate-500">
+                                        {cartridge.manifest.description}
+                                      </p>
+                                      {skills.length > 0 && (
+                                        <div className="flex flex-wrap gap-1 pt-0.5">
+                                          {skills.map((skill) => (
+                                            <span
+                                              key={skill}
+                                              className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-500"
+                                            >
+                                              {skill}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (isEditing) {
+                                          setEditingCartridgeId(null);
+                                        } else {
+                                          setEditingCartridgeId(
+                                            cartridge.manifest.id
+                                          );
+                                          setEditChapter(chapter);
+                                          setEditOrder(String(order));
+                                          setEditSkills(skills.join(", "));
+                                        }
+                                      }}
+                                      title="Edit chapter, lesson order, or skill tags"
+                                      className={`flex items-center gap-1 rounded-xl border px-2.5 py-2 text-xs font-black cursor-pointer ${
+                                        isEditing
+                                          ? "border-indigo-300 bg-indigo-50 text-indigo-700"
+                                          : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                                      }`}
+                                    >
+                                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                                      Organize
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        downloadCartridgeFile(cartridge)
+                                      }
+                                      title="Export .tutor.json to remix externally"
+                                      className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-black text-slate-600 hover:bg-slate-50 cursor-pointer"
+                                    >
+                                      <Download className="h-3.5 w-3.5" />
+                                      Export
+                                    </button>
+
+                                    {isCustom && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const updated =
+                                            uninstallCustomCartridge(
+                                              cartridge.manifest.id
+                                            );
+                                          onCustomCartridgesChange(updated);
+                                        }}
+                                        title="Remove installed module"
+                                        className="flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                      >
+                                        <Trash2 className="h-3.5 w-3.5" />
+                                      </button>
+                                    )}
+
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        onSelectCartridge(cartridge);
+                                        onClose();
+                                      }}
+                                      className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black cursor-pointer ${
+                                        isActive
+                                          ? "bg-indigo-600 text-white"
+                                          : "tactile-btn-primary text-white"
+                                      }`}
+                                    >
+                                      <Play className="h-3.5 w-3.5" />
+                                      {isActive ? "Playing" : "Launch"}
+                                    </button>
+                                  </div>
+                                </div>
+
+                                {isEditing && (
+                                  <div className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3 space-y-2.5">
+                                    <div className="grid gap-2.5 sm:grid-cols-4">
+                                      <div className="sm:col-span-2">
+                                        <label className="mb-1 block text-[10px] font-black uppercase text-slate-500">
+                                          Chapter
+                                        </label>
+                                        <input
+                                          value={editChapter}
+                                          onChange={(e) =>
+                                            setEditChapter(e.target.value)
+                                          }
+                                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-400"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="mb-1 block text-[10px] font-black uppercase text-slate-500">
+                                          Lesson Order #
+                                        </label>
+                                        <input
+                                          type="number"
+                                          min={1}
+                                          value={editOrder}
+                                          onChange={(e) =>
+                                            setEditOrder(e.target.value)
+                                          }
+                                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-400"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="mb-1 block text-[10px] font-black uppercase text-slate-500">
+                                          Skills (comma-sep)
+                                        </label>
+                                        <input
+                                          value={editSkills}
+                                          onChange={(e) =>
+                                            setEditSkills(e.target.value)
+                                          }
+                                          className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-indigo-400"
+                                        />
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center justify-end gap-2">
+                                      {hasOverride && (
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            onOverridesChange(
+                                              clearCurriculumOverride(
+                                                cartridge.manifest.id
+                                              )
+                                            );
+                                            setEditingCartridgeId(null);
+                                          }}
+                                          className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                                        >
+                                          Reset Default
+                                        </button>
+                                      )}
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          onOverridesChange(
+                                            saveCurriculumOverride({
+                                              cartridgeId:
+                                                cartridge.manifest.id,
+                                              chapter: editChapter,
+                                              order: Number(editOrder) || 1,
+                                              skills: editSkills
+                                                .split(",")
+                                                .map((s) => s.trim())
+                                                .filter(Boolean),
+                                            })
+                                          );
+                                          setEditingCartridgeId(null);
+                                        }}
+                                        className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-black text-white hover:bg-indigo-700 cursor-pointer"
+                                      >
+                                        Save Order
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          }
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </>
           )}

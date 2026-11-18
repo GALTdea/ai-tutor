@@ -92,13 +92,13 @@
 
 ---
 
-### Phase 5: Parent Mode, Curriculum Organizer (Chapters/Skills) & AI Curriculum Co-Pilot 🎯 NEXT UP
-- **Status:** 🎯 Next Up (Completes Family MVP)
+### Phase 5: Parent Mode, Curriculum Organizer (Chapters/Skills) & AI Curriculum Co-Pilot ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-17 — Family MVP Complete!)
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
 - **Goal:** Let the parent organize multiple modules by **Chapter / Skill** into a complete curriculum for each daughter, inspect what the system has learned about her, and generate targeted new modules.
 - **Deliverables:**
-  - [ ] **Chapter & Skill Curriculum View:** Organize `.tutor.json` cartridges into ordered Chapters & Skills with per-daughter mastery badges (`Not Started`, `In Progress`, `Mastered`).
-  - [ ] **Parent Learning Profile View:** View each daughter's organically learned Strengths, Active Deficits, and Trap Cards triggered, plus a one-click **"📋 Copy Personalized Module Prompt"** pre-loaded with her profile so external AI generates her next tailored lesson.
+  - [x] **Chapter & Skill Curriculum Store & Organizer (`src/lib/cartridge/curriculumStore.ts`, `src/components/ModuleLibraryModal.tsx`):** Groups `.tutor.json` cartridges into ordered Chapters & Skills with per-daughter mastery progress bars, inline **Organize** controls (edit Chapter, Lesson Order #, and Skill tags), and an **"Up Next"** lesson recommender (`Practice Needed` first, then next sequential lesson).
+  - [x] **Parent AI Curriculum Co-Pilot (`src/lib/cartridge/builderPrompt.ts`, `src/components/ProfileModal.tsx`, `src/app/page.tsx`):** Added `buildPersonalizedCreatorPrompt()` + one-click **"Copy Prompt for [Daughter]"** buttons pre-loaded with her age, strengths, active 3-strike deficits, and next chapter placement, plus an end-of-module **"Up Next"** launch button.
 
 ---
 
