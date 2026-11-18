@@ -9,6 +9,10 @@ import {
 } from "@/lib/cartridge/libraryStore";
 import { CARTRIDGE_BUILDER_PROMPT } from "@/lib/cartridge/builderPrompt";
 import {
+  ChildProfile,
+  getModuleLearningStatus,
+} from "@/lib/profile/profileStore";
+import {
   BookOpen,
   Check,
   Copy,
@@ -28,6 +32,7 @@ interface ModuleLibraryModalProps {
   builtInCartridges: TutorCartridge[];
   customCartridges: TutorCartridge[];
   activeCartridgeId: string;
+  activeProfile?: ChildProfile;
   onSelectCartridge: (cartridge: TutorCartridge) => void;
   onCustomCartridgesChange: (updated: TutorCartridge[]) => void;
 }
@@ -38,6 +43,7 @@ export function ModuleLibraryModal({
   builtInCartridges,
   customCartridges,
   activeCartridgeId,
+  activeProfile,
   onSelectCartridge,
   onCustomCartridgesChange,
 }: ModuleLibraryModalProps) {
@@ -312,6 +318,10 @@ export function ModuleLibraryModal({
                     ...builtInCartridges.map((c) => ({ cartridge: c, isCustom: false })),
                   ].map(({ cartridge, isCustom }) => {
                     const isActive = cartridge.manifest.id === activeCartridgeId;
+                    const learningBadge = getModuleLearningStatus(
+                      activeProfile,
+                      cartridge
+                    );
                     return (
                       <div
                         key={cartridge.manifest.id}
@@ -342,6 +352,21 @@ export function ModuleLibraryModal({
                               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
                                 {cartridge.manifest.gradeLevel}
                               </span>
+                              {learningBadge === "mastered" && (
+                                <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
+                                  ✅ Mastered
+                                </span>
+                              )}
+                              {learningBadge === "review" && (
+                                <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-black text-rose-700">
+                                  🎯 Practice Needed
+                                </span>
+                              )}
+                              {learningBadge === "in_progress" && (
+                                <span className="rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-black text-sky-800">
+                                  ⏳ In Progress
+                                </span>
+                              )}
                               <span className="text-[11px] font-bold text-slate-400">
                                 {cartridge.stages.length} stages
                               </span>

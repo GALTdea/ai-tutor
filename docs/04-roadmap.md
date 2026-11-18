@@ -80,20 +80,20 @@
 
 ---
 
-### Phase 4: Simple Daughter Profiles ("Seed + Living Profile") & Precedence Engine 🎯 NEXT UP
-- **Status:** 🎯 Next Up (Ready for Planning)
+### Phase 4: Simple Daughter Profiles ("Seed + Living Profile") & Precedence Engine ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-17)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)**
 - **Goal:** Add lightweight student profiles for both daughters—starting simply with **Name, Age, and Grade** as the seed, plus an organic **Living Profile** that learns her strengths and deficits as she plays modules.
 - **Deliverables:**
-  - [ ] `src/lib/profile/profileStore.ts`: Local persistence for multiple child profiles (`id`, `name`, `age`, `grade`, `avatar`, plus organic `livingProfile`: `strengths[]`, `activeDeficits[]`, `trapCardsHit[]`, `completedStageIds[]`).
-  - [ ] **Simple Profile Switcher & Onboarding Modal:** Switch between Daughter 1 & Daughter 2 in the header, or add/edit a profile in 15 seconds (Name, Age, Grade).
-  - [ ] **Student Context Card Distiller + Precedence Rules (`promptBuilder.ts`):** Inject the 100-token `StudentContextCard` into `/api/tutor` with the **Anti-Over-Seasoning Rule** and **Child Profile > Creator Playbook** precedence.
-  - [ ] **Automatic Post-Stage Living Profile Updater:** Record objective stage signals (board solve time, 3-strikes hit, trap cards triggered, verbal turns to mastery) into her Living Profile.
+  - [x] `src/lib/profile/profileStore.ts`: Relational-ready `ProfileRepository` abstraction + `localStorage` adapter pre-seeded with **Gianna (11, 5th Grade)** and **Giuliana (8, 3rd Grade)**, tracking `masteredSkills[]`, `activeDeficits[]`, and `moduleProgress{}`.
+  - [x] **Simple Profile Switcher & Living Memory Modal (`src/components/ProfileModal.tsx`):** Switch learners in the header, add/edit Name/Age/Grade, and inspect learned Strengths & Practice Targets.
+  - [x] **Student Context Card Distiller + Precedence Rules (`promptBuilder.ts` & `/api/tutor`):** Injects the compact `StudentContextCard` with age/grade calibration, **Anti-Over-Seasoning**, and **Child Profile > Creator Playbook** precedence.
+  - [x] **Automatic Post-Stage & 3-Strike Living Profile Updater (`src/app/page.tsx` & `ModuleLibraryModal.tsx`):** Records 3-Strike deficits, updates skill mastery & auto-graduates resolved deficits on clean completion, and renders per-daughter `Mastered` / `Practice Needed` / `In Progress` badges in the Library.
 
 ---
 
-### Phase 5: Parent Mode, Curriculum Organizer (Chapters/Skills) & AI Curriculum Co-Pilot
-- **Status:** 🔜 Planned (Completes Family MVP)
+### Phase 5: Parent Mode, Curriculum Organizer (Chapters/Skills) & AI Curriculum Co-Pilot 🎯 NEXT UP
+- **Status:** 🎯 Next Up (Completes Family MVP)
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
 - **Goal:** Let the parent organize multiple modules by **Chapter / Skill** into a complete curriculum for each daughter, inspect what the system has learned about her, and generate targeted new modules.
 - **Deliverables:**

@@ -11,6 +11,7 @@ import {
   TutorTurnResponse,
 } from "@/lib/cartridge/schema";
 import { evaluateDataDrivenScriptedTurn } from "@/lib/cartridge/scriptedFallback";
+import { StudentContextCardSchema } from "@/lib/profile/profileStore";
 
 interface TutorRequestPayload {
   messages?: { role: "user" | "assistant"; content: string }[];
@@ -21,6 +22,7 @@ interface TutorRequestPayload {
   circuitBreakerEvent?: CircuitBreakerEvent;
   consecutiveErrors?: number;
   attemptCount?: number;
+  studentContext?: unknown;
   provider?: "gemini" | "openai";
   geminiKey?: string;
   openaiKey?: string;
@@ -101,6 +103,12 @@ export async function POST(req: NextRequest) {
       attemptCount = 0,
     } = body;
 
+    const parsedStudent = body.studentContext
+      ? StudentContextCardSchema.safeParse(body.studentContext)
+      : null;
+    const studentContext =
+      parsedStudent && parsedStudent.success ? parsedStudent.data : undefined;
+
     const { cartridge, stage, primitiveState } = resolveTurnContext(body);
     const lastUserMessage =
       messages[messages.length - 1]?.content?.toLowerCase() || "";
@@ -111,7 +119,8 @@ export async function POST(req: NextRequest) {
       primitiveState,
       refereeResult,
       circuitBreakerEvent,
-      consecutiveErrors
+      consecutiveErrors,
+      studentContext
     );
 
     const activeGeminiKey =
@@ -135,25 +144,25 @@ export async function POST(req: NextRequest) {
         useLowThinking: boolean;
         timeoutMs: number;
       }> = [
-        {
-          id: "gemini-3.5-flash-lite",
-          label: "Gemini 3.5 Flash-Lite",
-          useLowThinking: false,
-          timeoutMs: 7000,
-        },
-        {
-          id: "gemini-3.1-flash-lite",
-          label: "Gemini 3.1 Flash-Lite",
-          useLowThinking: false,
-          timeoutMs: 7000,
-        },
-        {
-          id: "gemini-3.8-flash",
-          label: "Gemini 3.8 Flash",
-          useLowThinking: true,
-          timeoutMs: 8000,
-        },
-      ];
+          {
+            id: "gemini-3.5-flash-lite",
+            label: "Gemini 3.5 Flash-Lite",
+            useLowThinking: false,
+            timeoutMs: 7000,
+          },
+          {
+            id: "gemini-3.1-flash-lite",
+            label: "Gemini 3.1 Flash-Lite",
+            useLowThinking: false,
+            timeoutMs: 7000,
+          },
+          {
+            id: "gemini-3.8-flash",
+            label: "Gemini 3.8 Flash",
+            useLowThinking: true,
+            timeoutMs: 8000,
+          },
+        ];
 
       for (const model of geminiModels) {
         try {

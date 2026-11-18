@@ -16,9 +16,19 @@ import {
   serializeStageStateForAI,
 } from "@/lib/cartridge/referee";
 import { loadCustomCartridges } from "@/lib/cartridge/libraryStore";
+import {
+  ChildProfile,
+  createDefaultSeedProfiles,
+  distillStudentContextCard,
+  loadProfileState,
+  recordStageProgress,
+  recordThreeStrikeDeficit,
+  setActiveProfileId as persistActiveProfileId,
+} from "@/lib/profile/profileStore";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
+import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
 import {
@@ -113,7 +123,14 @@ export default function Home() {
   const [audioProgress, setAudioProgress] = useState(0);
   const [isLoadingTutor, setIsLoadingTutor] = useState(false);
 
-  // Voice Mute, Check-State, Keys & Library Modal
+  // Student Profiles, Voice Mute, Check-State, Keys & Library Modal
+  const [profiles, setProfiles] = useState<ChildProfile[]>(() =>
+    createDefaultSeedProfiles()
+  );
+  const [activeProfileId, setActiveProfileId] = useState<string>(
+    "child-gianna"
+  );
+  const [showProfileModal, setShowProfileModal] = useState(false);
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
   const [isVoiceMuted, setIsVoiceMuted] = useState(false);
   const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Browser Voice");
@@ -124,6 +141,16 @@ export default function Home() {
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [providerUsed, setProviderUsed] = useState<string>(
     "Director's Playbook Ready"
+  );
+
+  const activeProfile = useMemo(
+    () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
+    [profiles, activeProfileId]
+  );
+
+  const studentContext = useMemo(
+    () => distillStudentContextCard(activeProfile, activeCartridge),
+    [activeProfile, activeCartridge]
   );
 
   const allCartridges = useMemo(
@@ -152,10 +179,11 @@ export default function Home() {
   );
   const pendingActionsRef = useRef<string[]>([]);
 
-  // Circuit-Breaker tracking per active stage
+  // Circuit-Breaker tracking per active stage / module
   const boardSolvedTriggeredRef = useRef(false);
   const consecutiveErrorsRef = useRef(0);
   const stageAttemptsRef = useRef(0);
+  const moduleHadThreeStrikesRef = useRef(false);
 
   // Latest-state refs so async callbacks never read stale closures
   const activeCartridgeRef = useRef(activeCartridge);
@@ -165,6 +193,8 @@ export default function Home() {
   const keysRef = useRef({ geminiKey, openaiKey });
   const stageNumberRef = useRef(stageNumber);
   const isVoiceMutedRef = useRef(isVoiceMuted);
+  const activeProfileIdRef = useRef(activeProfile.id);
+  const studentContextRef = useRef(studentContext);
 
   activeCartridgeRef.current = activeCartridge;
   activeStageRef.current = activeStage;
@@ -173,11 +203,17 @@ export default function Home() {
   keysRef.current = { geminiKey, openaiKey };
   stageNumberRef.current = stageNumber;
   isVoiceMutedRef.current = isVoiceMuted;
+  activeProfileIdRef.current = activeProfile.id;
+  studentContextRef.current = studentContext;
 
-  // Load saved keys, mute preference, and custom cartridges on mount
+  // Load saved keys, mute preference, profiles, and custom cartridges on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
       setCustomCartridges(loadCustomCartridges());
+      const loadedProfiles = loadProfileState();
+      setProfiles(loadedProfiles.profiles);
+      setActiveProfileId(loadedProfiles.activeProfileId);
+      activeProfileIdRef.current = loadedProfiles.activeProfileId;
       const savedGemini = localStorage.getItem("GEMINI_KEY") || "";
       const savedOpenai = localStorage.getItem("OPENAI_KEY") || "";
       const savedMuted =
@@ -263,8 +299,8 @@ export default function Home() {
         activeOpenai
           ? "OpenAI Expressive"
           : activeGemini
-          ? "Gemini Native Audio"
-          : "Browser Voice"
+            ? "Gemini Native Audio"
+            : "Browser Voice"
       );
     }
   };
@@ -577,7 +613,23 @@ export default function Home() {
       shouldCelebrate = false;
     }
 
+    const lastStageNum =
+      cartridge.stages[cartridge.stages.length - 1]?.stageNumber ??
+      currentStage.stageNumber;
+    const isFinalStageMastered =
+      currentStage.stageNumber === lastStageNum &&
+      (shouldCelebrate || action === "FIX_MATH_BOT_WHITEBOARD");
+
     if (targetStageNumber !== currentStage.stageNumber) {
+      const updatedProfiles = recordStageProgress(
+        activeProfileIdRef.current,
+        cartridge,
+        currentStage.stageNumber,
+        false,
+        moduleHadThreeStrikesRef.current
+      );
+      setProfiles(updatedProfiles);
+
       const nextStageObj =
         cartridge.stages.find((s) => s.stageNumber === targetStageNumber) ||
         currentStage;
@@ -591,12 +643,24 @@ export default function Home() {
       setHasCheckedBoard(false);
       setStageNumber(nextStageObj.stageNumber);
       setPrimitiveState(freshNextState);
-    } else if (action !== "NONE") {
-      setPrimitiveState((prev) => {
-        const next = applyVisualActionToBoard(prev, action);
-        primitiveStateRef.current = next;
-        return next;
-      });
+    } else {
+      if (isFinalStageMastered) {
+        const updatedProfiles = recordStageProgress(
+          activeProfileIdRef.current,
+          cartridge,
+          currentStage.stageNumber,
+          true,
+          moduleHadThreeStrikesRef.current
+        );
+        setProfiles(updatedProfiles);
+      }
+      if (action !== "NONE") {
+        setPrimitiveState((prev) => {
+          const next = applyVisualActionToBoard(prev, action);
+          primitiveStateRef.current = next;
+          return next;
+        });
+      }
     }
 
     if (shouldCelebrate) {
@@ -648,6 +712,7 @@ export default function Home() {
           circuitBreakerEvent,
           consecutiveErrors: consecutiveErrorsRef.current,
           attemptCount: stageAttemptsRef.current,
+          studentContext: studentContextRef.current,
           geminiKey: gKey,
           openaiKey: oKey,
           provider: gKey ? "gemini" : oKey ? "openai" : "gemini",
@@ -729,6 +794,14 @@ export default function Home() {
       consecutiveErrorsRef.current += 1;
       if (consecutiveErrorsRef.current >= 3) {
         breakerEvent = "THREE_STRIKES";
+        moduleHadThreeStrikesRef.current = true;
+        const updatedProfiles = recordThreeStrikeDeficit(
+          activeProfileIdRef.current,
+          activeCartridgeRef.current,
+          currentStage
+        );
+        setProfiles(updatedProfiles);
+
         const scaffold = currentStage.referee.strikeScaffoldAction;
         if (scaffold !== "NONE") {
           setPrimitiveState((prev) => {
@@ -762,8 +835,8 @@ export default function Home() {
     const helpContext =
       queuedActions.length > 0
         ? `[Help / Hint requested — Recent actions: ${queuedActions.join(
-            " -> "
-          )}]\nCurrent board:\n${boardSummary}`
+          " -> "
+        )}]\nCurrent board:\n${boardSummary}`
         : `[Help / Hint requested — Give one brief Socratic clue based on the current board without advancing the stage]\n${boardSummary}`;
 
     sendTutorTurn(helpContext, "NONE");
@@ -793,6 +866,12 @@ export default function Home() {
     boardSolvedTriggeredRef.current = false;
     consecutiveErrorsRef.current = 0;
     stageAttemptsRef.current = 0;
+    if (
+      cartridge.manifest.id !== activeCartridgeRef.current.manifest.id ||
+      targetStageNum === cartridge.stages[0].stageNumber
+    ) {
+      moduleHadThreeStrikesRef.current = false;
+    }
     setHasCheckedBoard(false);
     abortInFlightRequestsAndAudio();
 
@@ -823,8 +902,8 @@ export default function Home() {
         openaiKey.trim()
           ? "OpenAI Expressive"
           : geminiKey.trim()
-          ? "Gemini Native Audio"
-          : "Browser Voice"
+            ? "Gemini Native Audio"
+            : "Browser Voice"
       );
     }
     setShowKeyModal(false);
@@ -870,19 +949,18 @@ export default function Home() {
                   cartridge.manifest.id === "oranges"
                     ? "Oranges"
                     : cartridge.manifest.id === "bars"
-                    ? "Bars"
-                    : cartridge.manifest.title.split(":")[0].slice(0, 14);
+                      ? "Bars"
+                      : cartridge.manifest.title.split(":")[0].slice(0, 14);
                 return (
                   <button
                     key={cartridge.manifest.id}
                     onClick={() =>
                       resetToStage(cartridge, cartridge.stages[0].stageNumber)
                     }
-                    className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-indigo-500 text-white shadow-sm"
-                        : "text-slate-400 hover:text-slate-600"
-                    }`}
+                    className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${isSelected
+                      ? "bg-indigo-500 text-white shadow-sm"
+                      : "text-slate-400 hover:text-slate-600"
+                      }`}
                   >
                     {cartridge.manifest.icon} {shortLabel}
                   </button>
@@ -899,13 +977,12 @@ export default function Home() {
                   <button
                     key={s.id}
                     onClick={() => resetToStage(activeCartridge, s.stageNumber)}
-                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
-                      active
-                        ? "tactile-btn-primary text-white scale-105"
-                        : done
+                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${active
+                      ? "tactile-btn-primary text-white scale-105"
+                      : done
                         ? "tactile-btn-emerald text-white"
                         : "tactile-card text-slate-400 hover:text-slate-600"
-                    }`}
+                      }`}
                   >
                     {done ? (
                       <Check className="h-4 w-4 stroke-[3]" />
@@ -922,17 +999,27 @@ export default function Home() {
           {/* Action buttons */}
           <div className="flex items-center gap-2">
             <button
+              onClick={() => setShowProfileModal(true)}
+              title="Switch student profile or view Living Profile insights"
+              className="flex h-10 items-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-black text-amber-950 tactile-card hover:bg-amber-100 cursor-pointer"
+            >
+              <span>{activeProfile.avatar}</span>
+              <span className="hidden sm:inline">{activeProfile.name}</span>
+              <span className="hidden md:inline text-[10px] font-bold text-amber-700">
+                ({activeProfile.age}y)
+              </span>
+            </button>
+            <button
               onClick={handleToggleVoiceMute}
               title={
                 isVoiceMuted
                   ? "Unmute Tutor Voice"
                   : "Silence Voice (Read-Along Mode)"
               }
-              className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs font-black tactile-card cursor-pointer transition-colors ${
-                isVoiceMuted
-                  ? "bg-rose-50 text-rose-600 border-rose-200"
-                  : "bg-white text-slate-700 hover:bg-slate-50"
-              }`}
+              className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs font-black tactile-card cursor-pointer transition-colors ${isVoiceMuted
+                ? "bg-rose-50 text-rose-600 border-rose-200"
+                : "bg-white text-slate-700 hover:bg-slate-50"
+                }`}
             >
               {isVoiceMuted ? (
                 <VolumeX className="h-4 w-4 text-rose-500" />
@@ -1042,6 +1129,7 @@ export default function Home() {
         builtInCartridges={BUILT_IN_CARTRIDGES}
         customCartridges={customCartridges}
         activeCartridgeId={activeCartridge.manifest.id}
+        activeProfile={activeProfile}
         onSelectCartridge={(cartridge) =>
           resetToStage(cartridge, cartridge.stages[0].stageNumber)
         }
@@ -1055,6 +1143,27 @@ export default function Home() {
               BUILT_IN_CARTRIDGES[0],
               BUILT_IN_CARTRIDGES[0].stages[0].stageNumber
             );
+          }
+        }}
+      />
+
+      {/* Student Profile & Living Memory Modal */}
+      <ProfileModal
+        isOpen={showProfileModal}
+        onClose={() => setShowProfileModal(false)}
+        profiles={profiles}
+        activeProfileId={activeProfile.id}
+        onSelectProfile={(id) => {
+          persistActiveProfileId(id);
+          setActiveProfileId(id);
+          activeProfileIdRef.current = id;
+        }}
+        onProfilesChange={(updated, nextActiveId) => {
+          setProfiles(updated);
+          if (nextActiveId) {
+            persistActiveProfileId(nextActiveId);
+            setActiveProfileId(nextActiveId);
+            activeProfileIdRef.current = nextActiveId;
           }
         }}
       />

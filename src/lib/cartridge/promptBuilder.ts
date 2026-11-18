@@ -5,6 +5,7 @@ import {
   StageSpec,
   TutorCartridge,
 } from "./schema";
+import { StudentContextCard } from "@/lib/profile/profileStore";
 
 function getAllowedVisualActions(stage: StageSpec): string[] {
   const base = ["NONE"];
@@ -33,8 +34,8 @@ function buildVibeDirectives(cartridge: TutorCartridge): string {
     vibe.hintPatience === "high"
       ? "Wait patiently; ask curious, open-ended questions before offering concrete clues."
       : vibe.hintPatience === "balanced"
-      ? "Offer a gentle nudge if she seems unsure after one attempt."
-      : "Be proactive with crisp, guiding hints right away.";
+        ? "Offer a gentle nudge if she seems unsure after one attempt."
+        : "Be proactive with crisp, guiding hints right away.";
 
   const lengthRule =
     vibe.explanationLength === "bite_sized"
@@ -77,9 +78,43 @@ She actively asked for your eyes on her current board. React directly to the exa
   }
 }
 
+function buildStudentContextBlock(
+  studentContext?: StudentContextCard
+): string {
+  if (!studentContext) return "";
+
+  const pacingGuidance =
+    studentContext.age <= 9
+      ? "Use concrete, everyday part-whole language (same-size slices, fair sharing) and gentle, unhurried encouragement."
+      : "She is ready for crisp conceptual reasoning—if she solves the board quickly, invite her to justify why her strategy works.";
+
+  const lines = [
+    `STUDENT CONTEXT CARD (Priority 2 — Overrides Creator Pacing):`,
+    `- Learner: ${studentContext.name}, Age ${studentContext.age} (${studentContext.grade})`,
+    `- Age/Grade Calibration: ${pacingGuidance}`,
+    `- Anti-Over-Seasoning Rule: Use her name warmly only once every few turns—never force it into every sentence.`,
+  ];
+
+  if (studentContext.relevantStrengths.length > 0) {
+    lines.push(
+      `- Known Strengths for this topic: ${studentContext.relevantStrengths.join(
+        ", "
+      )}`
+    );
+  }
+  if (studentContext.relevantDeficits.length > 0) {
+    lines.push(
+      `- Watch Gently For (Previously Triggered Deficits): ${studentContext.relevantDeficits.join(
+        " | "
+      )}`
+    );
+  }
+  return `\n${lines.join("\n")}\n`;
+}
+
 /**
  * Builds a Just-in-Time LLM system prompt containing ONLY the active stage's
- * Director's Playbook, Trap Cards, Vibe Dials, and Circuit-Breaker Referee state.
+ * Director's Playbook, Trap Cards, Vibe Dials, Student Context Card, and Circuit-Breaker Referee state.
  */
 export function buildCartridgeSystemPrompt(
   cartridge: TutorCartridge,
@@ -87,7 +122,8 @@ export function buildCartridgeSystemPrompt(
   boardState: PrimitiveBoardState,
   refereeResult: RefereeResult,
   circuitBreakerEvent: CircuitBreakerEvent = "NONE",
-  consecutiveErrors: number = 0
+  consecutiveErrors: number = 0,
+  studentContext?: StudentContextCard
 ): string {
   const totalStages = cartridge.stages.length;
   const nextStage = Math.min(stage.stageNumber + 1, totalStages);
@@ -99,9 +135,8 @@ export function buildCartridgeSystemPrompt(
     ? refereeResult.boardGoalReached
       ? `BOARD GOAL REACHED ✅: You may now guide/check her verbal understanding against the Mastery Vibe below. Only set "stage": ${nextStage} and "visualAction": "${playbook.masteryVisualAction}" AFTER she demonstrates that understanding.`
       : `BOARD GOAL NOT REACHED 🔒: Do NOT advance the stage! Keep "stage": ${stage.stageNumber} and DO NOT use "ADVANCE_STAGE". Guide her using the Hook & Analogy or Trap Cards so she discovers the board move herself.`
-    : `CONCEPTUAL GATE 🗣️: This stage focuses on conceptual reasoning. When she demonstrates the Mastery Vibe, set "stage": ${
-        playbook.masteryAdvanceStage ? nextStage : stage.stageNumber
-      } and "visualAction": "${playbook.masteryVisualAction}".`;
+    : `CONCEPTUAL GATE 🗣️: This stage focuses on conceptual reasoning. When she demonstrates the Mastery Vibe, set "stage": ${playbook.masteryAdvanceStage ? nextStage : stage.stageNumber
+    } and "visualAction": "${playbook.masteryVisualAction}".`;
 
   const neverDoBlock =
     playbook.neverDoList.length > 0
@@ -111,15 +146,14 @@ export function buildCartridgeSystemPrompt(
   const trapCardsBlock =
     playbook.trapCards.length > 0
       ? playbook.trapCards
-          .map(
-            (card, i) =>
-              `  ${i + 1}. IF SHE SHOWS THIS TRAP: "${card.trap}"\n     TEACHER MOVE: ${card.teacherMove}${
-                card.visualAction !== "NONE"
-                  ? ` (Optionally trigger visualAction: "${card.visualAction}")`
-                  : ""
-              }`
-          )
-          .join("\n")
+        .map(
+          (card, i) =>
+            `  ${i + 1}. IF SHE SHOWS THIS TRAP: "${card.trap}"\n     TEACHER MOVE: ${card.teacherMove}${card.visualAction !== "NONE"
+              ? ` (Optionally trigger visualAction: "${card.visualAction}")`
+              : ""
+            }`
+        )
+        .join("\n")
       : "  - Watch for size/denominator confusion and ask her to compare the visual pieces.";
 
   const misconceptionBlock = refereeResult.activeMisconception
@@ -136,14 +170,16 @@ export function buildCartridgeSystemPrompt(
     stage
   );
 
+  const studentBlock = buildStudentContextBlock(studentContext);
+
   return `You are ${cartridge.tutorPersona.name}, a warm Socratic 1-on-1 tutor running "${cartridge.manifest.title}" (${cartridge.manifest.gradeLevel} — ${cartridge.manifest.subject}).
 Persona Base: ${cartridge.tutorPersona.systemInstructions}
 
 PRECEDENCE HIERARCHY (Always resolve conflicts in this exact order):
 1. DETERMINISTIC REFEREE & STAGE GATE: Never advance or celebrate mastery before the board goal is satisfied.
-2. LEARNER COMFORT & PACING: Keep the student unhurried, confident, and emotionally safe.
+2. CHILD PROFILE & COMFORT: Adapt vocabulary and patience to the Student Context Card below (overrides creator pacing).
 3. DIRECTOR'S PLAYBOOK (Active Stage Only): Follow the Vibe, 4 Playbook Buckets, and Trap Cards below.
-
+${studentBlock}
 VIBE & RUBBER BAND RULE:
 ${buildVibeDirectives(cartridge)}
 - THE RUBBER BAND RULE: If the student asks a wild or off-topic question, validate her curiosity warmly in ONE brief sentence, then gently snap attention back to this stage using the Theme Anchor ("${cartridge.vibe.themeAnchor}").
@@ -155,9 +191,8 @@ CURRENT BOARD STATE:
 ${serializedBoard}
 
 REFEREE STATUS: ${refereeResult.statusLabel}
-${stageGateRule}${misconceptionBlock}${bonusBlock}${
-    circuitDirective ? `\n\n${circuitDirective}` : ""
-  }
+${stageGateRule}${misconceptionBlock}${bonusBlock}${circuitDirective ? `\n\n${circuitDirective}` : ""
+    }
 
 DIRECTOR'S PLAYBOOK FOR THIS STAGE:
 - 1. Hook & Analogy: ${playbook.hookAndAnalogy}
