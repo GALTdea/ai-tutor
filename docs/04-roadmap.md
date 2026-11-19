@@ -134,3 +134,4 @@
 - **Deliverables:**
   - [ ] GitHub-backed Community Module Gallery (`registry.json`).
   - [ ] Pluggable Voice Adapters (open-source / low-latency TTS backends in `/api/voice`).
+  - [ ] **Post-6B UX & Grounding Polish:** Resolve open items tracked in [docs/06-issue-log.md](./06-issue-log.md) (starting with `ISSUE-001` visual-to-playbook grounding on `BUCKET_CLASSIFIER` and header pill width).

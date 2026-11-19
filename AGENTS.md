@@ -59,3 +59,4 @@ Read these files whenever you need deeper context on a topic:
 - [docs/03-decisions-adr.md](./docs/03-decisions-adr.md) — Architecture Decision Records (why we designed the system this way).
 - [docs/04-roadmap.md](./docs/04-roadmap.md) — Phased implementation roadmap, status checklist, and **Recommended Model Tiers**.
 - [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md) — Standalone AI prompt & spec for parents/creators to generate `.tutor.json` cartridges externally.
+- [docs/06-issue-log.md](./docs/06-issue-log.md) — Open UX, pedagogical grounding, and UI polish issues deferred for scheduled follow-up.
