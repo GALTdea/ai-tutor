@@ -86,6 +86,14 @@ function applyVisualActionToBoard(
           showSliceHint: false,
         };
     }
+  } else if (prev.primitive === "BUCKET_CLASSIFIER") {
+    if (action === "HIGHLIGHT_MISPLACED_ITEMS") {
+      return { ...prev, showMisplacedHints: true };
+    }
+  } else if (prev.primitive === "SEQUENCE_TRACK") {
+    if (action === "SHOW_SEQUENCE_HINTS") {
+      return { ...prev, showSequenceHints: true };
+    }
   }
   return prev;
 }

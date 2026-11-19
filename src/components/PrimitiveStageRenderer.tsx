@@ -3,9 +3,11 @@
 import React from "react";
 import {
   BossWhiteboardBoardState,
+  BucketClassifierBoardState,
   FractionBarBoardState,
   PrimitiveBoardState,
   RadialTableBoardState,
+  SequenceTrackBoardState,
   StageSpec,
 } from "@/lib/cartridge/schema";
 import { RefereeResult } from "@/lib/cartridge/referee";
@@ -13,6 +15,8 @@ import { FractionSortingPlate } from "@/components/scenes/FractionSortingPlate";
 import { JiuJitsuScene } from "@/components/scenes/JiuJitsuScene";
 import { WaterBowlScene } from "@/components/scenes/WaterBowlScene";
 import { MathBotScene } from "@/components/scenes/MathBotScene";
+import { BucketClassifierScene } from "@/components/scenes/BucketClassifierScene";
+import { SequenceTrackScene } from "@/components/scenes/SequenceTrackScene";
 
 interface PrimitiveStageRendererProps {
   stage: StageSpec;
@@ -103,6 +107,42 @@ export function PrimitiveStageRenderer({
         referee={refereeResult}
         update={(u) =>
           onUpdateState(u as Partial<BossWhiteboardBoardState>)
+        }
+        onAction={onAction}
+      />
+    );
+  }
+
+  if (
+    stage.primitive === "BUCKET_CLASSIFIER" &&
+    boardState.primitive === "BUCKET_CLASSIFIER"
+  ) {
+    return (
+      <BucketClassifierScene
+        stage={stage}
+        board={boardState}
+        referee={refereeResult}
+        hasCheckedBoard={hasCheckedBoard}
+        update={(u) =>
+          onUpdateState(u as Partial<BucketClassifierBoardState>)
+        }
+        onAction={onAction}
+      />
+    );
+  }
+
+  if (
+    stage.primitive === "SEQUENCE_TRACK" &&
+    boardState.primitive === "SEQUENCE_TRACK"
+  ) {
+    return (
+      <SequenceTrackScene
+        stage={stage}
+        board={boardState}
+        referee={refereeResult}
+        hasCheckedBoard={hasCheckedBoard}
+        update={(u) =>
+          onUpdateState(u as Partial<SequenceTrackBoardState>)
         }
         onAction={onAction}
       />

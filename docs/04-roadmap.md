@@ -102,10 +102,35 @@
 
 ---
 
-### Phase 6: Open-Source Community Registry & Additional K-8 Primitives (Post-MVP)
-- **Status:** 💤 Post-MVP Backlog
-- **Recommended Model Tier:** ⚡ **Hydrogen (Medium)** (6A Registry) / 🧠 **Hydrogen (High)** (6B New Primitives)
+### Phase 6: 7 Universal Cognitive Primitives, Curated `visualPack` Engine & Community Ecosystem
+- **Status:** 🚧 Active Phase (Phase 6A Ready for Execution)
+- **Recommended Model Tier:** 🧠 **Hydrogen / Argon (High)** for schema, referee & primitive architecture; ⚡ **Argon / Hydrogen (Medium)** for UI implementation.
+
+#### Phase 6A: Curated `visualPack` Engine, Universal `BOSS_ERROR_WHITEBOARD`, `BUCKET_CLASSIFIER` & `SEQUENCE_TRACK` (Timeline + Number Line) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-18)
+- **Recommended Model Tier:** 🧠 **Hydrogen / Argon (High)** *(or ⚡ Argon Medium once schema contract is approved)*
+- **Goal:** Unlock multi-universe visual theming (`visualPack`) and add the two highest-leverage universal primitives (`BUCKET_CLASSIFIER` and `SEQUENCE_TRACK` with `"TIMELINE_RAIL"` and `"NUMBER_LINE"` modes), plus text/claim debugging on `BOSS_ERROR_WHITEBOARD`, while preserving 100% backward compatibility with existing `visualVariant` cartridges.
 - **Deliverables:**
-  - [ ] **Phase 6A:** GitHub-backed Community Module Gallery (`registry.json`).
-  - [ ] **Phase 6B:** New K-8 Tier-1 Primitives (`NUMBER_LINE`, `BALANCE_SCALE`, `CONCEPT_SORT_CARDS`).
-  - [ ] **Phase 6C:** Pluggable Voice Adapters — evaluate open-source / low-latency TTS backends (e.g., **Chatterbox**, Kokoro, or Cartesia/ElevenLabs) in `/api/voice`.
+  - [x] **1. Backward-Compatible `visualPack` Schema & Registry (`src/lib/cartridge/schema.ts`, `src/components/visualPacks.ts`):**
+    - Add optional `visualPack` enum (`"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`) to `ThemeTokensSchema` alongside legacy `visualVariant` (resolving omitted `visualPack` to `"default"`).
+    - Create `src/components/visualPacks.ts` providing contrast-verified container surfaces, header badges, ambient backdrops, and accent tokens for each pack.
+  - [x] **2. Universal `BOSS_ERROR_WHITEBOARD` (`src/lib/cartridge/schema.ts`, `src/lib/cartridge/referee.ts`, `src/components/scenes/MathBotScene.tsx`):**
+    - Make `pieceA` and `pieceB` optional on `BossWhiteboardStageSchema`. When omitted, render a clean universal claim/equation inspection whiteboard with a toggleable Clue/Proof Card (`SHOW_MATH_BOT_KNIFE_HINT`) and Fix animation (`FIX_MATH_BOT_WHITEBOARD`).
+  - [x] **3. Primitive 4 — `BUCKET_CLASSIFIER` (`schema.ts`, `referee.ts`, `src/components/scenes/BucketClassifierScene.tsx`):**
+    - Support `2..4` category buckets and draggable/tappable cards (`id`, `label`, `emoji?`, `subtitle?`) with `boardGoal: { type: "EXACT_BUCKET_ITEMS", mapping: Record<bucketId, itemId[]> }`, `misconceptionTriggers` (`ITEM_IN_BUCKET`), 3-strike visual scaffold (`HIGHLIGHT_MISPLACED_ITEMS`), and math/logic solvability validation in `validateCartridgeMath`.
+  - [x] **4. Primitive 5 — `SEQUENCE_TRACK` (`schema.ts`, `referee.ts`, `src/components/scenes/SequenceTrackScene.tsx`):**
+    - Support `layoutMode: "TIMELINE_RAIL"` (`boardGoal: { type: "EXACT_SEQUENCE_ORDER", orderedIds: string[] }`) and `layoutMode: "NUMBER_LINE"` (`min`, `max`, `step`, `tickFormat?: "decimal" | "fraction"`, draggable/tappable pins with `boardGoal: { type: "TARGET_LINE_POSITIONS", targets: Record<pinId, number> }` and `1e-4` step tolerance), plus 3-strike scaffold (`SHOW_SEQUENCE_HINTS`).
+  - [x] **5. Concise Authoring Prompt & Documentation Sync (`src/lib/cartridge/builderPrompt.ts`, `docs/05-cartridge-authoring-guide.md`):**
+    - Update `CARTRIDGE_BUILDER_PROMPT` with a compact reference table for `visualPack` and the new primitives so external LLMs can generate modules across any theme or topic without prompt bloat.
+
+#### Phase 6B: `NODE_TREE_BUILDER` & `HOTSPOT_CANVAS` (Curated Built-In Diagram Templates)
+- **Recommended Model Tier:** 🧠 **Hydrogen / Argon (High)**
+- **Deliverables:**
+  - [ ] **Primitive 6 — `NODE_TREE_BUILDER` (`src/components/scenes/NodeTreeBuilderScene.tsx`):** Interactive branching factor/concept trees with `TARGET_LEAF_NODES` and `VALID_FACTORIZATION` referee goals.
+  - [ ] **Primitive 7 — `HOTSPOT_CANVAS` (`src/components/scenes/HotspotCanvasScene.tsx`):** Curated built-in SVG diagram templates (`"coordinate-quadrant"`, `"geometry-angles"`, `"plant-cell"`, `"solar-system"`, `"us-colonies-map"`) with documented `anchorId` pins and `ALL_PINS_MATCHED` referee goal.
+
+#### Phase 6C: Community Module Registry & Pluggable Voice Adapters
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
+- **Deliverables:**
+  - [ ] GitHub-backed Community Module Gallery (`registry.json`).
+  - [ ] Pluggable Voice Adapters (open-source / low-latency TTS backends in `/api/voice`).

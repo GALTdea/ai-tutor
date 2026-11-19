@@ -136,6 +136,7 @@ When combining the Referee, Child Profile, and Creator Playbook, `buildCartridge
         "accentColor": "amber",
         "itemSingular": "orange slice",
         "itemPlural": "orange slices",
+        "visualPack": "bakery-kitchen",
         "visualVariant": "citrus"
       },
       "config": { ... },
@@ -174,4 +175,27 @@ When combining the Referee, Child Profile, and Creator Playbook, `buildCartridge
   ]
 }
 ```
-*(Note: `TutorCartridgeSchema` automatically normalizes legacy `schemaVersion: "1.0"` cartridges with `pedagogy` into `playbook` so existing imported files continue to work without breaking.)*
+*(Note: `TutorCartridgeSchema` automatically normalizes legacy `schemaVersion: "1.0"` cartridges with `pedagogy` into `playbook` and keeps `theme.visualVariant` 100% backward-compatible.)*
+
+---
+
+## 4. The 7 Universal Cognitive Primitives & Decoupled `visualPack` Registry
+
+### 4.1 Decoupling `layoutMode` from Curated `visualPack` Universes
+To give creators visual freedom without risking unreadable hex color contrast or malformed inline SVGs:
+- **`theme.visualPack`** selects one of 9 built-in, contrast-verified visual universes:
+  `"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`.
+- **Safe Semantic Tokens:** Creators pair `visualPack` with `accentColor` (`"amber" | "indigo" | "emerald" | "rose" | "violet" | "sky"`), `badgeEmoji`, `badgeLabel`, `itemSingular`, `itemPlural`, and per-item `emoji` / `color` tokens.
+- **100% Backward Compatibility:** `theme.visualVariant` (`"citrus" | "pizza" | "pie" | "mat" | "liquid_bowl" | "robot"`) remains supported and automatically maps to its matching layout/palette when `visualPack` or explicit `layoutMode` is omitted.
+
+### 4.2 The 7 Universal Cognitive Primitives
+
+| # | Primitive | Layout / Geometry | Referee `boardGoal` Types | Core Use Cases |
+| :--- | :--- | :--- | :--- | :--- |
+| **1** | `RADIAL_SORTING_TABLE` | Circular part-whole wedges (`2..24`) dragged onto `1..4` containers | `EXACT_CONTAINER_COUNTS`, `EQUAL_CONTAINER_SUMS`, `TARGET_CONTAINER_SUM` | Fraction sorting, fair sharing, recipe/potion sums |
+| **2** | `FRACTION_BAR_SLICER` | Horizontal bars (`SINGLE_BAR_MATCH`) or liquid beakers (`DUAL_BAR_ALIGN`) subdivided `1x..8x` | `CONCEPTUAL_CHECK_ONLY`, `BARS_ALIGNED` | Equivalent fractions, LCD alignment, measurement bars |
+| **3** | `BOSS_ERROR_WHITEBOARD` | Boss character whiteboard with `flawedEquation` / `fixedEquation` + optional `pieceA`/`pieceB` proof | `ERROR_WHITEBOARD_FIXED` | Debugging math equations, science claims, grammar or history misconceptions |
+| **4** | `BUCKET_CLASSIFIER` | `2..4` category buckets + draggable labeled/emoji cards from a deck | `EXACT_BUCKET_ITEMS` | Prime vs. composite, parts of speech, states of matter, polygon/taxonomy sorting |
+| **5** | `SEQUENCE_TRACK` | `layoutMode: "TIMELINE_RAIL"` (discrete ordered slots) OR `"NUMBER_LINE"` (`min`, `max`, `step` axis) | `EXACT_SEQUENCE_ORDER`, `TARGET_LINE_POSITIONS` | Number lines (fractions/decimals/negatives), order of operations, historical timelines, cycles |
+| **6** | `NODE_TREE_BUILDER` | Root concept/number split interactively into child branches until leaves reach terminal state | `TARGET_LEAF_NODES`, `VALID_FACTORIZATION` | Prime factor trees, exponents, probability trees, taxonomy/sentence diagrams |
+| **7** | `HOTSPOT_CANVAS` | Curated built-in diagram template (`templateId`) with documented semantic `anchorId` drop pins | `ALL_PINS_MATCHED` | Coordinate quadrant, geometry angle diagrams, plant cell, solar system, colonial maps |

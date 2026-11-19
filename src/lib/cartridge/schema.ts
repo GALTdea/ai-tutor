@@ -15,14 +15,33 @@ export const VisualActionTypeSchema = z.enum([
   "COMBINE_BOWLS",
   "SHOW_MATH_BOT_KNIFE_HINT",
   "FIX_MATH_BOT_WHITEBOARD",
+  "HIGHLIGHT_MISPLACED_ITEMS",
+  "SHOW_SEQUENCE_HINTS",
   "ADVANCE_STAGE",
 ]);
 
 export type VisualActionType = z.infer<typeof VisualActionTypeSchema>;
 
 /**
+ * Curated, contrast-verified visual universe presets.
+ */
+export const VisualPackSchema = z.enum([
+  "default",
+  "space-station",
+  "alchemist-lab",
+  "bakery-kitchen",
+  "ancient-atlas",
+  "nature-field",
+  "cyber-circuit",
+  "dojo-arena",
+  "ocean-reef",
+]);
+
+export type VisualPack = z.infer<typeof VisualPackSchema>;
+
+/**
  * Theme tokens allow creators and AI to customize story, icons, colors,
- * and labels while keeping each primitive's math geometry intact.
+ * visual pack universes, and labels while keeping geometry & contrast safe.
  */
 export const ThemeTokensSchema = z.object({
   badgeEmoji: z.string().min(1),
@@ -30,6 +49,7 @@ export const ThemeTokensSchema = z.object({
   accentColor: z.enum(["amber", "indigo", "emerald", "rose", "violet", "sky"]),
   itemSingular: z.string().min(1),
   itemPlural: z.string().min(1),
+  visualPack: VisualPackSchema.optional(),
   visualVariant: z.string().min(1).optional(),
 });
 
@@ -343,18 +363,23 @@ export const BossWhiteboardStageSchema = z.object({
     bossEmoji: z.string().min(1).default("🤖"),
     flawedEquation: z.string().min(1),
     fixedEquation: z.string().min(1),
-    pieceA: z.object({
-      label: z.string().min(1),
-      denominator: z.number().int().min(2).max(12),
-      slicedDenominator: z.number().int().min(2).max(24),
-      slicedCount: z.number().int().min(1).max(12),
-      color: z.enum(["blue", "orange", "green", "purple", "rose"]).default("purple"),
-    }),
-    pieceB: z.object({
-      label: z.string().min(1),
-      denominator: z.number().int().min(2).max(12),
-      color: z.enum(["blue", "orange", "green", "purple", "rose"]).default("orange"),
-    }),
+    hintClueText: z.string().min(1).optional(),
+    pieceA: z
+      .object({
+        label: z.string().min(1),
+        denominator: z.number().int().min(2).max(12),
+        slicedDenominator: z.number().int().min(2).max(24),
+        slicedCount: z.number().int().min(1).max(12),
+        color: z.enum(["blue", "orange", "green", "purple", "rose"]).default("purple"),
+      })
+      .optional(),
+    pieceB: z
+      .object({
+        label: z.string().min(1),
+        denominator: z.number().int().min(2).max(12),
+        color: z.enum(["blue", "orange", "green", "purple", "rose"]).default("orange"),
+      })
+      .optional(),
   }),
   referee: z.object({
     requiresBoardGoal: z.boolean().default(false),
@@ -371,6 +396,156 @@ export const BossWhiteboardStageSchema = z.object({
 export type BossWhiteboardStage = z.infer<typeof BossWhiteboardStageSchema>;
 
 // ============================================================================
+// Primitive 4: BUCKET_CLASSIFIER
+// ============================================================================
+
+export const BucketConfigSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  subtitle: z.string().optional(),
+  icon: z.string().optional(),
+});
+
+export type BucketConfig = z.infer<typeof BucketConfigSchema>;
+
+export const BucketItemConfigSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  emoji: z.string().optional(),
+  subtitle: z.string().optional(),
+});
+
+export type BucketItemConfig = z.infer<typeof BucketItemConfigSchema>;
+
+export const BucketMisconceptionTriggerSchema = z.object({
+  id: z.string().min(1),
+  when: z.object({
+    type: z.literal("ITEM_IN_BUCKET"),
+    itemId: z.string().min(1),
+    bucketId: z.string().min(1),
+  }),
+  fallbackSpeech: z.string().min(1),
+  coachNote: z.string().min(1),
+  visualAction: VisualActionTypeSchema.default("NONE"),
+});
+
+export const BucketClassifierStageSchema = z.object({
+  id: z.string().min(1),
+  stageNumber: z.number().int().min(1),
+  tabLabel: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  primitive: z.literal("BUCKET_CLASSIFIER"),
+  theme: ThemeTokensSchema,
+  config: z.object({
+    deckLabel: z.string().min(1).default("Card Deck"),
+    buckets: z.array(BucketConfigSchema).min(2).max(4),
+    items: z.array(BucketItemConfigSchema).min(1),
+  }),
+  referee: z.object({
+    requiresBoardGoal: z.boolean().default(true),
+    misconceptionTriggers: z.array(BucketMisconceptionTriggerSchema).default([]),
+    boardGoal: z.object({
+      type: z.literal("EXACT_BUCKET_ITEMS"),
+      mapping: z.record(z.string(), z.array(z.string().min(1))),
+    }),
+    strikeScaffoldAction: VisualActionTypeSchema.default("HIGHLIGHT_MISPLACED_ITEMS"),
+  }),
+  playbook: StagePlaybookSchema,
+});
+
+export type BucketClassifierStage = z.infer<typeof BucketClassifierStageSchema>;
+
+// ============================================================================
+// Primitive 5: SEQUENCE_TRACK (TIMELINE_RAIL & NUMBER_LINE)
+// ============================================================================
+
+export const SequenceItemSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  emoji: z.string().optional(),
+  subtitle: z.string().optional(),
+});
+
+export type SequenceItem = z.infer<typeof SequenceItemSchema>;
+
+export const SequencePinSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  emoji: z.string().optional(),
+  initialValue: z.number(),
+});
+
+export type SequencePin = z.infer<typeof SequencePinSchema>;
+
+export const SequenceMisconceptionTriggerSchema = z.object({
+  id: z.string().min(1),
+  when: z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("ITEM_BEFORE_ITEM"),
+      firstId: z.string().min(1),
+      secondId: z.string().min(1),
+    }),
+    z.object({
+      type: z.literal("PIN_AT_VALUE"),
+      pinId: z.string().min(1),
+      value: z.number(),
+    }),
+  ]),
+  fallbackSpeech: z.string().min(1),
+  coachNote: z.string().min(1),
+  visualAction: VisualActionTypeSchema.default("NONE"),
+});
+
+export const SequenceTrackConfigSchema = z.discriminatedUnion("layoutMode", [
+  z.object({
+    layoutMode: z.literal("TIMELINE_RAIL"),
+    trackLabel: z.string().min(1).default("Sequence Track"),
+    items: z.array(SequenceItemSchema).min(2).max(10),
+  }),
+  z.object({
+    layoutMode: z.literal("NUMBER_LINE"),
+    trackLabel: z.string().min(1).default("Number Line"),
+    min: z.number(),
+    max: z.number(),
+    step: z.number().positive(),
+    tickFormat: z.enum(["decimal", "fraction"]).optional(),
+    pins: z.array(SequencePinSchema).min(1).max(8),
+  }),
+]);
+
+export const SequenceBoardGoalSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("EXACT_SEQUENCE_ORDER"),
+    orderedIds: z.array(z.string().min(1)).min(2),
+  }),
+  z.object({
+    type: z.literal("TARGET_LINE_POSITIONS"),
+    targets: z.record(z.string(), z.number()),
+  }),
+]);
+
+export const SequenceTrackStageSchema = z.object({
+  id: z.string().min(1),
+  stageNumber: z.number().int().min(1),
+  tabLabel: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  primitive: z.literal("SEQUENCE_TRACK"),
+  theme: ThemeTokensSchema,
+  config: SequenceTrackConfigSchema,
+  referee: z.object({
+    requiresBoardGoal: z.boolean().default(true),
+    misconceptionTriggers: z.array(SequenceMisconceptionTriggerSchema).default([]),
+    boardGoal: SequenceBoardGoalSchema,
+    strikeScaffoldAction: VisualActionTypeSchema.default("SHOW_SEQUENCE_HINTS"),
+  }),
+  playbook: StagePlaybookSchema,
+});
+
+export type SequenceTrackStage = z.infer<typeof SequenceTrackStageSchema>;
+
+// ============================================================================
 // Unified Stage & Cartridge Schemas
 // ============================================================================
 
@@ -378,6 +553,8 @@ export const StageSpecSchema = z.discriminatedUnion("primitive", [
   RadialSortingStageSchema,
   FractionBarStageSchema,
   BossWhiteboardStageSchema,
+  BucketClassifierStageSchema,
+  SequenceTrackStageSchema,
 ]);
 
 export type StageSpec = z.infer<typeof StageSpecSchema>;
@@ -418,10 +595,27 @@ export interface BossWhiteboardBoardState {
   fixed: boolean;
 }
 
+export interface BucketClassifierBoardState {
+  primitive: "BUCKET_CLASSIFIER";
+  placements: Record<string, string>;
+  selectedItemId: string | null;
+  showMisplacedHints: boolean;
+}
+
+export interface SequenceTrackBoardState {
+  primitive: "SEQUENCE_TRACK";
+  orderedIds: string[];
+  pinValues: Record<string, number>;
+  selectedItemId: string | null;
+  showSequenceHints: boolean;
+}
+
 export type PrimitiveBoardState =
   | RadialTableBoardState
   | FractionBarBoardState
-  | BossWhiteboardBoardState;
+  | BossWhiteboardBoardState
+  | BucketClassifierBoardState
+  | SequenceTrackBoardState;
 
 export type CircuitBreakerEvent =
   | "NONE"
@@ -677,6 +871,120 @@ function validateCartridgeMath(cartridge: TutorCartridge): string[] {
           );
         }
       }
+    } else if (stage.primitive === "BOSS_ERROR_WHITEBOARD") {
+      if (stage.referee.boardGoal.requirePieceSliced && !stage.config.pieceA) {
+        errors.push(
+          `${prefix}: boardGoal.requirePieceSliced=true requires config.pieceA to be defined.`
+        );
+      }
+    } else if (stage.primitive === "BUCKET_CLASSIFIER") {
+      const bucketIds = new Set(stage.config.buckets.map((b) => b.id));
+      const itemIds = new Set(stage.config.items.map((i) => i.id));
+      const assignedItems = new Set<string>();
+
+      for (const [bucketId, reqItems] of Object.entries(stage.referee.boardGoal.mapping)) {
+        if (!bucketIds.has(bucketId)) {
+          errors.push(
+            `${prefix}: EXACT_BUCKET_ITEMS references unknown bucket "${bucketId}".`
+          );
+        }
+        for (const itemId of reqItems) {
+          if (!itemIds.has(itemId)) {
+            errors.push(
+              `${prefix}: EXACT_BUCKET_ITEMS references unknown item "${itemId}".`
+            );
+          }
+          if (assignedItems.has(itemId)) {
+            errors.push(
+              `${prefix}: item "${itemId}" is assigned to multiple buckets in boardGoal.mapping.`
+            );
+          }
+          assignedItems.add(itemId);
+        }
+      }
+
+      for (const trigger of stage.referee.misconceptionTriggers) {
+        if (!itemIds.has(trigger.when.itemId)) {
+          errors.push(
+            `${prefix}: misconceptionTrigger "${trigger.id}" references unknown item "${trigger.when.itemId}".`
+          );
+        }
+        if (!bucketIds.has(trigger.when.bucketId)) {
+          errors.push(
+            `${prefix}: misconceptionTrigger "${trigger.id}" references unknown bucket "${trigger.when.bucketId}".`
+          );
+        }
+      }
+    } else if (stage.primitive === "SEQUENCE_TRACK") {
+      const goal = stage.referee.boardGoal;
+      if (stage.config.layoutMode === "TIMELINE_RAIL") {
+        if (goal.type !== "EXACT_SEQUENCE_ORDER") {
+          errors.push(
+            `${prefix}: layoutMode "TIMELINE_RAIL" requires boardGoal.type="EXACT_SEQUENCE_ORDER".`
+          );
+        } else {
+          const itemIds = stage.config.items.map((i) => i.id);
+          const itemSet = new Set(itemIds);
+          const goalSet = new Set(goal.orderedIds);
+          if (
+            goal.orderedIds.length !== itemIds.length ||
+            goalSet.size !== itemSet.size ||
+            itemIds.some((id) => !goalSet.has(id))
+          ) {
+            errors.push(
+              `${prefix}: EXACT_SEQUENCE_ORDER.orderedIds must be an exact permutation of config.items IDs.`
+            );
+          }
+        }
+      } else if (stage.config.layoutMode === "NUMBER_LINE") {
+        const NUMBER_LINE_EPSILON = 1e-4;
+        const { min, max, step, pins } = stage.config;
+        if (max <= min) {
+          errors.push(
+            `${prefix}: NUMBER_LINE requires max (${max}) > min (${min}).`
+          );
+        }
+        if (goal.type !== "TARGET_LINE_POSITIONS") {
+          errors.push(
+            `${prefix}: layoutMode "NUMBER_LINE" requires boardGoal.type="TARGET_LINE_POSITIONS".`
+          );
+        } else {
+          const pinIds = new Set(pins.map((p) => p.id));
+          for (const pin of pins) {
+            if (
+              pin.initialValue < min - NUMBER_LINE_EPSILON ||
+              pin.initialValue > max + NUMBER_LINE_EPSILON
+            ) {
+              errors.push(
+                `${prefix}: pin "${pin.id}" initialValue (${pin.initialValue}) is outside [${min}, ${max}].`
+              );
+            }
+          }
+          for (const [pinId, targetVal] of Object.entries(goal.targets)) {
+            if (!pinIds.has(pinId)) {
+              errors.push(
+                `${prefix}: TARGET_LINE_POSITIONS references unknown pin "${pinId}".`
+              );
+              continue;
+            }
+            if (
+              targetVal < min - NUMBER_LINE_EPSILON ||
+              targetVal > max + NUMBER_LINE_EPSILON
+            ) {
+              errors.push(
+                `${prefix}: target value (${targetVal}) for pin "${pinId}" is outside [${min}, ${max}].`
+              );
+              continue;
+            }
+            const stepsFromMin = (targetVal - min) / step;
+            if (Math.abs(stepsFromMin - Math.round(stepsFromMin)) > NUMBER_LINE_EPSILON) {
+              errors.push(
+                `${prefix}: target value (${targetVal}) for pin "${pinId}" does not align with step=${step} from min=${min}.`
+              );
+            }
+          }
+        }
+      }
     }
   });
 
@@ -734,5 +1042,59 @@ export function createInitialPrimitiveState(stage: StageSpec): PrimitiveBoardSta
         showSliceHint: false,
         fixed: false,
       };
+    case "BUCKET_CLASSIFIER": {
+      const placements: Record<string, string> = {};
+      for (const item of stage.config.items) {
+        placements[item.id] = "deck";
+      }
+      return {
+        primitive: "BUCKET_CLASSIFIER",
+        placements,
+        selectedItemId: null,
+        showMisplacedHints: false,
+      };
+    }
+    case "SEQUENCE_TRACK": {
+      if (stage.config.layoutMode === "TIMELINE_RAIL") {
+        const ids = stage.config.items.map((i) => i.id);
+        const goalOrder =
+          stage.referee.boardGoal.type === "EXACT_SEQUENCE_ORDER"
+            ? stage.referee.boardGoal.orderedIds
+            : null;
+        // Avoid starting pre-solved if author listed items in solution order
+        const alreadySolved =
+          goalOrder &&
+          goalOrder.length === ids.length &&
+          goalOrder.every((id, idx) => id === ids[idx]);
+        if (alreadySolved && ids.length >= 2) {
+          const rotated = [...ids.slice(1), ids[0]];
+          return {
+            primitive: "SEQUENCE_TRACK",
+            orderedIds: rotated,
+            pinValues: {},
+            selectedItemId: null,
+            showSequenceHints: false,
+          };
+        }
+        return {
+          primitive: "SEQUENCE_TRACK",
+          orderedIds: ids,
+          pinValues: {},
+          selectedItemId: null,
+          showSequenceHints: false,
+        };
+      }
+      const pinValues: Record<string, number> = {};
+      for (const pin of stage.config.pins) {
+        pinValues[pin.id] = pin.initialValue;
+      }
+      return {
+        primitive: "SEQUENCE_TRACK",
+        orderedIds: [],
+        pinValues,
+        selectedItemId: null,
+        showSequenceHints: false,
+      };
+    }
   }
 }

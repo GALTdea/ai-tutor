@@ -1,4 +1,4 @@
-# AGENTS.md — WonderMath / Open Socratic Learning Console
+# AGENTS.md — Open Socratic Learning Console (WonderMath & Multi-Universe Cartridges)
 
 This file is automatically loaded by Antigravity on every turn. It defines the **Project Constitution**, **AI Dev Flow Protocol**, and **Core Architectural Laws**.
 
@@ -24,25 +24,28 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 ## 2. Core Architectural Laws (Non-Negotiable)
 
 1. **Host Console vs. Cartridge Separation:**
-   - The Host Runtime (`src/app/page.tsx`, `/api/tutor`, `/api/voice`, `TutorDock`) must remain **100% lesson-agnostic**.
+   - The Host Runtime (`src/app/page.tsx`, `/api/tutor`, `/api/voice`, `TutorDock`) must remain **100% lesson- and subject-agnostic**.
    - Lesson-specific content, stages, initial board states, referee goals, and the **Director's Playbook** live strictly inside **Pure-JSON Cartridges (`.tutor.json`)**.
-2. **100% Pure JSON Cartridges (Zero Executable Code):**
-   - Cartridges must never contain executable TypeScript/JavaScript functions.
+2. **100% Pure JSON Cartridges (Zero Executable Code & Zero Raw CSS/SVG Strings):**
+   - Cartridges must never contain executable TypeScript/JavaScript functions, raw hex/CSS color strings, or raw inline SVG markup.
    - State-to-English serialization (`serializeStageStateForAI`) and board validation (`evaluateReferee`) live inside trusted **Tier-1 React Primitives** and the local **Deterministic Referee Engine**.
-3. **Director's Playbook + Circuit-Breaker Referee (Not Choose-Your-Own-Adventure Scripts):**
+3. **7 Universal Cognitive Primitives + Decoupled Curated `visualPack` Presets:**
+   - Instead of dozens of one-off game boards, the platform provides **7 domain-agnostic cognitive primitives** (`RADIAL_SORTING_TABLE`, `FRACTION_BAR_SLICER`, `BOSS_ERROR_WHITEBOARD`, `BUCKET_CLASSIFIER`, `SEQUENCE_TRACK`, `NODE_TREE_BUILDER`, `HOTSPOT_CANVAS`).
+   - Board geometry (`layoutMode`) is strictly decoupled from visual universe styling (`theme.visualPack`: `"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"` + safe semantic token overrides). Legacy `theme.visualVariant` values remain 100% backward-compatible.
+4. **Director's Playbook + Circuit-Breaker Referee (Not Choose-Your-Own-Adventure Scripts):**
    - Cartridges provide a declarative **Director's Playbook** per stage (`vibe` dials, `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, `masteryVibe`, and plain-English `trapCards[]`) injected **just-in-time** for the active stage only.
    - The Host Console enforces **Deterministic Circuit Breakers**:
      - **Quiet Manipulation (Zero Spoilers / Zero Unsolicited Interruptions):** Routine board dragging does **not** interrupt the student with unsolicited speech or reveal `Board Solved!` spoiler badges. The tutor speaks only when the student clicks **"Check My Work"**, clicks **"Help / Hint"**, or speaks/types.
      - **3-Strike Scaffold (`consecutiveErrors >= 3`):** On the 3rd unsuccessful Check, the board reveals its visual scaffold and shifts coaching strategy.
      - **Two-Key Progression Gate:** A stage only advances when `boardGoalReached === true` **AND** the student satisfies the Socratic verbal check (`masteryVibe`).
-4. **Precedence Hierarchy (Referee > Child Profile > Creator Playbook):**
+5. **Precedence Hierarchy (Referee > Child Profile > Creator Playbook):**
    - **Deterministic Referee rules** always override AI improvisation.
    - **Child Profile accommodations** (age, grade, pacing) always override Creator pacing dials.
    - **Anti-Over-Seasoning:** Student profile context is distilled into a compact `StudentContextCard` and woven in naturally without shoehorning personal details into every sentence.
-5. **Voice Control & Audio Abort:**
+6. **Voice Control & Audio Abort:**
    - The student/parent can **Mute / Silence Voice** at any time via a persistent UI toggle (entering quiet Read-Along mode).
    - Any in-flight `/api/tutor` or TTS playback must be aborted immediately when the student speaks or triggers a new turn.
-6. **No In-Browser AI Customization UI in MVP:**
+7. **No In-Browser AI Customization UI in MVP:**
    - Do **not** build an in-browser AI module editor/customizer in MVP.
    - Parents and educators create or customize `.tutor.json` modules externally (using ChatGPT, Claude, Gemini, or Antigravity with [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md)) and organize them inside the app's Module Library & Curriculum Organizer.
 

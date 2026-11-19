@@ -32,10 +32,10 @@ This document records the key architectural and product decisions made for the p
 ---
 
 ## ADR-004: Geometry-Locked Primitives + Open-Ended Theme Tokens
-- **Status:** Accepted (2026-11-16)
+- **Status:** **Amended by ADR-010 (2026-11-18)**
 - **Context:** Freeform AI theme changes (e.g., asking a radial wedge component to render rectangular Lego bricks) break visual math affordances, while rigid skins (`orange` only) feel too restrictive.
 - **Decision:** Lock **mathematical geometry** per Tier-1 Primitive (`RADIAL_SORTING_TABLE`, `FRACTION_BAR_SLICER`, `BOSS_ERROR_WHITEBOARD`), while exposing customizable **Theme Tokens** (`badgeEmoji`, `badgeLabel`, `accentColor`, `itemSingular`, `itemPlural`, `visualVariant`) in JSON.
-- **Consequences:** Math visuals always remain accurate while parents and educators can freely customize stories, characters, icons, and palettes.
+- **Amendment Note:** `visualVariant` mixed layout geometry (`mat` vs. `liquid_bowl`) with art style (`citrus` vs. `pizza`). ADR-010 decouples geometric `layoutMode` from curated `visualPack` universes while keeping `visualVariant` 100% backward-compatible.
 
 ---
 
@@ -79,3 +79,22 @@ This document records the key architectural and product decisions made for the p
 - **Decision:**
   - Start with a lightweight **Profile Seed** (`name`, `age`, `grade`) per daughter, plus an organically updated **Living Profile** (`strengths[]`, `activeDeficits[]`, `trapCardsHit[]`) updated as she completes stages.
   - Distill this at runtime into a compact `StudentContextCard` with strict precedence: **Referee Rules > Child Profile > Creator Playbook**, plus the **Anti-Over-Seasoning Rule**.
+
+---
+
+## ADR-010: 7 Universal Cognitive Primitives + Decoupled Curated `visualPack` Universes
+- **Status:** Accepted (2026-11-18)
+- **Context:** Limiting the platform to 3 fraction-specific primitives and a combined `visualVariant` string restricted creators to pizza/citrus/bar skins and fraction-only mechanics. However, building dozens of one-off boards or allowing raw CSS hex colors, arbitrary SVG strings, or LLM-guessed `(x, y)` coordinates in `.tutor.json` causes external LLM schema hallucinations, unreadable contrast bugs, and misaligned pin layouts.
+- **Decision:**
+  1. **Standardize on 7 Domain-Agnostic Cognitive Primitives:**
+     - `RADIAL_SORTING_TABLE` (circular part-whole wedges sorted into 1–4 containers)
+     - `FRACTION_BAR_SLICER` (1x–8x subdivision of bars or liquid beakers/bowls)
+     - `BOSS_ERROR_WHITEBOARD` (upgraded with optional `pieceA`/`pieceB` so it supports both visual fraction proofs and universal text/equation/claim debugging)
+     - `BUCKET_CLASSIFIER` (drag labeled/illustrated cards into 2–4 category buckets; `EXACT_BUCKET_ITEMS`)
+     - `SEQUENCE_TRACK` (supports `layoutMode: "TIMELINE_RAIL"` for discrete ordering `EXACT_SEQUENCE_ORDER` AND `layoutMode: "NUMBER_LINE"` for scaled numeric axes `TARGET_LINE_POSITIONS`)
+     - `NODE_TREE_BUILDER` (split root number/concept into child branches until leaves satisfy `TARGET_LEAF_NODES` or `VALID_FACTORIZATION`)
+     - `HOTSPOT_CANVAS` (locked strictly to curated built-in diagram templates with documented `anchorId` names; `ALL_PINS_MATCHED`)
+  2. **Decouple `layoutMode` from Curated `visualPack` Presets (Reject Raw Hex & Raw SVG):**
+     - Add `theme.visualPack` enum (`"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`) paired with safe semantic overrides (`accentColor`, `badgeEmoji`, `badgeLabel`, `itemSingular`, `itemPlural`, per-item `emoji`/`color` enums).
+     - Keep legacy `theme.visualVariant` 100% backward-compatible in `schema.ts` and `PrimitiveStageRenderer.tsx`.
+- **Consequences:** Creators can author modules across math, science, history, and ELA in varied visual universes without contrast bugs, broken SVGs, coordinate hallucinations, or external AI prompt bloat.

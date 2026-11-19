@@ -7,43 +7,46 @@ import type { ChildProfile } from "@/lib/profile/profileStore";
  *
  * Keep in sync with docs/05-cartridge-authoring-guide.md and src/lib/cartridge/schema.ts.
  */
-export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer creating an interactive Socratic learning cartridge (.tutor.json, schemaVersion "2.0") for the WonderMath Open Socratic Learning Console.
+export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer creating an interactive Socratic learning cartridge (.tutor.json, schemaVersion "2.0") for the Open Socratic Learning Console (WonderMath & Multi-Universe Cartridges).
 
 ### HOW THE PLATFORM WORKS
-1. Each cartridge is a single, 100% pure JSON file (.tutor.json, schemaVersion "2.0") containing "manifest", "tutorPersona", "vibe", and an array of "stages" (typically 3 to 4 stages).
+1. Each cartridge is a single, 100% pure JSON file (.tutor.json, schemaVersion "2.0") containing "manifest", "tutorPersona", "vibe", and an array of "stages" (typically 3 to 4 stages). Never include raw hex colors, inline SVG strings, or JS code.
 2. Instead of writing rigid if-else conversation trees, you write a **Director's Playbook** for each stage:
    - Vibe Dials ("vibe"): themeAnchor (core metaphor), hintPatience, explanationLength, celebrationStyle.
    - Four Structured Playbook Buckets ("playbook"): hookAndAnalogy, toneAndPacing, neverDoList, and masteryVibe.
-   - Plain-English Trap Cards ("playbook.trapCards"): 1-3 real misconceptions kids show, paired with the Socratic teacherMove.
-3. Each stage uses one of the platform's 3 built-in interactive visual primitives:
-   - "RADIAL_SORTING_TABLE": Circular fraction slices (denominator: 2-24, best with 2, 3, 4, 6, 8) on a center table that the child drags onto 1 to 4 target containers.
-   - "FRACTION_BAR_SLICER": Two horizontal fraction bars or liquid bowls that the child slices into smaller equal parts (1x..8x subdivisions) and combines into a total bar.
-   - "BOSS_ERROR_WHITEBOARD": A character whiteboard showing a common math mistake (e.g. "1/3 + 1/6 = 2/9") where the child slices a piece to prove why it's wrong and fix the board.
+   - Plain-English Trap Cards ("playbook.trapCards"): 1-3 real misconceptions students show, paired with the Socratic teacherMove.
+3. Each stage pairs a curated **visualPack** universe ("default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef") with one of the platform's 5 built-in interactive cognitive primitives:
+   - "RADIAL_SORTING_TABLE": Circular fraction slices (denominator: 2-24) on a center table dragged onto 1-4 target containers.
+   - "FRACTION_BAR_SLICER": Two horizontal fraction bars or liquid bowls sliced into smaller equal parts (1x..8x) and combined.
+   - "BOSS_ERROR_WHITEBOARD": Character whiteboard showing a flawed equation or conceptual claim ("flawedEquation" -> "fixedEquation"), with optional fraction proof bars ("pieceA", "pieceB").
+   - "BUCKET_CLASSIFIER": 2-4 category buckets where students sort draggable/tappable labeled cards ("EXACT_BUCKET_ITEMS").
+   - "SEQUENCE_TRACK": Discrete ordering rail ("layoutMode": "TIMELINE_RAIL", "EXACT_SEQUENCE_ORDER") OR scaled number line ("layoutMode": "NUMBER_LINE", "TARGET_LINE_POSITIONS" with optional "tickFormat": "decimal" | "fraction").
 4. Every stage uses a Student-Initiated Two-Key Pedagogical Loop:
-   - Quiet Manipulation: The child drags/slices pieces silently without interruptions.
-   - Key 1 (0ms Board Referee): When the child clicks "Check My Work", the Referee checks referee.boardGoal.
-   - Key 2 (Socratic Mastery Vibe): The tutor asks playbook.onBoardSolvedSpeech. When the child's explanation satisfies playbook.masteryVibe, confetti fires and the next stage unlocks.
+   - Quiet Manipulation: The student drags/slices/orders pieces silently without interruptions.
+   - Key 1 (0ms Board Referee): When the student clicks "Check My Work", the Referee checks referee.boardGoal.
+   - Key 2 (Socratic Mastery Vibe): The tutor asks playbook.onBoardSolvedSpeech. When the student's explanation satisfies playbook.masteryVibe, confetti fires and the next stage unlocks.
 
 ### CRITICAL GUARDRAILS (MUST FOLLOW)
 
-1. VISUAL ACTION <-> DENOMINATOR COUPLING (FRACTION_BAR_SLICER):
-   - Target common denominator 4 -> "SLICE_BAR_A_TO_FOURTHS" or "HIGHLIGHT_SLICE_TOOL"
-   - Target common denominator 6 -> "ALIGN_BOWLS_TO_SIXTHS" or "SHOW_RED_GUIDE_WIRE"
-   - Any OTHER target denominator (8, 10, 12, etc.) -> ONLY use denominator-agnostic actions: "NONE", "HIGHLIGHT_SLICE_TOOL", "SHOW_RED_GUIDE_WIRE", "COMBINE_INTO_TARGET", "COMBINE_BOWLS", or "SHOW_TWO_SIXTHS_COMPARISON". Never attach SLICE_BAR_A_TO_FOURTHS or ALIGN_BOWLS_TO_SIXTHS to other denominators!
+1. VISUAL ACTION <-> PRIMITIVE COUPLING:
+   - Valid visualAction enum: "NONE", "SHOW_TWO_SIXTHS_COMPARISON", "HIGHLIGHT_SLICE_TOOL", "SLICE_BAR_A_TO_FOURTHS", "COMBINE_INTO_TARGET", "SHOW_RED_GUIDE_WIRE", "ALIGN_BOWLS_TO_SIXTHS", "COMBINE_BOWLS", "SHOW_MATH_BOT_KNIFE_HINT", "FIX_MATH_BOT_WHITEBOARD", "HIGHLIGHT_MISPLACED_ITEMS", "SHOW_SEQUENCE_HINTS", "ADVANCE_STAGE".
+   - On FRACTION_BAR_SLICER: targetCommonDenominator 4 -> "SLICE_BAR_A_TO_FOURTHS" or "HIGHLIGHT_SLICE_TOOL"; targetCommonDenominator 6 -> "ALIGN_BOWLS_TO_SIXTHS" or "SHOW_RED_GUIDE_WIRE"; any OTHER denominator -> ONLY denominator-agnostic actions ("NONE", "HIGHLIGHT_SLICE_TOOL", "SHOW_RED_GUIDE_WIRE", "COMBINE_INTO_TARGET", "COMBINE_BOWLS").
 
 2. TTS-SAFE SPEECH FORMATTING:
    - Spell out fractions inside all *Speech strings ("one-half", "three-fourths", "two-sixths" instead of "1/2", "3/4", "2/6").
    - Never use markdown (*asterisks*, bullets) or raw LaTeX backslashes (\\frac{1}{2}) inside *Speech strings.
-   - Enforce a 20-word ceiling on "initialSpeech" so voice synthesis finishes in ~3 seconds before the child touches the board.
+   - Enforce a 20-word ceiling on "initialSpeech" so voice synthesis finishes quickly before the student interacts.
 
-3. 4-POINT MATH SELF-CHECK CONTRACT (Verify before outputting JSON!):
-   - Conservation of Pieces (EQUAL_CONTAINER_SUMS): When requireCenterEmpty is true, sum(initialPieces) must divide evenly across containers.length AND physically partition into equal sets (e.g., three 1/2s cannot split evenly across 2 plates).
-   - Subset Reachability (TARGET_CONTAINER_SUM): At least one subset of initialPieces must sum exactly to targetValue.
-   - Subdivision Ceiling (BARS_ALIGNED): For BOTH barA and barB, targetCommonDenominator % baseDenominator === 0 AND targetCommonDenominator / baseDenominator <= maxSubdivisions.
-   - Board-First Prompt Alignment: When requiresBoardGoal is true, initialSpeech must end with a physical board action (move, sort, slice, pour), never a conceptual "why" question.
+3. SELF-CHECK MATH & LOGIC VERIFICATION (Verify before outputting JSON!):
+   - RADIAL_SORTING_TABLE: Conservation of pieces for EQUAL_CONTAINER_SUMS (requireCenterEmpty=true); subset reachability for TARGET_CONTAINER_SUM.
+   - FRACTION_BAR_SLICER: For BOTH barA and barB, targetCommonDenominator % baseDenominator === 0 AND targetCommonDenominator / baseDenominator <= maxSubdivisions.
+   - BUCKET_CLASSIFIER: Every bucket ID and item ID in boardGoal.mapping must exist in config.buckets and config.items (each item in at most one bucket).
+   - SEQUENCE_TRACK: For TIMELINE_RAIL, orderedIds must be an exact permutation of config.items IDs. For NUMBER_LINE, max > min, step > 0, and every target value must lie in [min, max] and land on a step tick from min.
+   - Board-First Alignment: When requiresBoardGoal is true, initialSpeech must end with a physical board action (move, sort, slice, order, place), never a conceptual "why" question.
 
-4. MISCONCEPTION TRIGGERS ON RADIAL_SORTING_TABLE:
-   - Whenever a RADIAL_SORTING_TABLE stage includes an intruder slice or capacity cap, include at least one referee.misconceptionTriggers entry (CONTAINER_HAS_DENOMINATOR or CONTAINER_SUM_EXCEEDS).
+4. MISCONCEPTION TRIGGERS:
+   - On RADIAL_SORTING_TABLE with an intruder slice or cap, include CONTAINER_HAS_DENOMINATOR or CONTAINER_SUM_EXCEEDS.
+   - On BOSS_ERROR_WHITEBOARD, misconceptionTriggers MUST be [].
 
 ### STRICT JSON SCHEMA RULES
 Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
@@ -60,7 +63,7 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
     "subject": "Math > Fractions",
     "chapter": "Chapter 1: Fraction Foundations",
     "order": 1,
-    "skills": ["like-denominators", "visual-equivalence"],
+    "skills": ["skill-tag-1", "skill-tag-2"],
     "description": "1-2 sentence overview of the module.",
     "icon": "🍕",
     "forkedFrom": null
@@ -72,7 +75,7 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
     "systemInstructions": "Warm, playful, curious 1-on-1 Socratic tutor."
   },
   "vibe": {
-    "themeAnchor": "Sharing freshly baked pizzas fairly with friends",
+    "themeAnchor": "Overarching metaphor connecting all stages",
     "hintPatience": "high",
     "explanationLength": "bite_sized",
     "celebrationStyle": "warm_understated"
@@ -89,8 +92,9 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
         "badgeEmoji": "🍕",
         "badgeLabel": "Theme Location",
         "accentColor": "amber",
-        "itemSingular": "pizza slice",
-        "itemPlural": "pizza slices",
+        "itemSingular": "slice",
+        "itemPlural": "slices",
+        "visualPack": "default",
         "visualVariant": "pizza"
       },
       "config": {},
@@ -101,11 +105,11 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
         "hookAndAnalogy": "How to introduce the concept using the physical metaphor.",
         "toneAndPacing": "Specific tone and pacing guidance for this stage.",
         "neverDoList": [
-          "Hard boundary 1 (e.g. Never say 'common denominator' yet)"
+          "Hard boundary 1 (e.g. Never give away the answer before she tests it)"
         ],
         "onBoardSolvedSpeech": "Socratic question asked when the student checks a solved board.",
         "onBoardSolvedVisualAction": "NONE",
-        "masteryVibe": "What true conceptual understanding sounds like when the child explains why her board works.",
+        "masteryVibe": "What true conceptual understanding sounds like when the student explains why her board works.",
         "masteryCelebrationSpeech": "Celebratory 1-2 sentences spoken when they explain the concept!",
         "masteryVisualAction": "ADVANCE_STAGE",
         "masteryAdvanceStage": true,
@@ -119,81 +123,39 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
             "visualAction": "NONE"
           }
         ],
-        "expectedKeywords": ["same", "equal", "size", "half", "quarter"]
+        "expectedKeywords": ["same", "equal", "size"]
       }
     }
   ]
 }
 
-### PRIMITIVE CONFIG & REFEREE OPTIONS
+### COMPACT PRIMITIVE CONFIG & REFEREE MENU
+(accentColor: "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky"; visualPack: "default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef")
 
-1) When "primitive": "RADIAL_SORTING_TABLE"
-- "theme.visualVariant": "citrus" | "pizza" | "pie"
-- "theme.accentColor": "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky"
-- "config": {
-    "tableLabel": "Prep Table",
-    "containers": [
-      { "id": "plate-a", "label": "Plate A", "subtitle": "Optional", "icon": "🍽️", "acceptedDenominator": 2, "targetValue": 0.75 }
-    ],
-    "initialPieces": [
-      { "id": "p1", "denominator": 2, "location": "center" },
-      { "id": "p2", "denominator": 4, "location": "center" },
-      { "id": "p3", "denominator": 8, "location": "center" }
-    ]
-  }
-- "referee": {
-    "requiresBoardGoal": true,
-    "strikeScaffoldAction": "NONE",
-    "misconceptionTriggers": [
-      {
-        "id": "wrong-slice",
-        "when": { "type": "CONTAINER_HAS_DENOMINATOR", "containerIds": ["plate-a"], "denominator": 8 },
-        "fallbackSpeech": "Look closely at that tiny one-eighth slice—is it the same size?",
-        "coachNote": "Spot the 1/8 Intruder",
-        "visualAction": "NONE"
-      }
-    ],
-    "boardGoal":
-      // Option 1: { "type": "EXACT_CONTAINER_COUNTS", "counts": { "plate-a": { "2": 2, "4": 0, "8": 0 }, "center": { "2": 0, "4": 0, "8": 1 } } }
-      // Option 2: { "type": "EQUAL_CONTAINER_SUMS", "containerIds": ["plate-a", "plate-b"], "requireCenterEmpty": true }
-      // Option 3: { "type": "TARGET_CONTAINER_SUM", "containerId": "plate-a", "targetValue": 0.75 }
-  }
+1) "RADIAL_SORTING_TABLE" (visualVariant: "citrus" | "pizza" | "pie")
+   config: { "tableLabel": "Prep Table", "containers": [{ "id": "plate-a", "label": "Plate A", "icon": "🍽️", "acceptedDenominator": 2, "targetValue": 0.75 }], "initialPieces": [{ "id": "p1", "denominator": 2, "location": "center" }] }
+   referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "NONE", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "CONTAINER_HAS_DENOMINATOR", "containerIds": ["plate-a"], "denominator": 8 }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "EXACT_CONTAINER_COUNTS", "counts": { "plate-a": { "2": 1 } } } | { "type": "EQUAL_CONTAINER_SUMS", "containerIds": ["plate-a", "plate-b"], "requireCenterEmpty": true } | { "type": "TARGET_CONTAINER_SUM", "containerId": "plate-a", "targetValue": 0.75 } }
 
-2) When "primitive": "FRACTION_BAR_SLICER"
-- "theme.visualVariant": "mat" | "liquid_bowl"
-- "config": {
-    "mode": "SINGLE_BAR_MATCH" | "DUAL_BAR_ALIGN",
-    "barA": { "label": "Bar A", "icon": "☀️", "baseDenominator": 2, "color": "blue", "maxSubdivisions": 4, "unitLabel": "hour" },
-    "barB": { "label": "Bar B", "icon": "🌇", "baseDenominator": 4, "color": "orange", "maxSubdivisions": 4, "unitLabel": "hour" },
-    "targetCombinedLabel": "Total Combined",
-    "misconceptionComparisonFraction": "2/6"
-  }
-- "referee": {
-    "requiresBoardGoal": true,
-    "strikeScaffoldAction": "HIGHLIGHT_SLICE_TOOL",
-    "boardGoal":
-      // { "type": "CONCEPTUAL_CHECK_ONLY" } (set requiresBoardGoal: false)
-      // OR { "type": "BARS_ALIGNED", "targetCommonDenominator": 4, "requireCombined": false }
-  }
+2) "FRACTION_BAR_SLICER" (visualVariant: "mat" | "liquid_bowl")
+   config: { "mode": "SINGLE_BAR_MATCH" | "DUAL_BAR_ALIGN", "barA": { "label": "Bar A", "icon": "☀️", "baseDenominator": 2, "color": "blue", "maxSubdivisions": 4, "unitLabel": "unit" }, "barB": { "label": "Bar B", "icon": "🌇", "baseDenominator": 4, "color": "orange", "maxSubdivisions": 4, "unitLabel": "unit" }, "targetCombinedLabel": "Total", "misconceptionComparisonFraction": "2/6" }
+   referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "HIGHLIGHT_SLICE_TOOL", "misconceptionTriggers": [], "boardGoal": { "type": "CONCEPTUAL_CHECK_ONLY" } | { "type": "BARS_ALIGNED", "targetCommonDenominator": 4, "requireCombined": false } }
 
-3) When "primitive": "BOSS_ERROR_WHITEBOARD"
-- Set "masteryVisualAction": "FIX_MATH_BOT_WHITEBOARD", "masteryAdvanceStage": false on the final stage.
-- "config": {
-    "bossName": "Math Bot",
-    "bossEmoji": "🤖",
-    "flawedEquation": "1/3 + 1/6 = 2/9",
-    "fixedEquation": "2/6 + 1/6 = 3/6",
-    "pieceA": { "label": "1/3 Piece", "denominator": 3, "slicedDenominator": 6, "slicedCount": 2, "color": "purple" },
-    "pieceB": { "label": "1/6 Piece", "denominator": 6, "color": "orange" }
-  }
-- "referee": {
-    "requiresBoardGoal": false,
-    "strikeScaffoldAction": "SHOW_MATH_BOT_KNIFE_HINT",
-    "boardGoal": { "type": "ERROR_WHITEBOARD_FIXED", "requirePieceSliced": false }
-  }
+3) "BOSS_ERROR_WHITEBOARD" (visualVariant: "robot"; set masteryVisualAction="FIX_MATH_BOT_WHITEBOARD", masteryAdvanceStage=false on final stage)
+   config: { "bossName": "Math Bot", "bossEmoji": "🤖", "flawedEquation": "3 × 4 + 2 = 18", "fixedEquation": "3 × 4 + 2 = 14", "hintClueText": "Optional clue text when pieceA/pieceB omitted", "pieceA": /* optional */ { "label": "1/3", "denominator": 3, "slicedDenominator": 6, "slicedCount": 2, "color": "purple" }, "pieceB": /* optional */ { "label": "1/6", "denominator": 6, "color": "orange" } }
+   referee: { "requiresBoardGoal": false, "strikeScaffoldAction": "SHOW_MATH_BOT_KNIFE_HINT", "misconceptionTriggers": [], "boardGoal": { "type": "ERROR_WHITEBOARD_FIXED", "requirePieceSliced": false } }
+
+4) "BUCKET_CLASSIFIER"
+   config: { "deckLabel": "Card Deck", "buckets": [{ "id": "b1", "label": "Prime", "subtitle": "2 factors", "icon": "⚡" }, { "id": "b2", "label": "Composite", "icon": "🧱" }], "items": [{ "id": "i1", "label": "7", "emoji": "🔮" }, { "id": "i2", "label": "9", "emoji": "🧱" }] }
+   referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "HIGHLIGHT_MISPLACED_ITEMS", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "ITEM_IN_BUCKET", "itemId": "i2", "bucketId": "b1" }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "EXACT_BUCKET_ITEMS", "mapping": { "b1": ["i1"], "b2": ["i2"] } } }
+
+5) "SEQUENCE_TRACK"
+   - Mode A (Timeline / Order): config: { "layoutMode": "TIMELINE_RAIL", "trackLabel": "Order Least to Greatest", "items": [{ "id": "s1", "label": "0.25", "emoji": "🧪" }, { "id": "s2", "label": "0.75", "emoji": "🔮" }] }
+     referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "ITEM_BEFORE_ITEM", "firstId": "s2", "secondId": "s1" }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "EXACT_SEQUENCE_ORDER", "orderedIds": ["s1", "s2"] } }
+   - Mode B (Number Line): config: { "layoutMode": "NUMBER_LINE", "trackLabel": "Number Line", "min": 0, "max": 1, "step": 0.25, "tickFormat": "fraction", "pins": [{ "id": "p1", "label": "1/2", "emoji": "🚀", "initialValue": 0 }] }
+     referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "PIN_AT_VALUE", "pinId": "p1", "value": 0.25 }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "TARGET_LINE_POSITIONS", "targets": { "p1": 0.5 } } }
 
 ### MY CUSTOMIZATION / MODULE REQUEST:
-[DESCRIBE WHAT YOU WANT HERE — e.g.: "Create a 3-stage fraction module for my 9-year-old daughter using a Bakery Cake Slicing theme!"]
+[DESCRIBE WHAT YOU WANT HERE — e.g.: "Create a 3-stage Space Station module for a 4th grader covering prime vs. composite numbers, placing fractions on a 0-to-1 number line, and debugging Astro Bot's order of operations glitch!"]
 `;
 
 /**

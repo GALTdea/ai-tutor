@@ -16,10 +16,13 @@ You are an expert Curriculum Designer creating an interactive Socratic learning 
    - **Vibe Dials (`vibe`):** Define the `themeAnchor` (core metaphor), `hintPatience`, `explanationLength`, and `celebrationStyle`.
    - **Four Structured Prompt Buckets (`playbook`):** `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, and `masteryVibe`.
    - **Plain-English Trap Cards (`playbook.trapCards`):** 1–3 real-world misconceptions kids make (`trap`) paired with the Socratic move the tutor should make (`teacherMove`).
-3. Each stage uses one of the platform's 3 built-in interactive visual primitives:
+3. Each stage pairs a **Curated `visualPack` Universe** (`"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`) with one of the platform's built-in interactive cognitive primitives:
    - `"RADIAL_SORTING_TABLE"`: Circular fraction wedges (`denominator`: 2–24, best with 2, 3, 4, 6, 8) on a center table that the child drags onto 1 to 4 target containers.
    - `"FRACTION_BAR_SLICER"`: Two horizontal fraction bars or liquid bowls that the child slices into smaller equal parts (`1x..8x` subdivisions) and combines into a total bar.
-   - `"BOSS_ERROR_WHITEBOARD"`: A character whiteboard showing a common math mistake (e.g., `1/3 + 1/6 = 2/9`) where the child slices a piece to prove why it's wrong and fix the board.
+   - `"BOSS_ERROR_WHITEBOARD"`: A character whiteboard showing a flawed math equation or conceptual claim (`flawedEquation` -> `fixedEquation`), optionally paired with fraction slice proof pieces (`pieceA`, `pieceB`).
+   - `"BUCKET_CLASSIFIER"`: 2–4 category buckets where the child drags labeled/emoji cards from a deck (`EXACT_BUCKET_ITEMS`).
+   - `"SEQUENCE_TRACK"`: Either a discrete ordering track (`layoutMode: "TIMELINE_RAIL"`, `EXACT_SEQUENCE_ORDER`) or a scaled mathematical number line (`layoutMode: "NUMBER_LINE"`, `TARGET_LINE_POSITIONS`).
+   *(Phase 6B adds `"NODE_TREE_BUILDER"` for branching factor/concept trees and `"HOTSPOT_CANVAS"` for curated built-in diagram templates.)*
 4. Every stage uses a **Student-Initiated Two-Key Loop**:
    - **Quiet Manipulation:** The child drags/slices pieces in silence without interruptions.
    - **Key 1 (Board Goal):** When the child clicks **Check My Work**, the local 0ms Referee verifies `referee.boardGoal`.
@@ -91,13 +94,14 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
       "tabLabel": "ShortTab",
       "title": "1. Stage Title",
       "subtitle": "Stage Subtitle",
-      "primitive": "RADIAL_SORTING_TABLE" | "FRACTION_BAR_SLICER" | "BOSS_ERROR_WHITEBOARD",
+      "primitive": "RADIAL_SORTING_TABLE" | "FRACTION_BAR_SLICER" | "BOSS_ERROR_WHITEBOARD" | "BUCKET_CLASSIFIER" | "SEQUENCE_TRACK",
       "theme": {
         "badgeEmoji": "🍕",
         "badgeLabel": "Theme Location Label",
         "accentColor": "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky",
         "itemSingular": "pizza slice",
         "itemPlural": "pizza slices",
+        "visualPack": "default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef",
         "visualVariant": "citrus" | "pizza" | "pie" | "mat" | "liquid_bowl" | "robot"
       },
       "config": {
@@ -207,11 +211,13 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
 
 #### Option C: When `"primitive": "BOSS_ERROR_WHITEBOARD"`
 // Set "masteryVisualAction": "FIX_MATH_BOT_WHITEBOARD", "masteryAdvanceStage": false on the final stage.
+// Note: pieceA and pieceB are optional! Omit them for non-fraction equation or conceptual claim debugging.
 "config": {
   "bossName": "Math Bot",
   "bossEmoji": "🤖",
   "flawedEquation": "1/3 + 1/6 = 2/9",
   "fixedEquation": "2/6 + 1/6 = 3/6",
+  "hintClueText": "Optional hint card text for text/equation-only boss stages",
   "pieceA": { "label": "1/3 Piece", "denominator": 3, "slicedDenominator": 6, "slicedCount": 2, "color": "purple" },
   "pieceB": { "label": "1/6 Piece", "denominator": 6, "color": "orange" }
 },
@@ -219,6 +225,71 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
   "requiresBoardGoal": false,
   "strikeScaffoldAction": "SHOW_MATH_BOT_KNIFE_HINT",
   "boardGoal": { "type": "ERROR_WHITEBOARD_FIXED", "requirePieceSliced": false }
+}
+
+#### Option D: When `"primitive": "BUCKET_CLASSIFIER"`
+"config": {
+  "deckLabel": "Card Deck",
+  "buckets": [
+    { "id": "prime", "label": "Prime Numbers", "subtitle": "Exactly 2 factors", "icon": "⚡" },
+    { "id": "composite", "label": "Composite Numbers", "subtitle": "3 or more factors", "icon": "🧱" }
+  ],
+  "items": [
+    { "id": "c1", "label": "7", "emoji": "🔮", "subtitle": "1 × 7" },
+    { "id": "c2", "label": "9", "emoji": "🧱", "subtitle": "1, 3, 9" }
+  ]
+},
+"referee": {
+  "requiresBoardGoal": true,
+  "strikeScaffoldAction": "HIGHLIGHT_MISPLACED_ITEMS",
+  "misconceptionTriggers": [
+    {
+      "id": "nine-is-odd-not-prime",
+      "when": { "type": "ITEM_IN_BUCKET", "itemId": "c2", "bucketId": "prime" },
+      "fallbackSpeech": "Careful with nine! It is an odd number, but can you divide nine evenly by three?",
+      "coachNote": "Odd != Prime Trap",
+      "visualAction": "NONE"
+    }
+  ],
+  "boardGoal": {
+    "type": "EXACT_BUCKET_ITEMS",
+    "mapping": { "prime": ["c1"], "composite": ["c2"] }
+  }
+}
+
+#### Option E: When `"primitive": "SEQUENCE_TRACK"`
+// Mode 1: Discrete Ordering Rail ("layoutMode": "TIMELINE_RAIL")
+"config": {
+  "layoutMode": "TIMELINE_RAIL",
+  "trackLabel": "Order from Least to Greatest",
+  "items": [
+    { "id": "s1", "label": "0.25", "emoji": "🧪" },
+    { "id": "s2", "label": "1/2", "emoji": "⚗️" },
+    { "id": "s3", "label": "0.75", "emoji": "🔮" }
+  ]
+},
+"referee": {
+  "requiresBoardGoal": true,
+  "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS",
+  "boardGoal": { "type": "EXACT_SEQUENCE_ORDER", "orderedIds": ["s1", "s2", "s3"] }
+}
+// Mode 2: Scaled Mathematical Number Line ("layoutMode": "NUMBER_LINE")
+"config": {
+  "layoutMode": "NUMBER_LINE",
+  "trackLabel": "Fuel Gauge Number Line",
+  "min": 0,
+  "max": 1,
+  "step": 0.25,
+  "tickFormat": "fraction",
+  "pins": [
+    { "id": "pin-a", "label": "1/2", "emoji": "🚀", "initialValue": 0 },
+    { "id": "pin-b", "label": "3/4", "emoji": "🛰️", "initialValue": 0 }
+  ]
+},
+"referee": {
+  "requiresBoardGoal": true,
+  "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS",
+  "boardGoal": { "type": "TARGET_LINE_POSITIONS", "targets": { "pin-a": 0.5, "pin-b": 0.75 } }
 }
 
 ---

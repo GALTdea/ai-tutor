@@ -24,6 +24,10 @@ function getAllowedVisualActions(stage: StageSpec): string[] {
     );
   } else if (stage.primitive === "BOSS_ERROR_WHITEBOARD") {
     base.push("SHOW_MATH_BOT_KNIFE_HINT", "FIX_MATH_BOT_WHITEBOARD");
+  } else if (stage.primitive === "BUCKET_CLASSIFIER") {
+    base.push("HIGHLIGHT_MISPLACED_ITEMS");
+  } else if (stage.primitive === "SEQUENCE_TRACK") {
+    base.push("SHOW_SEQUENCE_HINTS");
   }
   return Array.from(new Set(base));
 }

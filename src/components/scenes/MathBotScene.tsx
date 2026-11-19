@@ -14,6 +14,7 @@ import {
   SceneHeader,
   TapHint,
 } from "@/components/visuals";
+import { resolveVisualPack } from "@/components/visualPacks";
 
 export interface BossSceneProps {
   stage: BossWhiteboardStage;
@@ -37,6 +38,15 @@ function renderEquationTokens(
   colorB: PieceColor,
   resultColorClass: string
 ) {
+  const isLongClaim = equation.length > 26 && !equation.includes("/");
+  if (isLongClaim) {
+    return (
+      <span className="text-xl md:text-2xl font-black text-center leading-snug max-w-md">
+        {equation}
+      </span>
+    );
+  }
+
   const parts = equation.split(/(\s*[+=]\s*)/);
   let fracIndex = 0;
 
@@ -66,14 +76,14 @@ function renderEquationTokens(
       );
     }
     return (
-      <span key={idx} className="text-3xl font-black">
+      <span key={idx} className="text-2xl md:text-3xl font-black text-center">
         {trimmed}
       </span>
     );
   });
 }
 
-/** Boss Error Whiteboard primitive scene (e.g., fix Math Bot's 1/3 + 1/6 = 2/9 glitch). */
+/** Boss Error Whiteboard primitive scene (supports both fraction proof pieces and universal claim/equation debugging). */
 export function MathBotScene({
   stage,
   board,
@@ -83,15 +93,22 @@ export function MathBotScene({
   const { config, theme } = stage;
   const fixed = board.fixed;
   const sliced = board.pieceSliced;
+  const pack = resolveVisualPack(theme);
+  const pieceA = config.pieceA;
+  const pieceB = config.pieceB;
+  const colorA: PieceColor = pieceA?.color ?? "purple";
+  const colorB: PieceColor = pieceB?.color ?? "orange";
 
   const slicePieceA = () => {
-    if (fixed) return;
+    if (fixed || !pieceA) return;
     const next = !sliced;
     update({ pieceSliced: next });
     onAction(
       next
-        ? `Sliced ${config.bossName}'s 1/${config.pieceA.denominator} piece into ${config.pieceA.slicedCount}/${config.pieceA.slicedDenominator}, the same size as 1/${config.pieceB.denominator}`
-        : `Put ${config.bossName}'s piece back together into 1/${config.pieceA.denominator}`
+        ? `Sliced ${config.bossName}'s 1/${pieceA.denominator} piece into ${pieceA.slicedCount}/${pieceA.slicedDenominator}${
+            pieceB ? `, the same size as 1/${pieceB.denominator}` : ""
+          }`
+        : `Put ${config.bossName}'s piece back together into 1/${pieceA.denominator}`
     );
   };
 
@@ -104,11 +121,36 @@ export function MathBotScene({
       />
 
       <div className="flex flex-col items-center gap-6 md:flex-row md:items-center">
-        <MathBot happy={fixed} />
+        {config.bossEmoji === "🤖" ? (
+          <MathBot happy={fixed} />
+        ) : (
+          <motion.div
+            animate={fixed ? { y: [0, -10, 0] } : { y: [0, -4, 0] }}
+            transition={{ repeat: Infinity, duration: 2.4 }}
+            className={`flex h-40 w-40 shrink-0 flex-col items-center justify-center rounded-3xl p-4 tactile-card ${pack.surfaceCardClass}`}
+          >
+            <span className="text-6xl">{config.bossEmoji}</span>
+            <span className={`mt-2 text-xs font-black uppercase tracking-wider ${pack.subtextClass}`}>
+              {fixed ? `${config.bossName} Fixed!` : config.bossName}
+            </span>
+          </motion.div>
+        )}
 
         {/* Whiteboard */}
-        <div className="relative flex-1 w-full rounded-[28px] bg-white p-6 md:p-8 tactile-card">
-          <div className="absolute -top-3 left-8 rounded-full bg-slate-800 px-3 py-1 text-xs font-black uppercase tracking-wider text-white">
+        <div
+          className={`relative flex-1 w-full p-6 md:p-8 tactile-card ${
+            theme.visualPack && theme.visualPack !== "default"
+              ? pack.boardContainerClass
+              : "rounded-[28px] bg-white"
+          }`}
+        >
+          <div
+            className={`absolute -top-3 left-8 rounded-full px-3 py-1 text-xs font-black uppercase tracking-wider ${
+              theme.visualPack && theme.visualPack !== "default"
+                ? pack.badgeClass
+                : "bg-slate-800 text-white"
+            }`}
+          >
             {config.bossName}&apos;s whiteboard
           </div>
 
@@ -118,12 +160,16 @@ export function MathBotScene({
                 <motion.div
                   key="wrong"
                   exit={{ opacity: 0, scale: 0.9 }}
-                  className="relative flex items-center gap-4 text-slate-800"
+                  className={`relative flex flex-wrap items-center justify-center gap-4 ${
+                    theme.visualPack && theme.visualPack !== "default"
+                      ? pack.headingTextClass
+                      : "text-slate-800"
+                  }`}
                 >
                   {renderEquationTokens(
                     config.flawedEquation,
-                    config.pieceA.color,
-                    config.pieceB.color,
+                    colorA,
+                    colorB,
                     "text-rose-500"
                   )}
                   <motion.div
@@ -135,7 +181,7 @@ export function MathBotScene({
                       damping: 14,
                       delay: 0.4,
                     }}
-                    className="absolute -right-8 -top-6 rounded-xl border-4 border-rose-500 bg-white/90 px-3 py-1 text-xl font-black tracking-widest text-rose-500"
+                    className="absolute -right-8 -top-6 rounded-xl border-4 border-rose-500 bg-white/95 px-3 py-1 text-xl font-black tracking-widest text-rose-500"
                   >
                     ERROR
                   </motion.div>
@@ -146,12 +192,16 @@ export function MathBotScene({
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ type: "spring", stiffness: 200, damping: 16 }}
-                  className="relative flex flex-wrap items-center justify-center gap-3 md:gap-4 text-slate-800"
+                  className={`relative flex flex-wrap items-center justify-center gap-3 md:gap-4 ${
+                    theme.visualPack && theme.visualPack !== "default"
+                      ? pack.headingTextClass
+                      : "text-slate-800"
+                  }`}
                 >
                   {renderEquationTokens(
                     config.fixedEquation,
-                    config.pieceA.color,
-                    config.pieceB.color,
+                    colorA,
+                    colorB,
                     "text-emerald-600"
                   )}
                   <motion.div
@@ -163,7 +213,7 @@ export function MathBotScene({
                       damping: 14,
                       delay: 0.3,
                     }}
-                    className="absolute -right-6 -top-8 rounded-xl border-4 border-emerald-500 bg-white/90 px-3 py-1 text-lg font-black tracking-widest text-emerald-600"
+                    className="absolute -right-6 -top-8 rounded-xl border-4 border-emerald-500 bg-white/95 px-3 py-1 text-lg font-black tracking-widest text-emerald-600"
                   >
                     FIXED ✓
                   </motion.div>
@@ -172,64 +222,89 @@ export function MathBotScene({
             </AnimatePresence>
           </div>
 
-          {/* Visual pieces */}
-          <div className="mt-6 space-y-3">
-            <div className="flex items-center gap-3">
-              <span
-                className={`w-12 shrink-0 text-right ${
-                  COLOR_TEXT_CLASS[config.pieceA.color]
-                }`}
-              >
-                <Frac
-                  n={sliced || fixed ? config.pieceA.slicedCount : 1}
-                  d={
-                    sliced || fixed
-                      ? config.pieceA.slicedDenominator
-                      : config.pieceA.denominator
-                  }
-                />
-              </span>
-              <div className="relative flex-1">
-                <FractionBar
-                  pieces={
-                    sliced || fixed
-                      ? config.pieceA.slicedDenominator
-                      : config.pieceA.denominator
-                  }
-                  filled={sliced || fixed ? config.pieceA.slicedCount : 1}
-                  color={config.pieceA.color}
-                  height={56}
-                  onTap={!fixed ? slicePieceA : undefined}
-                  highlight={board.showSliceHint && !sliced && !fixed}
-                />
-                {board.showSliceHint && !sliced && !fixed && (
-                  <TapHint
-                    label={`Cut 1/${config.pieceA.denominator} into ${config.pieceA.slicedDenominator}ths!`}
-                  />
-                )}
-              </div>
+          {/* Visual pieces (optional: rendered when pieceA / pieceB are provided) */}
+          {(pieceA || pieceB) && (
+            <div className="mt-6 space-y-3">
+              {pieceA && (
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`w-12 shrink-0 text-right ${
+                      COLOR_TEXT_CLASS[pieceA.color]
+                    }`}
+                  >
+                    <Frac
+                      n={sliced || fixed ? pieceA.slicedCount : 1}
+                      d={
+                        sliced || fixed
+                          ? pieceA.slicedDenominator
+                          : pieceA.denominator
+                      }
+                    />
+                  </span>
+                  <div className="relative flex-1">
+                    <FractionBar
+                      pieces={
+                        sliced || fixed
+                          ? pieceA.slicedDenominator
+                          : pieceA.denominator
+                      }
+                      filled={sliced || fixed ? pieceA.slicedCount : 1}
+                      color={pieceA.color}
+                      height={56}
+                      onTap={!fixed ? slicePieceA : undefined}
+                      highlight={board.showSliceHint && !sliced && !fixed}
+                    />
+                    {board.showSliceHint && !sliced && !fixed && (
+                      <TapHint
+                        label={`Cut 1/${pieceA.denominator} into ${pieceA.slicedDenominator}ths!`}
+                      />
+                    )}
+                  </div>
+                </div>
+              )}
+              {pieceB && (
+                <div className="flex items-center gap-3">
+                  <span
+                    className={`w-12 shrink-0 text-right ${
+                      COLOR_TEXT_CLASS[pieceB.color]
+                    }`}
+                  >
+                    <Frac n={1} d={pieceB.denominator} />
+                  </span>
+                  <div className="flex-1">
+                    <FractionBar
+                      pieces={pieceB.denominator}
+                      filled={1}
+                      color={pieceB.color}
+                      height={56}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-            <div className="flex items-center gap-3">
-              <span
-                className={`w-12 shrink-0 text-right ${
-                  COLOR_TEXT_CLASS[config.pieceB.color]
-                }`}
-              >
-                <Frac n={1} d={config.pieceB.denominator} />
-              </span>
-              <div className="flex-1">
-                <FractionBar
-                  pieces={config.pieceB.denominator}
-                  filled={1}
-                  color={config.pieceB.color}
-                  height={56}
-                />
-              </div>
-            </div>
-          </div>
+          )}
+
+          {/* Universal Clue Card for text/equation-only boss challenges */}
+          {!pieceA && board.showSliceHint && !fixed && (
+            <motion.div
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`mt-5 rounded-2xl p-4 text-sm font-bold ${pack.accentPillClass}`}
+            >
+              💡 <span className="uppercase tracking-wide text-xs font-black mr-1">Clue:</span>
+              {config.hintClueText ||
+                `Compare "${config.flawedEquation}" step by step—what specific rule or fact did ${config.bossName} miss?`}
+            </motion.div>
+          )}
 
           {!fixed && (
-            <p className="mt-5 text-center text-sm md:text-base font-bold text-slate-500">
+            <p
+              className={`mt-5 text-center text-sm md:text-base font-bold ${
+                theme.visualPack && theme.visualPack !== "default"
+                  ? pack.subtextClass
+                  : "text-slate-500"
+              }`}
+            >
               🎤 Tell {config.bossName} out loud what went wrong — and how to fix it!
             </p>
           )}

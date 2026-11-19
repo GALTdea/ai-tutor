@@ -1,12 +1,16 @@
 import {
   BossWhiteboardBoardState,
   BossWhiteboardStage,
+  BucketClassifierBoardState,
+  BucketClassifierStage,
   FractionBarBoardState,
   FractionBarStage,
   PrimitiveBoardState,
   RadialPiece,
   RadialSortingStage,
   RadialTableBoardState,
+  SequenceTrackBoardState,
+  SequenceTrackStage,
   StageSpec,
   VisualActionType,
 } from "./schema";
@@ -268,9 +272,10 @@ function evaluateBossReferee(
   board: BossWhiteboardBoardState
 ): RefereeResult {
   const goal = stage.referee.boardGoal;
-  const boardGoalReached = goal.requirePieceSliced
-    ? board.pieceSliced || board.fixed
-    : true;
+  const boardGoalReached =
+    goal.requirePieceSliced && Boolean(stage.config.pieceA)
+      ? board.pieceSliced || board.fixed
+      : true;
 
   return {
     boardGoalReached,
@@ -283,6 +288,191 @@ function evaluateBossReferee(
       : board.pieceSliced
       ? "PIECE_SLICED_READY_FOR_EXPLANATION"
       : "AWAITING_EXPLANATION",
+  };
+}
+
+// ============================================================================
+// Bucket Classifier Referee
+// ============================================================================
+
+function evaluateBucketClassifierReferee(
+  stage: BucketClassifierStage,
+  board: BucketClassifierBoardState
+): RefereeResult {
+  let activeMisconception: MisconceptionMatch | null = null;
+  for (const trigger of stage.referee.misconceptionTriggers) {
+    if (board.placements[trigger.when.itemId] === trigger.when.bucketId) {
+      activeMisconception = {
+        id: trigger.id,
+        fallbackSpeech: trigger.fallbackSpeech,
+        coachNote: trigger.coachNote,
+        visualAction: trigger.visualAction,
+      };
+      break;
+    }
+  }
+
+  const expectedByItem: Record<string, string> = {};
+  for (const [bucketId, itemIds] of Object.entries(stage.referee.boardGoal.mapping)) {
+    for (const itemId of itemIds) {
+      expectedByItem[itemId] = bucketId;
+    }
+  }
+
+  const allMappedCorrect = Object.entries(expectedByItem).every(
+    ([itemId, expectedBucket]) => board.placements[itemId] === expectedBucket
+  );
+  const noExtraInBuckets = stage.config.items.every((item) => {
+    const loc = board.placements[item.id] ?? "deck";
+    if (expectedByItem[item.id]) {
+      return loc === expectedByItem[item.id];
+    }
+    return loc === "deck";
+  });
+
+  const boardGoalReached = allMappedCorrect && noExtraInBuckets;
+
+  return {
+    boardGoalReached,
+    requiresBoardGoal: stage.referee.requiresBoardGoal,
+    activeMisconception,
+    bonusNudge: null,
+    isAsymmetricSolved: false,
+    statusLabel: activeMisconception
+      ? `MISCONCEPTION_ACTIVE (${activeMisconception.id})`
+      : boardGoalReached
+      ? "BOARD_SOLVED"
+      : "BOARD_INCOMPLETE",
+  };
+}
+
+// ============================================================================
+// Sequence Track Referee (TIMELINE_RAIL & NUMBER_LINE)
+// ============================================================================
+
+const LINE_TOLERANCE = 1e-4;
+
+function gcd(a: number, b: number): number {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x || 1;
+}
+
+/** Formats a numeric number-line value as a clean decimal or simplified fraction string. */
+export function formatNumberLineValue(
+  value: number,
+  tickFormat: "decimal" | "fraction" = "decimal"
+): string {
+  if (Math.abs(value) < LINE_TOLERANCE) return "0";
+  const roundedInt = Math.round(value);
+  if (Math.abs(value - roundedInt) < LINE_TOLERANCE) {
+    return String(roundedInt);
+  }
+
+  if (tickFormat === "fraction") {
+    const sign = value < 0 ? "-" : "";
+    const absVal = Math.abs(value);
+    const candidateDenoms = [2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24];
+    for (const d of candidateDenoms) {
+      const n = Math.round(absVal * d);
+      if (Math.abs(absVal - n / d) < LINE_TOLERANCE) {
+        const g = gcd(n, d);
+        const sn = n / g;
+        const sd = d / g;
+        if (sd === 1) return `${sign}${sn}`;
+        if (sn > sd) {
+          const whole = Math.floor(sn / sd);
+          const rem = sn % sd;
+          return `${sign}${whole} ${rem}/${sd}`;
+        }
+        return `${sign}${sn}/${sd}`;
+      }
+    }
+  }
+
+  return String(Number(value.toFixed(4)));
+}
+
+function evaluateSequenceTrackReferee(
+  stage: SequenceTrackStage,
+  board: SequenceTrackBoardState
+): RefereeResult {
+  let activeMisconception: MisconceptionMatch | null = null;
+
+  for (const trigger of stage.referee.misconceptionTriggers) {
+    if (
+      trigger.when.type === "ITEM_BEFORE_ITEM" &&
+      stage.config.layoutMode === "TIMELINE_RAIL"
+    ) {
+      const firstIdx = board.orderedIds.indexOf(trigger.when.firstId);
+      const secondIdx = board.orderedIds.indexOf(trigger.when.secondId);
+      if (firstIdx !== -1 && secondIdx !== -1 && firstIdx < secondIdx) {
+        activeMisconception = {
+          id: trigger.id,
+          fallbackSpeech: trigger.fallbackSpeech,
+          coachNote: trigger.coachNote,
+          visualAction: trigger.visualAction,
+        };
+        break;
+      }
+    } else if (
+      trigger.when.type === "PIN_AT_VALUE" &&
+      stage.config.layoutMode === "NUMBER_LINE"
+    ) {
+      const currentVal = board.pinValues[trigger.when.pinId];
+      if (
+        typeof currentVal === "number" &&
+        Math.abs(currentVal - trigger.when.value) <= LINE_TOLERANCE
+      ) {
+        activeMisconception = {
+          id: trigger.id,
+          fallbackSpeech: trigger.fallbackSpeech,
+          coachNote: trigger.coachNote,
+          visualAction: trigger.visualAction,
+        };
+        break;
+      }
+    }
+  }
+
+  let boardGoalReached = false;
+  const goal = stage.referee.boardGoal;
+  if (
+    stage.config.layoutMode === "TIMELINE_RAIL" &&
+    goal.type === "EXACT_SEQUENCE_ORDER"
+  ) {
+    boardGoalReached =
+      board.orderedIds.length === goal.orderedIds.length &&
+      goal.orderedIds.every((id, idx) => board.orderedIds[idx] === id);
+  } else if (
+    stage.config.layoutMode === "NUMBER_LINE" &&
+    goal.type === "TARGET_LINE_POSITIONS"
+  ) {
+    boardGoalReached = Object.entries(goal.targets).every(([pinId, targetVal]) => {
+      const currentVal = board.pinValues[pinId];
+      return (
+        typeof currentVal === "number" &&
+        Math.abs(currentVal - targetVal) <= LINE_TOLERANCE
+      );
+    });
+  }
+
+  return {
+    boardGoalReached,
+    requiresBoardGoal: stage.referee.requiresBoardGoal,
+    activeMisconception,
+    bonusNudge: null,
+    isAsymmetricSolved: false,
+    statusLabel: activeMisconception
+      ? `MISCONCEPTION_ACTIVE (${activeMisconception.id})`
+      : boardGoalReached
+      ? "BOARD_SOLVED"
+      : "BOARD_INCOMPLETE",
   };
 }
 
@@ -312,6 +502,18 @@ export function evaluateReferee(
     boardState.primitive === "BOSS_ERROR_WHITEBOARD"
   ) {
     return evaluateBossReferee(stage, boardState);
+  }
+  if (
+    stage.primitive === "BUCKET_CLASSIFIER" &&
+    boardState.primitive === "BUCKET_CLASSIFIER"
+  ) {
+    return evaluateBucketClassifierReferee(stage, boardState);
+  }
+  if (
+    stage.primitive === "SEQUENCE_TRACK" &&
+    boardState.primitive === "SEQUENCE_TRACK"
+  ) {
+    return evaluateSequenceTrackReferee(stage, boardState);
   }
 
   return {
@@ -394,13 +596,70 @@ export function serializeStageStateForAI(
     stage.primitive === "BOSS_ERROR_WHITEBOARD" &&
     boardState.primitive === "BOSS_ERROR_WHITEBOARD"
   ) {
-    return [
+    const lines = [
       `- Boss Challenge: ${stage.config.bossName} wrote "${stage.config.flawedEquation}"`,
       `- Target Fix: "${stage.config.fixedEquation}"`,
-      `- Slice Hint Visible: ${boardState.showSliceHint}`,
-      `- Student sliced ${stage.config.pieceA.label} into ${stage.config.pieceA.slicedCount}/${stage.config.pieceA.slicedDenominator} on screen: ${boardState.pieceSliced}`,
-      `- Whiteboard Fixed: ${boardState.fixed}`,
-    ].join("\n");
+      `- Clue/Hint Visible: ${boardState.showSliceHint}`,
+    ];
+    if (stage.config.pieceA) {
+      lines.push(
+        `- Student sliced ${stage.config.pieceA.label} into ${stage.config.pieceA.slicedCount}/${stage.config.pieceA.slicedDenominator} on screen: ${boardState.pieceSliced}`
+      );
+    }
+    lines.push(`- Whiteboard Fixed: ${boardState.fixed}`);
+    return lines.join("\n");
+  }
+
+  if (
+    stage.primitive === "BUCKET_CLASSIFIER" &&
+    boardState.primitive === "BUCKET_CLASSIFIER"
+  ) {
+    const itemById = new Map(stage.config.items.map((i) => [i.id, i]));
+    const deckItems = stage.config.items
+      .filter((i) => (boardState.placements[i.id] ?? "deck") === "deck")
+      .map((i) => i.label);
+    const lines = [
+      `- ${stage.config.deckLabel}: ${
+        deckItems.length > 0 ? deckItems.join(", ") : "empty"
+      }`,
+    ];
+    for (const bucket of stage.config.buckets) {
+      const inBucket = Object.entries(boardState.placements)
+        .filter(([, loc]) => loc === bucket.id)
+        .map(([itemId]) => itemById.get(itemId)?.label || itemId);
+      lines.push(
+        `- ${bucket.label}: ${inBucket.length > 0 ? inBucket.join(", ") : "empty"}`
+      );
+    }
+    return lines.join("\n");
+  }
+
+  if (
+    stage.primitive === "SEQUENCE_TRACK" &&
+    boardState.primitive === "SEQUENCE_TRACK"
+  ) {
+    if (stage.config.layoutMode === "TIMELINE_RAIL") {
+      const itemById = new Map(stage.config.items.map((i) => [i.id, i]));
+      const orderedLabels = boardState.orderedIds.map(
+        (id, idx) => `${idx + 1}. ${itemById.get(id)?.label || id}`
+      );
+      return [
+        `- ${stage.config.trackLabel} (left to right): ${orderedLabels.join(" -> ")}`,
+      ].join("\n");
+    }
+    const lines = [
+      `- ${stage.config.trackLabel} (range ${stage.config.min} to ${stage.config.max}, step ${stage.config.step}):`,
+    ];
+    for (const pin of stage.config.pins) {
+      const val = boardState.pinValues[pin.id] ?? pin.initialValue;
+      lines.push(
+        `  - Pin "${pin.label}" is at ${formatNumberLineValue(
+          val,
+          stage.config.tickFormat
+        )}`
+      );
+    }
+    return lines.join("\n");
   }
 
   return "- Board state unavailable";
