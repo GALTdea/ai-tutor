@@ -15,12 +15,14 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
    - Vibe Dials ("vibe"): themeAnchor (core metaphor), hintPatience, explanationLength, celebrationStyle.
    - Four Structured Playbook Buckets ("playbook"): hookAndAnalogy, toneAndPacing, neverDoList, and masteryVibe.
    - Plain-English Trap Cards ("playbook.trapCards"): 1-3 real misconceptions students show, paired with the Socratic teacherMove.
-3. Each stage pairs a curated **visualPack** universe ("default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef") with one of the platform's 5 built-in interactive cognitive primitives:
+3. Each stage pairs a curated **visualPack** universe ("default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef") with one of the platform's 7 built-in interactive cognitive primitives:
    - "RADIAL_SORTING_TABLE": Circular fraction slices (denominator: 2-24) on a center table dragged onto 1-4 target containers.
    - "FRACTION_BAR_SLICER": Two horizontal fraction bars or liquid bowls sliced into smaller equal parts (1x..8x) and combined.
    - "BOSS_ERROR_WHITEBOARD": Character whiteboard showing a flawed equation or conceptual claim ("flawedEquation" -> "fixedEquation"), with optional fraction proof bars ("pieceA", "pieceB").
    - "BUCKET_CLASSIFIER": 2-4 category buckets where students sort draggable/tappable labeled cards ("EXACT_BUCKET_ITEMS").
    - "SEQUENCE_TRACK": Discrete ordering rail ("layoutMode": "TIMELINE_RAIL", "EXACT_SEQUENCE_ORDER") OR scaled number line ("layoutMode": "NUMBER_LINE", "TARGET_LINE_POSITIONS" with optional "tickFormat": "decimal" | "fraction").
+   - "NODE_TREE_BUILDER": Interactive branching factor tree ("FACTOR_TREE", "VALID_PRIME_FACTORIZATION", order-independent) OR concept tree ("CONCEPT_TREE", "TARGET_LEAF_SET").
+   - "HOTSPOT_CANVAS": Curated vector diagram templates ("coordinate-quadrant", "us-colonies-regions", "plant-cell") with documented anchorId drop pins ("ALL_PINS_MATCHED").
 4. Every stage uses a Student-Initiated Two-Key Pedagogical Loop:
    - Quiet Manipulation: The student drags/slices/orders pieces silently without interruptions.
    - Key 1 (0ms Board Referee): When the student clicks "Check My Work", the Referee checks referee.boardGoal.
@@ -29,7 +31,7 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
 ### CRITICAL GUARDRAILS (MUST FOLLOW)
 
 1. VISUAL ACTION <-> PRIMITIVE COUPLING:
-   - Valid visualAction enum: "NONE", "SHOW_TWO_SIXTHS_COMPARISON", "HIGHLIGHT_SLICE_TOOL", "SLICE_BAR_A_TO_FOURTHS", "COMBINE_INTO_TARGET", "SHOW_RED_GUIDE_WIRE", "ALIGN_BOWLS_TO_SIXTHS", "COMBINE_BOWLS", "SHOW_MATH_BOT_KNIFE_HINT", "FIX_MATH_BOT_WHITEBOARD", "HIGHLIGHT_MISPLACED_ITEMS", "SHOW_SEQUENCE_HINTS", "ADVANCE_STAGE".
+   - Valid visualAction enum: "NONE", "SHOW_TWO_SIXTHS_COMPARISON", "HIGHLIGHT_SLICE_TOOL", "SLICE_BAR_A_TO_FOURTHS", "COMBINE_INTO_TARGET", "SHOW_RED_GUIDE_WIRE", "ALIGN_BOWLS_TO_SIXTHS", "COMBINE_BOWLS", "SHOW_MATH_BOT_KNIFE_HINT", "FIX_MATH_BOT_WHITEBOARD", "HIGHLIGHT_MISPLACED_ITEMS", "SHOW_SEQUENCE_HINTS", "SHOW_TREE_SPLIT_HINT", "HIGHLIGHT_UNMATCHED_PINS", "ADVANCE_STAGE".
    - On FRACTION_BAR_SLICER: targetCommonDenominator 4 -> "SLICE_BAR_A_TO_FOURTHS" or "HIGHLIGHT_SLICE_TOOL"; targetCommonDenominator 6 -> "ALIGN_BOWLS_TO_SIXTHS" or "SHOW_RED_GUIDE_WIRE"; any OTHER denominator -> ONLY denominator-agnostic actions ("NONE", "HIGHLIGHT_SLICE_TOOL", "SHOW_RED_GUIDE_WIRE", "COMBINE_INTO_TARGET", "COMBINE_BOWLS").
 
 2. TTS-SAFE SPEECH FORMATTING:
@@ -42,11 +44,20 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
    - FRACTION_BAR_SLICER: For BOTH barA and barB, targetCommonDenominator % baseDenominator === 0 AND targetCommonDenominator / baseDenominator <= maxSubdivisions.
    - BUCKET_CLASSIFIER: Every bucket ID and item ID in boardGoal.mapping must exist in config.buckets and config.items (each item in at most one bucket).
    - SEQUENCE_TRACK: For TIMELINE_RAIL, orderedIds must be an exact permutation of config.items IDs. For NUMBER_LINE, max > min, step > 0, and every target value must lie in [min, max] and land on a step tick from min.
+   - NODE_TREE_BUILDER: For FACTOR_TREE, rootValue (4..999) MUST be composite (not prime). For CONCEPT_TREE, every expectedLeafIds entry must exist in availableNodes.
+   - HOTSPOT_CANVAS: Every anchorId in boardGoal.matches, extraAnchorIds, and misconceptionTriggers MUST come strictly from the template's exact allowlist below.
    - Board-First Alignment: When requiresBoardGoal is true, initialSpeech must end with a physical board action (move, sort, slice, order, place), never a conceptual "why" question.
 
-4. MISCONCEPTION TRIGGERS:
+4. MISCONCEPTION TRIGGERS & VISUAL GROUNDING RULE:
    - On RADIAL_SORTING_TABLE with an intruder slice or cap, include CONTAINER_HAS_DENOMINATOR or CONTAINER_SUM_EXCEEDS.
    - On BOSS_ERROR_WHITEBOARD, misconceptionTriggers MUST be [].
+   - VISUAL GROUNDING RULE: Match hookAndAnalogy, onBoardSolvedSpeech, and trapCards strictly to what the primitive renders on screen! Reserve "shaded spaces / slices / bars" language for RADIAL_SORTING_TABLE and FRACTION_BAR_SLICER. For BUCKET_CLASSIFIER (which renders text/emoji cards only), use card-grounded number/concept prompts (e.g. "How does the top number compare to the bottom number?").
+
+5. KEY 2 ASSESSMENT MODES ("playbook.masteryCheck"):
+   - Omit or set { "type": "OPEN_SOCRATIC" } for open-ended verbal/typed "teach it back" explanations (great for BOSS_ERROR_WHITEBOARD).
+   - Use { "type": "MULTIPLE_CHOICE", "options": [{ "id": "a", "label": "...", "isCorrect": true }, { "id": "b", "label": "...", "isCorrect": false, "trapId": "trap-1" }] } (2-4 options) for convergent hinge questions where wrong choices map directly to trapCards[].id (0ms grading!).
+   - Use { "type": "SHORT_INPUT", "placeholder": "Type a fraction...", "acceptedValues": ["4/4", "1"], "numericEquivalent": 1, "escalateToLLMOnMiss": true } for exact numeric/fraction or short keyword answers.
+   - Note: When using MULTIPLE_CHOICE or SHORT_INPUT, make sure playbook.onBoardSolvedSpeech asks the exact question those options/inputs answer!
 
 ### STRICT JSON SCHEMA RULES
 Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
@@ -110,6 +121,7 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
         "onBoardSolvedSpeech": "Socratic question asked when the student checks a solved board.",
         "onBoardSolvedVisualAction": "NONE",
         "masteryVibe": "What true conceptual understanding sounds like when the student explains why her board works.",
+        "masteryCheck": { "type": "OPEN_SOCRATIC" },
         "masteryCelebrationSpeech": "Celebratory 1-2 sentences spoken when they explain the concept!",
         "masteryVisualAction": "ADVANCE_STAGE",
         "masteryAdvanceStage": true,
@@ -153,6 +165,19 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
      referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "ITEM_BEFORE_ITEM", "firstId": "s2", "secondId": "s1" }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "EXACT_SEQUENCE_ORDER", "orderedIds": ["s1", "s2"] } }
    - Mode B (Number Line): config: { "layoutMode": "NUMBER_LINE", "trackLabel": "Number Line", "min": 0, "max": 1, "step": 0.25, "tickFormat": "fraction", "pins": [{ "id": "p1", "label": "1/2", "emoji": "🚀", "initialValue": 0 }] }
      referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "PIN_AT_VALUE", "pinId": "p1", "value": 0.25 }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "TARGET_LINE_POSITIONS", "targets": { "p1": 0.5 } } }
+
+6) "NODE_TREE_BUILDER"
+   - Mode A (Factor Tree): config: { "layoutMode": "FACTOR_TREE", "treeLabel": "Factor 24", "rootValue": 24 }
+     referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "SHOW_TREE_SPLIT_HINT", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "COMPOSITE_LEAF_LEFT" }, "fallbackSpeech": "...", "coachNote": "Finish Splitting Composites", "visualAction": "NONE" }], "boardGoal": { "type": "VALID_PRIME_FACTORIZATION" } }
+   - Mode B (Concept Tree): config: { "layoutMode": "CONCEPT_TREE", "treeLabel": "Sentence Parts", "rootLabel": "Sentence", "rootEmoji": "📝", "availableNodes": [{ "id": "n1", "label": "Subject" }, { "id": "n2", "label": "Predicate" }] }
+     referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "SHOW_TREE_SPLIT_HINT", "misconceptionTriggers": [{ "id": "t1", "when": { "type": "CONCEPT_LEAF_MISSING", "nodeId": "n1" }, "fallbackSpeech": "...", "coachNote": "...", "visualAction": "NONE" }], "boardGoal": { "type": "TARGET_LEAF_SET", "expectedLeafIds": ["n1", "n2"] } }
+
+7) "HOTSPOT_CANVAS" (Curated Templates + Strict anchorId Allowlists)
+   - "coordinate-quadrant" anchorIds: ["origin", "x-axis", "y-axis", "pt-2-3", "pt-3-2", "pt-4-1", "pt-1-4"]
+   - "us-colonies-regions" anchorIds: ["new-england", "middle-colonies", "southern-colonies", "appalachian-mountains", "atlantic-ocean"]
+   - "plant-cell" anchorIds: ["cell-wall", "cell-membrane", "nucleus", "chloroplast", "vacuole", "cytoplasm"]
+   config: { "templateId": "coordinate-quadrant", "canvasLabel": "Star Map Grid", "labels": [{ "id": "l1", "text": "(2, 3)", "emoji": "⭐" }, { "id": "l2", "text": "(3, 2)", "emoji": "🪐" }], "extraAnchorIds": ["origin"] }
+   referee: { "requiresBoardGoal": true, "strikeScaffoldAction": "HIGHLIGHT_UNMATCHED_PINS", "misconceptionTriggers": [{ "id": "swap-xy", "when": { "type": "LABEL_ON_ANCHOR", "labelId": "l1", "anchorId": "pt-3-2" }, "fallbackSpeech": "...", "coachNote": "Check X before Y!", "visualAction": "NONE" }], "boardGoal": { "type": "ALL_PINS_MATCHED", "matches": { "pt-2-3": "l1", "pt-3-2": "l2" } } }
 
 ### MY CUSTOMIZATION / MODULE REQUEST:
 [DESCRIBE WHAT YOU WANT HERE — e.g.: "Create a 3-stage Space Station module for a 4th grader covering prime vs. composite numbers, placing fractions on a 0-to-1 number line, and debugging Astro Bot's order of operations glitch!"]

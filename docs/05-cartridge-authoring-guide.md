@@ -16,13 +16,14 @@ You are an expert Curriculum Designer creating an interactive Socratic learning 
    - **Vibe Dials (`vibe`):** Define the `themeAnchor` (core metaphor), `hintPatience`, `explanationLength`, and `celebrationStyle`.
    - **Four Structured Prompt Buckets (`playbook`):** `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, and `masteryVibe`.
    - **Plain-English Trap Cards (`playbook.trapCards`):** 1–3 real-world misconceptions kids make (`trap`) paired with the Socratic move the tutor should make (`teacherMove`).
-3. Each stage pairs a **Curated `visualPack` Universe** (`"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`) with one of the platform's built-in interactive cognitive primitives:
+3. Each stage pairs a **Curated `visualPack` Universe** (`"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`) with one of the platform's 7 built-in interactive cognitive primitives:
    - `"RADIAL_SORTING_TABLE"`: Circular fraction wedges (`denominator`: 2–24, best with 2, 3, 4, 6, 8) on a center table that the child drags onto 1 to 4 target containers.
    - `"FRACTION_BAR_SLICER"`: Two horizontal fraction bars or liquid bowls that the child slices into smaller equal parts (`1x..8x` subdivisions) and combines into a total bar.
    - `"BOSS_ERROR_WHITEBOARD"`: A character whiteboard showing a flawed math equation or conceptual claim (`flawedEquation` -> `fixedEquation`), optionally paired with fraction slice proof pieces (`pieceA`, `pieceB`).
    - `"BUCKET_CLASSIFIER"`: 2–4 category buckets where the child drags labeled/emoji cards from a deck (`EXACT_BUCKET_ITEMS`).
    - `"SEQUENCE_TRACK"`: Either a discrete ordering track (`layoutMode: "TIMELINE_RAIL"`, `EXACT_SEQUENCE_ORDER`) or a scaled mathematical number line (`layoutMode: "NUMBER_LINE"`, `TARGET_LINE_POSITIONS`).
-   *(Phase 6B adds `"NODE_TREE_BUILDER"` for branching factor/concept trees and `"HOTSPOT_CANVAS"` for curated built-in diagram templates.)*
+   - `"NODE_TREE_BUILDER"`: Interactive branching factor tree (`layoutMode: "FACTOR_TREE"`, `VALID_PRIME_FACTORIZATION`) or concept tree (`layoutMode: "CONCEPT_TREE"`, `TARGET_LEAF_SET`).
+   - `"HOTSPOT_CANVAS"`: Curated vector diagram (`"coordinate-quadrant"`, `"us-colonies-regions"`, or `"plant-cell"`) with strict `anchorId` drop pins (`ALL_PINS_MATCHED`).
 4. Every stage uses a **Student-Initiated Two-Key Loop**:
    - **Quiet Manipulation:** The child drags/slices pieces in silence without interruptions.
    - **Key 1 (Board Goal):** When the child clicks **Check My Work**, the local 0ms Referee verifies `referee.boardGoal`.
@@ -50,8 +51,16 @@ Some `visualAction` and `strikeScaffoldAction` values have hardcoded slice count
 3. **Subdivision Ceiling (`BARS_ALIGNED`):** For **both** `barA` and `barB`, `targetCommonDenominator % baseDenominator === 0` AND `targetCommonDenominator / baseDenominator <= maxSubdivisions`.
 4. **Board-First `initialSpeech`:** When `requiresBoardGoal` is `true`, `initialSpeech` must end with a physical action (*move, sort, slice, pour*), never a conceptual *"why"* question.
 
-#### Guardrail D: Instant `misconceptionTriggers` on `RADIAL_SORTING_TABLE`
-Whenever a `RADIAL_SORTING_TABLE` stage includes an intruder slice (like `1/8` in a Halves vs. Quarters sort) or a container overflow limit (`TARGET_CONTAINER_SUM`), include at least one `referee.misconceptionTriggers` entry (`CONTAINER_HAS_DENOMINATOR` or `CONTAINER_SUM_EXCEEDS`) so the Referee catches it cleanly when checked.
+#### Guardrail D: Instant `misconceptionTriggers` & Visual Grounding Rule
+- Whenever a `RADIAL_SORTING_TABLE` stage includes an intruder slice (like `1/8` in a Halves vs. Quarters sort) or a container overflow limit (`TARGET_CONTAINER_SUM`), include at least one `referee.misconceptionTriggers` entry (`CONTAINER_HAS_DENOMINATOR` or `CONTAINER_SUM_EXCEEDS`) so the Referee catches it cleanly when checked.
+- **Visual Grounding Rule:** Match `hookAndAnalogy`, `onBoardSolvedSpeech`, and `trapCards` strictly to what the active primitive draws on screen. Reserve *"shaded spaces / slices / bars"* language for `RADIAL_SORTING_TABLE` and `FRACTION_BAR_SLICER`. For `BUCKET_CLASSIFIER` (text/emoji cards only), use number-pattern or card-label prompts.
+
+#### Guardrail E: 3-Mode Key 2 (`playbook.masteryCheck`)
+Choose the right Key 2 check for each stage:
+- `{ "type": "OPEN_SOCRATIC" }` *(default if omitted)*: Freeform voice/text evaluated against `masteryVibe`.
+- `{ "type": "MULTIPLE_CHOICE", "options": [{ "id": "a", "label": "...", "isCorrect": true }, { "id": "b", "label": "...", "isCorrect": false, "trapId": "trap-1" }] }` (2–4 options): 0ms diagnostic hinge question mapped to `trapCards[].id`.
+- `{ "type": "SHORT_INPUT", "placeholder": "...", "acceptedValues": ["4/4", "1"], "numericEquivalent": 1, "escalateToLLMOnMiss": true }`: 0ms exact/numeric normalizer with optional LLM fallback.
+When using `MULTIPLE_CHOICE` or `SHORT_INPUT`, ensure `onBoardSolvedSpeech` asks the exact question those options/inputs answer.
 
 ---
 
@@ -94,7 +103,7 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
       "tabLabel": "ShortTab",
       "title": "1. Stage Title",
       "subtitle": "Stage Subtitle",
-      "primitive": "RADIAL_SORTING_TABLE" | "FRACTION_BAR_SLICER" | "BOSS_ERROR_WHITEBOARD" | "BUCKET_CLASSIFIER" | "SEQUENCE_TRACK",
+      "primitive": "RADIAL_SORTING_TABLE" | "FRACTION_BAR_SLICER" | "BOSS_ERROR_WHITEBOARD" | "BUCKET_CLASSIFIER" | "SEQUENCE_TRACK" | "NODE_TREE_BUILDER" | "HOTSPOT_CANVAS",
       "theme": {
         "badgeEmoji": "🍕",
         "badgeLabel": "Theme Location Label",
@@ -127,6 +136,7 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
         "onBoardSolvedSpeech": "Socratic question asked when the student checks a solved board.",
         "onBoardSolvedVisualAction": "NONE",
         "masteryVibe": "What true conceptual understanding sounds like when the child explains why her board works.",
+        "masteryCheck": { "type": "OPEN_SOCRATIC" },
         "masteryCelebrationSpeech": "Celebratory 1-2 sentences spoken when she explains the concept and unlocks the next stage!",
         "masteryVisualAction": "ADVANCE_STAGE",
         "masteryAdvanceStage": true,
@@ -290,6 +300,73 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
   "requiresBoardGoal": true,
   "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS",
   "boardGoal": { "type": "TARGET_LINE_POSITIONS", "targets": { "pin-a": 0.5, "pin-b": 0.75 } }
+}
+
+#### Option F: When `"primitive": "NODE_TREE_BUILDER"`
+// Mode 1: Prime Factor Tree ("layoutMode": "FACTOR_TREE", order-independent)
+"config": {
+  "layoutMode": "FACTOR_TREE",
+  "treeLabel": "Factor 24 into Primes",
+  "rootValue": 24
+},
+"referee": {
+  "requiresBoardGoal": true,
+  "strikeScaffoldAction": "SHOW_TREE_SPLIT_HINT",
+  "misconceptionTriggers": [
+    {
+      "id": "composite-left",
+      "when": { "type": "COMPOSITE_LEAF_LEFT" },
+      "fallbackSpeech": "Look closely at the bottom numbers—can any of them still be split into smaller factors?",
+      "coachNote": "Keep Factoring Composites",
+      "visualAction": "NONE"
+    }
+  ],
+  "boardGoal": { "type": "VALID_PRIME_FACTORIZATION" }
+}
+// Mode 2: Concept Tree ("layoutMode": "CONCEPT_TREE")
+"config": {
+  "layoutMode": "CONCEPT_TREE",
+  "treeLabel": "Parts of a Sentence",
+  "rootLabel": "Sentence",
+  "rootEmoji": "📝",
+  "availableNodes": [
+    { "id": "subj", "label": "Subject", "emoji": "🧑" },
+    { "id": "pred", "label": "Predicate", "emoji": "🏃" }
+  ]
+},
+"referee": {
+  "requiresBoardGoal": true,
+  "strikeScaffoldAction": "SHOW_TREE_SPLIT_HINT",
+  "boardGoal": { "type": "TARGET_LEAF_SET", "expectedLeafIds": ["subj", "pred"] }
+}
+
+#### Option G: When `"primitive": "HOTSPOT_CANVAS"`
+// Allowed templateId -> exact anchorId allowlists:
+// - "coordinate-quadrant": ["origin", "x-axis", "y-axis", "pt-2-3", "pt-3-2", "pt-4-1", "pt-1-4"]
+// - "us-colonies-regions": ["new-england", "middle-colonies", "southern-colonies", "appalachian-mountains", "atlantic-ocean"]
+// - "plant-cell": ["cell-wall", "cell-membrane", "nucleus", "chloroplast", "vacuole", "cytoplasm"]
+"config": {
+  "templateId": "coordinate-quadrant",
+  "canvasLabel": "Coordinate Quadrant Grid",
+  "labels": [
+    { "id": "lbl-2-3", "text": "(2, 3)", "emoji": "⭐" },
+    { "id": "lbl-3-2", "text": "(3, 2)", "emoji": "🪐" }
+  ],
+  "extraAnchorIds": ["origin"]
+},
+"referee": {
+  "requiresBoardGoal": true,
+  "strikeScaffoldAction": "HIGHLIGHT_UNMATCHED_PINS",
+  "misconceptionTriggers": [
+    {
+      "id": "swapped-xy",
+      "when": { "type": "LABEL_ON_ANCHOR", "labelId": "lbl-2-3", "anchorId": "pt-3-2" },
+      "fallbackSpeech": "Careful! Remember to walk along the bottom X-axis first, then climb up the Y-axis!",
+      "coachNote": "Walk X Before Climbing Y",
+      "visualAction": "NONE"
+    }
+  ],
+  "boardGoal": { "type": "ALL_PINS_MATCHED", "matches": { "pt-2-3": "lbl-2-3", "pt-3-2": "lbl-3-2" } }
 }
 
 ---

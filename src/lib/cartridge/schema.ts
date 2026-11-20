@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  HOTSPOT_TEMPLATE_IDS,
+  HOTSPOT_TEMPLATES,
+  isValidAnchorForTemplate,
+} from "./hotspotTemplates";
 
 /**
  * Visual actions that the Host Console / Tier-1 Primitives can execute
@@ -17,6 +22,8 @@ export const VisualActionTypeSchema = z.enum([
   "FIX_MATH_BOT_WHITEBOARD",
   "HIGHLIGHT_MISPLACED_ITEMS",
   "SHOW_SEQUENCE_HINTS",
+  "SHOW_TREE_SPLIT_HINT",
+  "HIGHLIGHT_UNMATCHED_PINS",
   "ADVANCE_STAGE",
 ]);
 
@@ -109,6 +116,34 @@ export const TrapCardSchema = z.object({
 
 export type TrapCard = z.infer<typeof TrapCardSchema>;
 
+export const MasteryCheckOptionSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  isCorrect: z.boolean(),
+  trapId: z.string().min(1).optional(),
+});
+
+export type MasteryCheckOption = z.infer<typeof MasteryCheckOptionSchema>;
+
+export const MasteryCheckSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("OPEN_SOCRATIC"),
+  }),
+  z.object({
+    type: z.literal("MULTIPLE_CHOICE"),
+    options: z.array(MasteryCheckOptionSchema).min(2).max(4),
+  }),
+  z.object({
+    type: z.literal("SHORT_INPUT"),
+    placeholder: z.string().optional(),
+    acceptedValues: z.array(z.string().min(1)).min(1),
+    numericEquivalent: z.number().optional(),
+    escalateToLLMOnMiss: z.boolean().default(true),
+  }),
+]);
+
+export type MasteryCheck = z.infer<typeof MasteryCheckSchema>;
+
 export const StagePlaybookSchema = z.object({
   initialSpeech: z.string().min(1),
   coachNote: z.string().min(1).default("Socratic Coaching"),
@@ -124,6 +159,8 @@ export const StagePlaybookSchema = z.object({
   onBoardSolvedCoachNote: z.string().optional(),
   /** Bucket 4: What true conceptual understanding sounds like */
   masteryVibe: z.string().min(1),
+  /** Optional deterministic Key 2 mode (defaults to OPEN_SOCRATIC) */
+  masteryCheck: MasteryCheckSchema.default({ type: "OPEN_SOCRATIC" }),
   masteryCelebrationSpeech: z.string().min(1),
   masteryVisualAction: VisualActionTypeSchema.default("ADVANCE_STAGE"),
   masteryAdvanceStage: z.boolean().default(true),
@@ -546,6 +583,136 @@ export const SequenceTrackStageSchema = z.object({
 export type SequenceTrackStage = z.infer<typeof SequenceTrackStageSchema>;
 
 // ============================================================================
+// Primitive 6: NODE_TREE_BUILDER (FACTOR_TREE & CONCEPT_TREE)
+// ============================================================================
+
+export const NodeTreeConceptItemSchema = z.object({
+  id: z.string().min(1),
+  label: z.string().min(1),
+  emoji: z.string().optional(),
+  subtitle: z.string().optional(),
+});
+
+export type NodeTreeConceptItem = z.infer<typeof NodeTreeConceptItemSchema>;
+
+export const NodeTreeConfigSchema = z.discriminatedUnion("layoutMode", [
+  z.object({
+    layoutMode: z.literal("FACTOR_TREE"),
+    treeLabel: z.string().min(1).default("Prime Factor Tree"),
+    rootValue: z.number().int().min(4).max(999),
+  }),
+  z.object({
+    layoutMode: z.literal("CONCEPT_TREE"),
+    treeLabel: z.string().min(1).default("Concept Tree"),
+    rootLabel: z.string().min(1),
+    rootEmoji: z.string().optional(),
+    availableNodes: z.array(NodeTreeConceptItemSchema).min(2).max(16),
+  }),
+]);
+
+export const NodeTreeMisconceptionTriggerSchema = z.object({
+  id: z.string().min(1),
+  when: z.discriminatedUnion("type", [
+    z.object({
+      type: z.literal("COMPOSITE_LEAF_LEFT"),
+    }),
+    z.object({
+      type: z.literal("CONCEPT_LEAF_MISSING"),
+      nodeId: z.string().min(1),
+    }),
+  ]),
+  fallbackSpeech: z.string().min(1),
+  coachNote: z.string().min(1),
+  visualAction: VisualActionTypeSchema.default("NONE"),
+});
+
+export const NodeTreeBoardGoalSchema = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("VALID_PRIME_FACTORIZATION"),
+  }),
+  z.object({
+    type: z.literal("TARGET_LEAF_SET"),
+    expectedLeafIds: z.array(z.string().min(1)).min(1),
+  }),
+]);
+
+export const NodeTreeBuilderStageSchema = z.object({
+  id: z.string().min(1),
+  stageNumber: z.number().int().min(1),
+  tabLabel: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  primitive: z.literal("NODE_TREE_BUILDER"),
+  theme: ThemeTokensSchema,
+  config: NodeTreeConfigSchema,
+  referee: z.object({
+    requiresBoardGoal: z.boolean().default(true),
+    misconceptionTriggers: z
+      .array(NodeTreeMisconceptionTriggerSchema)
+      .default([]),
+    boardGoal: NodeTreeBoardGoalSchema,
+    strikeScaffoldAction: VisualActionTypeSchema.default("SHOW_TREE_SPLIT_HINT"),
+  }),
+  playbook: StagePlaybookSchema,
+});
+
+export type NodeTreeBuilderStage = z.infer<typeof NodeTreeBuilderStageSchema>;
+
+// ============================================================================
+// Primitive 7: HOTSPOT_CANVAS (Curated Built-In Diagram Templates)
+// ============================================================================
+
+export const HotspotLabelSchema = z.object({
+  id: z.string().min(1),
+  text: z.string().min(1),
+  emoji: z.string().optional(),
+});
+
+export type HotspotLabel = z.infer<typeof HotspotLabelSchema>;
+
+export const HotspotMisconceptionTriggerSchema = z.object({
+  id: z.string().min(1),
+  when: z.object({
+    type: z.literal("LABEL_ON_ANCHOR"),
+    labelId: z.string().min(1),
+    anchorId: z.string().min(1),
+  }),
+  fallbackSpeech: z.string().min(1),
+  coachNote: z.string().min(1),
+  visualAction: VisualActionTypeSchema.default("NONE"),
+});
+
+export const HotspotCanvasStageSchema = z.object({
+  id: z.string().min(1),
+  stageNumber: z.number().int().min(1),
+  tabLabel: z.string().min(1),
+  title: z.string().min(1),
+  subtitle: z.string().min(1),
+  primitive: z.literal("HOTSPOT_CANVAS"),
+  theme: ThemeTokensSchema,
+  config: z.object({
+    templateId: z.enum(HOTSPOT_TEMPLATE_IDS),
+    canvasLabel: z.string().min(1).default("Interactive Diagram"),
+    labels: z.array(HotspotLabelSchema).min(1).max(12),
+    extraAnchorIds: z.array(z.string().min(1)).optional(),
+  }),
+  referee: z.object({
+    requiresBoardGoal: z.boolean().default(true),
+    misconceptionTriggers: z
+      .array(HotspotMisconceptionTriggerSchema)
+      .default([]),
+    boardGoal: z.object({
+      type: z.literal("ALL_PINS_MATCHED"),
+      matches: z.record(z.string(), z.string().min(1)),
+    }),
+    strikeScaffoldAction: VisualActionTypeSchema.default("HIGHLIGHT_UNMATCHED_PINS"),
+  }),
+  playbook: StagePlaybookSchema,
+});
+
+export type HotspotCanvasStage = z.infer<typeof HotspotCanvasStageSchema>;
+
+// ============================================================================
 // Unified Stage & Cartridge Schemas
 // ============================================================================
 
@@ -555,6 +722,8 @@ export const StageSpecSchema = z.discriminatedUnion("primitive", [
   BossWhiteboardStageSchema,
   BucketClassifierStageSchema,
   SequenceTrackStageSchema,
+  NodeTreeBuilderStageSchema,
+  HotspotCanvasStageSchema,
 ]);
 
 export type StageSpec = z.infer<typeof StageSpecSchema>;
@@ -610,12 +779,36 @@ export interface SequenceTrackBoardState {
   showSequenceHints: boolean;
 }
 
+export interface FactorTreeNode {
+  id: string;
+  value: number;
+  children?: [string, string];
+}
+
+export interface NodeTreeBoardState {
+  primitive: "NODE_TREE_BUILDER";
+  nodes: Record<string, FactorTreeNode>;
+  rootId: string;
+  conceptParents: Record<string, string>;
+  selectedNodeId: string | null;
+  showTreeHint: boolean;
+}
+
+export interface HotspotCanvasBoardState {
+  primitive: "HOTSPOT_CANVAS";
+  placements: Record<string, string>;
+  selectedLabelId: string | null;
+  highlightUnmatched: boolean;
+}
+
 export type PrimitiveBoardState =
   | RadialTableBoardState
   | FractionBarBoardState
   | BossWhiteboardBoardState
   | BucketClassifierBoardState
-  | SequenceTrackBoardState;
+  | SequenceTrackBoardState
+  | NodeTreeBoardState
+  | HotspotCanvasBoardState;
 
 export type CircuitBreakerEvent =
   | "NONE"
@@ -765,6 +958,16 @@ function canPartitionEqual(values: number[], numBuckets: number): boolean {
   };
 
   return dfs(0);
+}
+
+export function isPrimeNumber(n: number): boolean {
+  if (!Number.isInteger(n) || n < 2) return false;
+  if (n === 2) return true;
+  if (n % 2 === 0) return false;
+  for (let i = 3; i * i <= n; i += 2) {
+    if (n % i === 0) return false;
+  }
+  return true;
 }
 
 /**
@@ -985,6 +1188,116 @@ function validateCartridgeMath(cartridge: TutorCartridge): string[] {
           }
         }
       }
+    } else if (stage.primitive === "NODE_TREE_BUILDER") {
+      const goal = stage.referee.boardGoal;
+      if (stage.config.layoutMode === "FACTOR_TREE") {
+        if (goal.type !== "VALID_PRIME_FACTORIZATION") {
+          errors.push(
+            `${prefix}: layoutMode "FACTOR_TREE" requires boardGoal.type="VALID_PRIME_FACTORIZATION".`
+          );
+        }
+        if (isPrimeNumber(stage.config.rootValue)) {
+          errors.push(
+            `${prefix}: FACTOR_TREE rootValue (${stage.config.rootValue}) must be a composite number (>= 4) so it can be factored.`
+          );
+        }
+      } else if (stage.config.layoutMode === "CONCEPT_TREE") {
+        if (goal.type !== "TARGET_LEAF_SET") {
+          errors.push(
+            `${prefix}: layoutMode "CONCEPT_TREE" requires boardGoal.type="TARGET_LEAF_SET".`
+          );
+        } else {
+          const nodeIds = new Set(stage.config.availableNodes.map((n) => n.id));
+          for (const leafId of goal.expectedLeafIds) {
+            if (!nodeIds.has(leafId)) {
+              errors.push(
+                `${prefix}: TARGET_LEAF_SET references unknown concept node "${leafId}".`
+              );
+            }
+          }
+        }
+      }
+    } else if (stage.primitive === "HOTSPOT_CANVAS") {
+      const { templateId, labels, extraAnchorIds = [] } = stage.config;
+      const validList = HOTSPOT_TEMPLATES[templateId].anchorIds.join(", ");
+      const labelIds = new Set(labels.map((l) => l.id));
+      const matchEntries = Object.entries(stage.referee.boardGoal.matches);
+
+      if (matchEntries.length === 0) {
+        errors.push(
+          `${prefix}: HOTSPOT_CANVAS boardGoal.matches must map at least 1 anchorId to a labelId.`
+        );
+      }
+
+      const usedLabelIds = new Set<string>();
+      for (const [anchorId, labelId] of matchEntries) {
+        if (!isValidAnchorForTemplate(templateId, anchorId)) {
+          errors.push(
+            `${prefix}: anchorId "${anchorId}" is not valid for template "${templateId}" (allowed: ${validList}).`
+          );
+        }
+        if (!labelIds.has(labelId)) {
+          errors.push(
+            `${prefix}: boardGoal.matches references unknown labelId "${labelId}".`
+          );
+        }
+        if (usedLabelIds.has(labelId)) {
+          errors.push(
+            `${prefix}: labelId "${labelId}" is assigned to multiple anchors in boardGoal.matches.`
+          );
+        }
+        usedLabelIds.add(labelId);
+      }
+
+      for (const extraAnchor of extraAnchorIds) {
+        if (!isValidAnchorForTemplate(templateId, extraAnchor)) {
+          errors.push(
+            `${prefix}: extraAnchorIds contains "${extraAnchor}", which is not valid for template "${templateId}" (allowed: ${validList}).`
+          );
+        }
+      }
+
+      for (const trigger of stage.referee.misconceptionTriggers) {
+        if (!isValidAnchorForTemplate(templateId, trigger.when.anchorId)) {
+          errors.push(
+            `${prefix}: misconceptionTrigger "${trigger.id}" references invalid anchorId "${trigger.when.anchorId}" for template "${templateId}".`
+          );
+        }
+        if (!labelIds.has(trigger.when.labelId)) {
+          errors.push(
+            `${prefix}: misconceptionTrigger "${trigger.id}" references unknown labelId "${trigger.when.labelId}".`
+          );
+        }
+      }
+    }
+
+    // Key 2 deterministic masteryCheck validation
+    const masteryCheck = stage.playbook.masteryCheck;
+    if (masteryCheck.type === "MULTIPLE_CHOICE") {
+      const optionIds = new Set<string>();
+      const trapIds = new Set(
+        stage.playbook.trapCards
+          .map((t) => t.id)
+          .filter((id): id is string => Boolean(id))
+      );
+      if (!masteryCheck.options.some((opt) => opt.isCorrect)) {
+        errors.push(
+          `${prefix}: playbook.masteryCheck (MULTIPLE_CHOICE) must include at least one option with isCorrect=true.`
+        );
+      }
+      for (const opt of masteryCheck.options) {
+        if (optionIds.has(opt.id)) {
+          errors.push(
+            `${prefix}: playbook.masteryCheck contains duplicate option id "${opt.id}".`
+          );
+        }
+        optionIds.add(opt.id);
+        if (opt.trapId && !trapIds.has(opt.trapId)) {
+          errors.push(
+            `${prefix}: playbook.masteryCheck option "${opt.id}" references unknown trapId "${opt.trapId}".`
+          );
+        }
+      }
     }
   });
 
@@ -1094,6 +1407,36 @@ export function createInitialPrimitiveState(stage: StageSpec): PrimitiveBoardSta
         pinValues,
         selectedItemId: null,
         showSequenceHints: false,
+      };
+    }
+    case "NODE_TREE_BUILDER": {
+      if (stage.config.layoutMode === "FACTOR_TREE") {
+        return {
+          primitive: "NODE_TREE_BUILDER",
+          nodes: {
+            root: { id: "root", value: stage.config.rootValue },
+          },
+          rootId: "root",
+          conceptParents: {},
+          selectedNodeId: "root",
+          showTreeHint: false,
+        };
+      }
+      return {
+        primitive: "NODE_TREE_BUILDER",
+        nodes: {},
+        rootId: "root",
+        conceptParents: {},
+        selectedNodeId: null,
+        showTreeHint: false,
+      };
+    }
+    case "HOTSPOT_CANVAS": {
+      return {
+        primitive: "HOTSPOT_CANVAS",
+        placements: {},
+        selectedLabelId: null,
+        highlightUnmatched: false,
       };
     }
   }

@@ -5,6 +5,8 @@ import {
   BossWhiteboardBoardState,
   BucketClassifierBoardState,
   FractionBarBoardState,
+  HotspotCanvasBoardState,
+  NodeTreeBoardState,
   PrimitiveBoardState,
   RadialTableBoardState,
   SequenceTrackBoardState,
@@ -17,6 +19,8 @@ import { WaterBowlScene } from "@/components/scenes/WaterBowlScene";
 import { MathBotScene } from "@/components/scenes/MathBotScene";
 import { BucketClassifierScene } from "@/components/scenes/BucketClassifierScene";
 import { SequenceTrackScene } from "@/components/scenes/SequenceTrackScene";
+import { NodeTreeBuilderScene } from "@/components/scenes/NodeTreeBuilderScene";
+import { HotspotCanvasScene } from "@/components/scenes/HotspotCanvasScene";
 
 interface PrimitiveStageRendererProps {
   stage: StageSpec;
@@ -143,6 +147,40 @@ export function PrimitiveStageRenderer({
         hasCheckedBoard={hasCheckedBoard}
         update={(u) =>
           onUpdateState(u as Partial<SequenceTrackBoardState>)
+        }
+        onAction={onAction}
+      />
+    );
+  }
+
+  if (
+    stage.primitive === "NODE_TREE_BUILDER" &&
+    boardState.primitive === "NODE_TREE_BUILDER"
+  ) {
+    return (
+      <NodeTreeBuilderScene
+        stage={stage}
+        board={boardState}
+        referee={refereeResult}
+        hasCheckedBoard={hasCheckedBoard}
+        update={(u) => onUpdateState(u as Partial<NodeTreeBoardState>)}
+        onAction={onAction}
+      />
+    );
+  }
+
+  if (
+    stage.primitive === "HOTSPOT_CANVAS" &&
+    boardState.primitive === "HOTSPOT_CANVAS"
+  ) {
+    return (
+      <HotspotCanvasScene
+        stage={stage}
+        board={boardState}
+        referee={refereeResult}
+        hasCheckedBoard={hasCheckedBoard}
+        update={(u) =>
+          onUpdateState(u as Partial<HotspotCanvasBoardState>)
         }
         onAction={onAction}
       />

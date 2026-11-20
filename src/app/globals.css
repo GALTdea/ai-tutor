@@ -47,10 +47,12 @@
 }
 
 /* Tactile 3D button & block elevation */
-.tactile-card {
-  background: #ffffff;
-  border: 2px solid #e7e2d8;
-  box-shadow: 0 8px 0 #e7e2d8, 0 12px 24px rgba(15, 23, 42, 0.06);
+@layer components {
+  .tactile-card {
+    background: #ffffff;
+    border: 2px solid #e7e2d8;
+    box-shadow: 0 8px 0 #e7e2d8, 0 12px 24px rgba(15, 23, 42, 0.06);
+  }
 }
 
 .tactile-btn-primary {

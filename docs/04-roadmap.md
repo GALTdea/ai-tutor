@@ -123,11 +123,21 @@
   - [x] **5. Concise Authoring Prompt & Documentation Sync (`src/lib/cartridge/builderPrompt.ts`, `docs/05-cartridge-authoring-guide.md`):**
     - Update `CARTRIDGE_BUILDER_PROMPT` with a compact reference table for `visualPack` and the new primitives so external LLMs can generate modules across any theme or topic without prompt bloat.
 
-#### Phase 6B: `NODE_TREE_BUILDER` & `HOTSPOT_CANVAS` (Curated Built-In Diagram Templates)
+#### Phase 6A.5: 3-Mode Key 2 (`masteryCheck`), `Voice Silenced` Dock Ergonomics & `ISSUE-001` Grounding Fix ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-18)
 - **Recommended Model Tier:** 🧠 **Hydrogen / Argon (High)**
 - **Deliverables:**
-  - [ ] **Primitive 6 — `NODE_TREE_BUILDER` (`src/components/scenes/NodeTreeBuilderScene.tsx`):** Interactive branching factor/concept trees with `TARGET_LEAF_NODES` and `VALID_FACTORIZATION` referee goals.
-  - [ ] **Primitive 7 — `HOTSPOT_CANVAS` (`src/components/scenes/HotspotCanvasScene.tsx`):** Curated built-in SVG diagram templates (`"coordinate-quadrant"`, `"geometry-angles"`, `"plant-cell"`, `"solar-system"`, `"us-colonies-map"`) with documented `anchorId` pins and `ALL_PINS_MATCHED` referee goal.
+  - [x] **3-Mode `masteryCheck` Schema & Deterministic Key 2 Referee (`schema.ts`, `referee.ts`):** Added `OPEN_SOCRATIC | MULTIPLE_CHOICE | SHORT_INPUT` to `StagePlaybookSchema` (defaulting to `OPEN_SOCRATIC`), `evaluateKey2Deterministic()` with fraction/decimal normalizer, and `trapId` / `isCorrect` validation.
+  - [x] **Context-Aware `TutorDock` & Strike Parity (`TutorDock.tsx`, `page.tsx`):** Rendered Diagnostic Choice Pills for `MULTIPLE_CHOICE`, promoted an inline keyboard input bar for `SHORT_INPUT` or `Voice Silenced`, added deterministic `BOARD_SOLVED` bypass, and wired Key 2 wrong-attempt strikes to the 3-Strike Scaffold & Living Profile deficit logger.
+  - [x] **Resolved `ISSUE-001` Grounding & Header Pill (`referee.ts`, `builderPrompt.ts`, `page.tsx`, `06-issue-log.md`):** Added `[Screen Visuals: ...]` grounding notices for text-card primitives, updated `CARTRIDGE_BUILDER_PROMPT`, and fixed mid-word clipping on the top-bar cartridge switcher pill.
+
+#### Phase 6B: `NODE_TREE_BUILDER` & `HOTSPOT_CANVAS` (Curated Built-In Diagram Templates) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-19)
+- **Recommended Model Tier:** 🧠 **Hydrogen / Argon (High)**
+- **Deliverables:**
+  - [x] **Primitive 6 — `NODE_TREE_BUILDER` (`src/components/scenes/NodeTreeBuilderScene.tsx`, `schema.ts`, `referee.ts`):** Interactive branching `FACTOR_TREE` (with single-tap factor-pair pills and order-independent `VALID_PRIME_FACTORIZATION`) and `CONCEPT_TREE` (`TARGET_LEAF_SET`), plus `SHOW_TREE_SPLIT_HINT` 3-strike scaffold.
+  - [x] **Primitive 7 — `HOTSPOT_CANVAS` (`src/lib/cartridge/hotspotTemplates.ts`, `src/components/scenes/HotspotCanvasScene.tsx`, `schema.ts`, `referee.ts`):** Locked to 3 curated label-free vector templates (`"coordinate-quadrant"`, `"us-colonies-regions"`, `"plant-cell"`) with strict `anchorId` validation, `LABEL_ON_ANCHOR` misconception triggers, `ALL_PINS_MATCHED` referee goal, and `HIGHLIGHT_UNMATCHED_PINS` scaffold.
+  - [x] **Authoring Prompt & Documentation Sync (`builderPrompt.ts`, `docs/02`, `docs/04`, `docs/05`):** Updated the 7-primitive menu and exact `HOTSPOT_CANVAS` `anchorId` allowlists.
 
 #### Phase 6C: Community Module Registry & Pluggable Voice Adapters
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**

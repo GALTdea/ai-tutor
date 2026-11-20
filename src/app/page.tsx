@@ -12,6 +12,7 @@ import {
   VisualActionType,
 } from "@/lib/cartridge/schema";
 import {
+  evaluateKey2Deterministic,
   evaluateReferee,
   serializeStageStateForAI,
 } from "@/lib/cartridge/referee";
@@ -94,6 +95,14 @@ function applyVisualActionToBoard(
     if (action === "SHOW_SEQUENCE_HINTS") {
       return { ...prev, showSequenceHints: true };
     }
+  } else if (prev.primitive === "NODE_TREE_BUILDER") {
+    if (action === "SHOW_TREE_SPLIT_HINT") {
+      return { ...prev, showTreeHint: true };
+    }
+  } else if (prev.primitive === "HOTSPOT_CANVAS") {
+    if (action === "HIGHLIGHT_UNMATCHED_PINS") {
+      return { ...prev, highlightUnmatched: true };
+    }
   }
   return prev;
 }
@@ -157,6 +166,7 @@ export default function Home() {
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
   const [showKeyModal, setShowKeyModal] = useState(false);
+  const [triedOptionIds, setTriedOptionIds] = useState<string[]>([]);
   const [providerUsed, setProviderUsed] = useState<string>(
     "Director's Playbook Ready"
   );
@@ -214,6 +224,9 @@ export default function Home() {
 
   const tutorAbortRef = useRef<AbortController | null>(null);
   const voiceAbortRef = useRef<AbortController | null>(null);
+  const stageTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
   const audioCacheRef = useRef<Map<string, { blob: Blob; engine: string }>>(
     new Map()
   );
@@ -223,6 +236,7 @@ export default function Home() {
   const boardSolvedTriggeredRef = useRef(false);
   const consecutiveErrorsRef = useRef(0);
   const stageAttemptsRef = useRef(0);
+  const key2MissCountRef = useRef(0);
   const moduleHadThreeStrikesRef = useRef(false);
 
   // Latest-state refs so async callbacks never read stale closures
@@ -306,6 +320,10 @@ export default function Home() {
   };
 
   const abortInFlightRequestsAndAudio = () => {
+    if (stageTransitionTimerRef.current) {
+      clearTimeout(stageTransitionTimerRef.current);
+      stageTransitionTimerRef.current = null;
+    }
     if (tutorAbortRef.current) {
       tutorAbortRef.current.abort();
       tutorAbortRef.current = null;
@@ -631,7 +649,10 @@ export default function Home() {
   };
 
   // Applies a validated VisualAction or stage change onto PrimitiveBoardState
-  const applyTutorOutcome = (data: TutorTurnResponse) => {
+  const applyTutorOutcome = (
+    data: TutorTurnResponse,
+    options?: { chainNextStagePrompt?: boolean }
+  ) => {
     const cartridge = activeCartridgeRef.current;
     const currentStage = activeStageRef.current;
     const currentBoard = primitiveStateRef.current;
@@ -680,10 +701,39 @@ export default function Home() {
       boardSolvedTriggeredRef.current = false;
       consecutiveErrorsRef.current = 0;
       stageAttemptsRef.current = 0;
+      key2MissCountRef.current = 0;
       pendingActionsRef.current = [];
       setHasCheckedBoard(false);
+      setTriedOptionIds([]);
       setStageNumber(nextStageObj.stageNumber);
       setPrimitiveState(freshNextState);
+
+      // When advancing deterministically (e.g. Key 2 MULTIPLE_CHOICE / SHORT_INPUT),
+      // play the celebration beat briefly and then transition cleanly into the
+      // new stage's initialSpeech and coachNote.
+      if (options?.chainNextStagePrompt) {
+        const delayMs = isVoiceMutedRef.current ? 1100 : 2400;
+        stageTransitionTimerRef.current = setTimeout(() => {
+          stageTransitionTimerRef.current = null;
+          if (
+            activeCartridgeRef.current.manifest.id !== cartridge.manifest.id ||
+            stageNumberRef.current !== nextStageObj.stageNumber
+          ) {
+            return;
+          }
+          const nextSpeech = nextStageObj.playbook.initialSpeech;
+          const nextNote = nextStageObj.playbook.coachNote;
+          setCurrentSpeech(nextSpeech);
+          setCoachNote(nextNote);
+          const nextMsgs = [
+            ...messagesRef.current,
+            { role: "assistant" as const, content: nextSpeech },
+          ];
+          messagesRef.current = nextMsgs;
+          setMessages(nextMsgs);
+          speakText(nextSpeech);
+        }, delayMs);
+      }
     } else {
       if (isFinalStageMastered) {
         setJustCompletedModule(true);
@@ -808,6 +858,61 @@ export default function Home() {
   };
 
   /**
+   * Shared Strike & 3-Strike Scaffold handler used by both Key 1 (Check My Work)
+   * and deterministic Key 2 attempts (MULTIPLE_CHOICE / SHORT_INPUT) so
+   * 3-Strike Scaffolds and Living Profile deficits work identically in 0-LLM mode.
+   */
+  const recordStrikeAndCheckThreeStrikes = (currentStage: StageSpec): boolean => {
+    consecutiveErrorsRef.current += 1;
+    if (consecutiveErrorsRef.current >= 3) {
+      moduleHadThreeStrikesRef.current = true;
+      const updatedProfiles = recordThreeStrikeDeficit(
+        activeProfileIdRef.current,
+        activeCartridgeRef.current,
+        currentStage
+      );
+      setProfiles(updatedProfiles);
+
+      const scaffold = currentStage.referee.strikeScaffoldAction;
+      if (scaffold !== "NONE") {
+        setPrimitiveState((prev) => {
+          const next = applyVisualActionToBoard(prev, scaffold);
+          primitiveStateRef.current = next;
+          return next;
+        });
+      }
+      return true;
+    }
+    return false;
+  };
+
+  /**
+   * Delivers a 0ms deterministic tutor turn locally (used for Key 2 MULTIPLE_CHOICE,
+   * SHORT_INPUT, and deterministic BOARD_SOLVED prompts).
+   */
+  const deliverDeterministicTurn = (
+    outcome: TutorTurnResponse,
+    userTranscript?: string
+  ) => {
+    abortInFlightRequestsAndAudio();
+    const updatedMessages = [...messagesRef.current];
+    if (userTranscript) {
+      updatedMessages.push({ role: "user", content: userTranscript });
+    }
+    updatedMessages.push({ role: "assistant", content: outcome.speech });
+    messagesRef.current = updatedMessages;
+    setMessages(updatedMessages);
+
+    stageAttemptsRef.current += 1;
+    setCurrentSpeech(outcome.speech);
+    setCoachNote(outcome.coachNote);
+    setProviderUsed("0ms Deterministic Referee");
+
+    speakText(outcome.speech);
+    applyTutorOutcome(outcome, { chainNextStagePrompt: true });
+  };
+
+  /**
    * Explicit "Check My Work" Circuit Breaker:
    * Evaluates board state in 0ms, reveals the referee badge, increments the
    * 3-Strike counter if incomplete/misconception, and triggers the AI tutor.
@@ -832,26 +937,41 @@ export default function Home() {
         boardSolvedTriggeredRef.current = true;
         breakerEvent = "BOARD_SOLVED";
       }
-    } else {
-      consecutiveErrorsRef.current += 1;
-      if (consecutiveErrorsRef.current >= 3) {
-        breakerEvent = "THREE_STRIKES";
-        moduleHadThreeStrikesRef.current = true;
-        const updatedProfiles = recordThreeStrikeDeficit(
-          activeProfileIdRef.current,
-          activeCartridgeRef.current,
-          currentStage
-        );
-        setProfiles(updatedProfiles);
 
-        const scaffold = currentStage.referee.strikeScaffoldAction;
-        if (scaffold !== "NONE") {
-          setPrimitiveState((prev) => {
-            const next = applyVisualActionToBoard(prev, scaffold);
-            primitiveStateRef.current = next;
-            return next;
-          });
-        }
+      // When Key 2 uses MULTIPLE_CHOICE or SHORT_INPUT, display/speak the authored
+      // onBoardSolvedSpeech deterministically so the question matches the UI controls.
+      if (currentStage.playbook.masteryCheck.type !== "OPEN_SOCRATIC") {
+        const promptSpeech =
+          latestReferee.bonusNudge?.speech ??
+          currentStage.playbook.onBoardSolvedSpeech;
+        const promptNote =
+          latestReferee.bonusNudge?.coachNote ??
+          currentStage.playbook.onBoardSolvedCoachNote ??
+          currentStage.playbook.coachNote;
+        const promptAction = latestReferee.bonusNudge
+          ? "NONE"
+          : currentStage.playbook.onBoardSolvedVisualAction;
+
+        const checkSummary =
+          queuedActions.length > 0
+            ? `[Check My Board — Recent actions: ${queuedActions.join(" -> ")}]`
+            : undefined;
+
+        deliverDeterministicTurn(
+          {
+            speech: promptSpeech,
+            stage: currentStage.stageNumber,
+            visualAction: promptAction,
+            coachNote: promptNote,
+          },
+          checkSummary
+        );
+        return;
+      }
+    } else {
+      const hitThreeStrikes = recordStrikeAndCheckThreeStrikes(currentStage);
+      if (hitThreeStrikes) {
+        breakerEvent = "THREE_STRIKES";
       }
     }
 
@@ -884,7 +1004,93 @@ export default function Home() {
     sendTutorTurn(helpContext, "NONE");
   };
 
+  const applyKey2DeterministicOutcome = (
+    currentStage: StageSpec,
+    outcome: ReturnType<typeof evaluateKey2Deterministic>,
+    transcript: string
+  ) => {
+    const cartridge = activeCartridgeRef.current;
+    const totalStages = cartridge.stages.length;
+    const nextStage = outcome.advanceStage
+      ? Math.min(currentStage.stageNumber + 1, totalStages)
+      : currentStage.stageNumber;
+
+    if (outcome.passed) {
+      consecutiveErrorsRef.current = 0;
+      key2MissCountRef.current = 0;
+      deliverDeterministicTurn(
+        {
+          speech: outcome.speech,
+          stage: nextStage,
+          visualAction: outcome.visualAction,
+          celebrate: outcome.celebrate,
+          coachNote: outcome.coachNote,
+        },
+        transcript
+      );
+    } else {
+      key2MissCountRef.current += 1;
+      recordStrikeAndCheckThreeStrikes(currentStage);
+      deliverDeterministicTurn(
+        {
+          speech: outcome.speech,
+          stage: currentStage.stageNumber,
+          visualAction: outcome.visualAction,
+          coachNote: outcome.coachNote,
+        },
+        transcript
+      );
+    }
+  };
+
+  const handleSelectMasteryOption = (optionId: string) => {
+    const currentStage = activeStageRef.current;
+    const check = currentStage.playbook.masteryCheck;
+    const opt =
+      check.type === "MULTIPLE_CHOICE"
+        ? check.options.find((o) => o.id === optionId)
+        : undefined;
+    const transcript = `[Selected choice: "${opt?.label || optionId}"]`;
+
+    const outcome = evaluateKey2Deterministic(
+      currentStage,
+      { optionId },
+      key2MissCountRef.current
+    );
+
+    if (!outcome.passed) {
+      setTriedOptionIds((prev) =>
+        prev.includes(optionId) ? prev : [...prev, optionId]
+      );
+    }
+
+    // MULTIPLE_CHOICE option clicks are always handled deterministically
+    applyKey2DeterministicOutcome(currentStage, outcome, transcript);
+  };
+
   const handleImmediateStudentInput = (inputText: string) => {
+    const currentStage = activeStageRef.current;
+    const currentBoard = primitiveStateRef.current;
+    const latestReferee = evaluateReferee(currentStage, currentBoard);
+    const key2Active =
+      (!latestReferee.requiresBoardGoal || latestReferee.boardGoalReached) &&
+      !latestReferee.activeMisconception;
+
+    if (
+      key2Active &&
+      currentStage.playbook.masteryCheck.type !== "OPEN_SOCRATIC"
+    ) {
+      const outcome = evaluateKey2Deterministic(
+        currentStage,
+        { text: inputText },
+        key2MissCountRef.current
+      );
+      if (outcome.handled) {
+        applyKey2DeterministicOutcome(currentStage, outcome, inputText);
+        return;
+      }
+    }
+
     const queuedActions = pendingActionsRef.current.splice(0);
     const combinedInput =
       queuedActions.length > 0 && !inputText.startsWith("[Student action")
@@ -899,6 +1105,11 @@ export default function Home() {
     setPrimitiveState((prev) => {
       const next = { ...prev, ...partial } as PrimitiveBoardState;
       primitiveStateRef.current = next;
+      const latest = evaluateReferee(activeStageRef.current, next);
+      if (!latest.boardGoalReached) {
+        setTriedOptionIds([]);
+        key2MissCountRef.current = 0;
+      }
       return next;
     });
   };
@@ -908,6 +1119,7 @@ export default function Home() {
     boardSolvedTriggeredRef.current = false;
     consecutiveErrorsRef.current = 0;
     stageAttemptsRef.current = 0;
+    key2MissCountRef.current = 0;
     if (
       cartridge.manifest.id !== activeCartridgeRef.current.manifest.id ||
       targetStageNum === cartridge.stages[0].stageNumber
@@ -915,6 +1127,7 @@ export default function Home() {
       moduleHadThreeStrikesRef.current = false;
     }
     setHasCheckedBoard(false);
+    setTriedOptionIds([]);
     setJustCompletedModule(false);
     abortInFlightRequestsAndAudio();
 
@@ -993,19 +1206,21 @@ export default function Home() {
                     ? "Oranges"
                     : cartridge.manifest.id === "bars"
                       ? "Bars"
-                      : cartridge.manifest.title.split(":")[0].slice(0, 14);
+                      : cartridge.manifest.title.split(":")[0].trim();
                 return (
                   <button
                     key={cartridge.manifest.id}
+                    title={cartridge.manifest.title}
                     onClick={() =>
                       resetToStage(cartridge, cartridge.stages[0].stageNumber)
                     }
-                    className={`rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${isSelected
+                    className={`flex items-center gap-1 max-w-[185px] rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${isSelected
                       ? "bg-indigo-500 text-white shadow-sm"
                       : "text-slate-400 hover:text-slate-600"
                       }`}
                   >
-                    {cartridge.manifest.icon} {shortLabel}
+                    <span className="shrink-0">{cartridge.manifest.icon}</span>
+                    <span className="truncate">{shortLabel}</span>
                   </button>
                 );
               })}
@@ -1164,6 +1379,14 @@ export default function Home() {
           interim={interimText}
           muted={isVoiceMuted}
           showCheckBoardButton={true}
+          masteryCheck={activeStage.playbook.masteryCheck}
+          key2Ready={
+            !refereeResult.activeMisconception &&
+            (!refereeResult.requiresBoardGoal ||
+              (refereeResult.boardGoalReached && hasCheckedBoard))
+          }
+          triedOptionIds={triedOptionIds}
+          onSelectOption={handleSelectMasteryOption}
           onToggleMute={handleToggleVoiceMute}
           onCheckBoard={handleCheckMyBoard}
           onHelp={handleRequestHelp}

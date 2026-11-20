@@ -58,8 +58,12 @@ Children need quiet focus while manipulating objects on screen—without unsolic
      - Speaks into the mic / types a message.
 2. **The 3-Strike Rule (`consecutiveBoardErrors >= 3`):**
    - If the student clicks **"Check My Work"** 3 times with an incomplete/incorrect board on the same stage, the Host Console automatically activates the stage primitive's visual scaffold (e.g., showing the alignment wire, comparison bar, or knife hint) and stamps `[CIRCUIT BREAKER: 3_STRIKES_REACHED — Visual scaffold revealed; switch explanation strategy]` into the tutor prompt.
-3. **The Two-Key Progression Gate:**
+3. **The Two-Key Progression Gate (3-Mode Key 2):**
    - The Host Console rejects `"ADVANCE_STAGE"` unless `refereeResult.boardGoalReached === true` (or `requiresBoardGoal: false` for verbal-only stages).
+   - Once Key 1 is satisfied, `playbook.masteryCheck` supports three Key 2 assessment modes:
+     - `OPEN_SOCRATIC` *(default)*: Live LLM (or scripted fallback) evaluates the student's open explanation against `masteryVibe`.
+     - `MULTIPLE_CHOICE`: Renders 2–4 Diagnostic Hinge choice pills in `TutorDock`; wrong options map via `trapId` to `playbook.trapCards[]` at `0ms` / `$0` token cost and increment the stage's strike counter.
+     - `SHORT_INPUT`: Renders an inline keyboard input bar graded deterministically against `acceptedValues` and `numericEquivalent` (fraction/decimal normalizer), with optional LLM escalation on genuine questions or 2nd misses.
 
 ### 2.2 The Director's Playbook & Just-in-Time Stage Injection (`src/lib/cartridge/promptBuilder.ts`)
 Instead of brittle `if-else` speech trees and `subMilestones`, each stage provides a **Director's Playbook** that is injected **just-in-time** (the LLM only sees the active stage's playbook so it never leaks or jumps ahead to future stages):
@@ -197,5 +201,5 @@ To give creators visual freedom without risking unreadable hex color contrast or
 | **3** | `BOSS_ERROR_WHITEBOARD` | Boss character whiteboard with `flawedEquation` / `fixedEquation` + optional `pieceA`/`pieceB` proof | `ERROR_WHITEBOARD_FIXED` | Debugging math equations, science claims, grammar or history misconceptions |
 | **4** | `BUCKET_CLASSIFIER` | `2..4` category buckets + draggable labeled/emoji cards from a deck | `EXACT_BUCKET_ITEMS` | Prime vs. composite, parts of speech, states of matter, polygon/taxonomy sorting |
 | **5** | `SEQUENCE_TRACK` | `layoutMode: "TIMELINE_RAIL"` (discrete ordered slots) OR `"NUMBER_LINE"` (`min`, `max`, `step` axis) | `EXACT_SEQUENCE_ORDER`, `TARGET_LINE_POSITIONS` | Number lines (fractions/decimals/negatives), order of operations, historical timelines, cycles |
-| **6** | `NODE_TREE_BUILDER` | Root concept/number split interactively into child branches until leaves reach terminal state | `TARGET_LEAF_NODES`, `VALID_FACTORIZATION` | Prime factor trees, exponents, probability trees, taxonomy/sentence diagrams |
-| **7** | `HOTSPOT_CANVAS` | Curated built-in diagram template (`templateId`) with documented semantic `anchorId` drop pins | `ALL_PINS_MATCHED` | Coordinate quadrant, geometry angle diagrams, plant cell, solar system, colonial maps |
+| **6** | `NODE_TREE_BUILDER` | `FACTOR_TREE` (tappable factor pairs) OR `CONCEPT_TREE` (branching concept chips) | `VALID_PRIME_FACTORIZATION`, `TARGET_LEAF_SET` | Prime factor trees (order-independent), sentence/taxonomy trees |
+| **7** | `HOTSPOT_CANVAS` | Curated SVG templates (`coordinate-quadrant`, `us-colonies-regions`, `plant-cell`) with strict `anchorId` allowlists | `ALL_PINS_MATCHED` | Coordinate graphing `(x, y)` vs `(y, x)`, colonial regions, plant cell anatomy |

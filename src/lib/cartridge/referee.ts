@@ -1,3 +1,4 @@
+import { HOTSPOT_TEMPLATES } from "./hotspotTemplates";
 import {
   BossWhiteboardBoardState,
   BossWhiteboardStage,
@@ -5,6 +6,11 @@ import {
   BucketClassifierStage,
   FractionBarBoardState,
   FractionBarStage,
+  HotspotCanvasBoardState,
+  HotspotCanvasStage,
+  isPrimeNumber,
+  NodeTreeBoardState,
+  NodeTreeBuilderStage,
   PrimitiveBoardState,
   RadialPiece,
   RadialSortingStage,
@@ -515,6 +521,18 @@ export function evaluateReferee(
   ) {
     return evaluateSequenceTrackReferee(stage, boardState);
   }
+  if (
+    stage.primitive === "NODE_TREE_BUILDER" &&
+    boardState.primitive === "NODE_TREE_BUILDER"
+  ) {
+    return evaluateNodeTreeReferee(stage, boardState);
+  }
+  if (
+    stage.primitive === "HOTSPOT_CANVAS" &&
+    boardState.primitive === "HOTSPOT_CANVAS"
+  ) {
+    return evaluateHotspotCanvasReferee(stage, boardState);
+  }
 
   return {
     boardGoalReached: false,
@@ -523,6 +541,204 @@ export function evaluateReferee(
     bonusNudge: null,
     isAsymmetricSolved: false,
     statusLabel: "STATE_MISMATCH",
+  };
+}
+
+// ============================================================================
+// Node Tree Builder Referee (FACTOR_TREE & CONCEPT_TREE)
+// ============================================================================
+
+function getCanonicalPrimeFactors(n: number): number[] {
+  const factors: number[] = [];
+  let rem = n;
+  let d = 2;
+  while (d * d <= rem) {
+    while (rem % d === 0) {
+      factors.push(d);
+      rem /= d;
+    }
+    d += d === 2 ? 1 : 2;
+  }
+  if (rem > 1) factors.push(rem);
+  return factors;
+}
+
+export function inspectFactorTree(board: NodeTreeBoardState): {
+  leaves: number[];
+  allProductsValid: boolean;
+  hasCompositeLeaf: boolean;
+  splits: string[];
+} {
+  const leaves: number[] = [];
+  const splits: string[] = [];
+  let allProductsValid = true;
+  const visited = new Set<string>();
+
+  const walk = (nodeId: string) => {
+    if (visited.has(nodeId)) {
+      allProductsValid = false;
+      return;
+    }
+    visited.add(nodeId);
+    const node = board.nodes[nodeId];
+    if (!node) {
+      allProductsValid = false;
+      return;
+    }
+    if (!node.children) {
+      leaves.push(node.value);
+      return;
+    }
+    const [leftId, rightId] = node.children;
+    const left = board.nodes[leftId];
+    const right = board.nodes[rightId];
+    if (
+      !left ||
+      !right ||
+      left.value < 2 ||
+      right.value < 2 ||
+      left.value * right.value !== node.value
+    ) {
+      allProductsValid = false;
+    } else {
+      splits.push(`${node.value} -> ${left.value} x ${right.value}`);
+    }
+    walk(leftId);
+    walk(rightId);
+  };
+
+  walk(board.rootId);
+  const hasCompositeLeaf = leaves.some((v) => !isPrimeNumber(v));
+  return { leaves, allProductsValid, hasCompositeLeaf, splits };
+}
+
+function evaluateNodeTreeReferee(
+  stage: NodeTreeBuilderStage,
+  board: NodeTreeBoardState
+): RefereeResult {
+  let activeMisconception: MisconceptionMatch | null = null;
+  let boardGoalReached = false;
+
+  if (
+    stage.config.layoutMode === "FACTOR_TREE" &&
+    stage.referee.boardGoal.type === "VALID_PRIME_FACTORIZATION"
+  ) {
+    const { leaves, allProductsValid, hasCompositeLeaf } =
+      inspectFactorTree(board);
+    const hasStartedSplitting = Object.keys(board.nodes).length > 1;
+
+    for (const trigger of stage.referee.misconceptionTriggers) {
+      if (
+        trigger.when.type === "COMPOSITE_LEAF_LEFT" &&
+        hasStartedSplitting &&
+        hasCompositeLeaf
+      ) {
+        activeMisconception = {
+          id: trigger.id,
+          fallbackSpeech: trigger.fallbackSpeech,
+          coachNote: trigger.coachNote,
+          visualAction: trigger.visualAction,
+        };
+        break;
+      }
+    }
+
+    const expected = getCanonicalPrimeFactors(stage.config.rootValue);
+    const sortedLeaves = [...leaves].sort((a, b) => a - b);
+    boardGoalReached =
+      allProductsValid &&
+      !hasCompositeLeaf &&
+      sortedLeaves.length === expected.length &&
+      sortedLeaves.every((v, idx) => v === expected[idx]);
+  } else if (
+    stage.config.layoutMode === "CONCEPT_TREE" &&
+    stage.referee.boardGoal.type === "TARGET_LEAF_SET"
+  ) {
+    const placedIds = Object.keys(board.conceptParents);
+    const parentIds = new Set(Object.values(board.conceptParents));
+    const leafIds = placedIds.filter((id) => !parentIds.has(id));
+    const leafSet = new Set(leafIds);
+
+    for (const trigger of stage.referee.misconceptionTriggers) {
+      if (
+        trigger.when.type === "CONCEPT_LEAF_MISSING" &&
+        placedIds.length > 0 &&
+        !leafSet.has(trigger.when.nodeId)
+      ) {
+        activeMisconception = {
+          id: trigger.id,
+          fallbackSpeech: trigger.fallbackSpeech,
+          coachNote: trigger.coachNote,
+          visualAction: trigger.visualAction,
+        };
+        break;
+      }
+    }
+
+    const expected = stage.referee.boardGoal.expectedLeafIds;
+    const expectedSet = new Set(expected);
+    boardGoalReached =
+      leafSet.size === expectedSet.size &&
+      expected.every((id) => leafSet.has(id));
+  }
+
+  return {
+    boardGoalReached,
+    requiresBoardGoal: stage.referee.requiresBoardGoal,
+    activeMisconception,
+    bonusNudge: null,
+    isAsymmetricSolved: false,
+    statusLabel: activeMisconception
+      ? `MISCONCEPTION_ACTIVE (${activeMisconception.id})`
+      : boardGoalReached
+      ? "BOARD_SOLVED"
+      : "BOARD_INCOMPLETE",
+  };
+}
+
+// ============================================================================
+// Hotspot Canvas Referee
+// ============================================================================
+
+function evaluateHotspotCanvasReferee(
+  stage: HotspotCanvasStage,
+  board: HotspotCanvasBoardState
+): RefereeResult {
+  let activeMisconception: MisconceptionMatch | null = null;
+  for (const trigger of stage.referee.misconceptionTriggers) {
+    if (
+      board.placements[trigger.when.anchorId] === trigger.when.labelId
+    ) {
+      activeMisconception = {
+        id: trigger.id,
+        fallbackSpeech: trigger.fallbackSpeech,
+        coachNote: trigger.coachNote,
+        visualAction: trigger.visualAction,
+      };
+      break;
+    }
+  }
+
+  const matches = stage.referee.boardGoal.matches;
+  const allTargetsMatched = Object.entries(matches).every(
+    ([anchorId, labelId]) => board.placements[anchorId] === labelId
+  );
+  const noUnexpectedExtras = Object.entries(board.placements).every(
+    ([anchorId, labelId]) => !labelId || matches[anchorId] === labelId
+  );
+  const boardGoalReached = allTargetsMatched && noUnexpectedExtras;
+
+  return {
+    boardGoalReached,
+    requiresBoardGoal: stage.referee.requiresBoardGoal,
+    activeMisconception,
+    bonusNudge: null,
+    isAsymmetricSolved: false,
+    statusLabel: activeMisconception
+      ? `MISCONCEPTION_ACTIVE (${activeMisconception.id})`
+      : boardGoalReached
+      ? "BOARD_SOLVED"
+      : "BOARD_INCOMPLETE",
   };
 }
 
@@ -605,6 +821,10 @@ export function serializeStageStateForAI(
       lines.push(
         `- Student sliced ${stage.config.pieceA.label} into ${stage.config.pieceA.slicedCount}/${stage.config.pieceA.slicedDenominator} on screen: ${boardState.pieceSliced}`
       );
+    } else if (!stage.config.pieceB) {
+      lines.push(
+        `[Screen Visuals: Text/equation whiteboard only. No fraction bars or pie slices are displayed on this board—refer only to the text and equations shown.]`
+      );
     }
     lines.push(`- Whiteboard Fixed: ${boardState.fixed}`);
     return lines.join("\n");
@@ -631,6 +851,9 @@ export function serializeStageStateForAI(
         `- ${bucket.label}: ${inBucket.length > 0 ? inBucket.join(", ") : "empty"}`
       );
     }
+    lines.push(
+      `[Screen Visuals: Text-only category cards. No shaded bars, grids, or pie slices are displayed on this board—refer only to the numbers and labels printed on the cards.]`
+    );
     return lines.join("\n");
   }
 
@@ -662,5 +885,277 @@ export function serializeStageStateForAI(
     return lines.join("\n");
   }
 
+  if (
+    stage.primitive === "NODE_TREE_BUILDER" &&
+    boardState.primitive === "NODE_TREE_BUILDER"
+  ) {
+    if (stage.config.layoutMode === "FACTOR_TREE") {
+      const { leaves, splits } = inspectFactorTree(boardState);
+      return [
+        `- ${stage.config.treeLabel} (root = ${stage.config.rootValue})`,
+        `- Current splits: ${splits.length > 0 ? splits.join("; ") : "none yet (only root node)"}`,
+        `- Current bottom leaves: ${leaves.join(", ")}`,
+        `[Screen Visuals: Branching number factor tree. Refer to the node numbers and bottom leaves shown.]`,
+      ].join("\n");
+    }
+
+    const conceptConfig = stage.config;
+    const nodeById = new Map(conceptConfig.availableNodes.map((n) => [n.id, n]));
+    const placed = Object.entries(boardState.conceptParents).map(
+      ([childId, parentId]) => {
+        const childLabel = nodeById.get(childId)?.label || childId;
+        const parentLabel =
+          parentId === "root"
+            ? conceptConfig.rootLabel
+            : nodeById.get(parentId)?.label || parentId;
+        return `${parentLabel} -> ${childLabel}`;
+      }
+    );
+    return [
+      `- ${conceptConfig.treeLabel} (root = "${conceptConfig.rootLabel}")`,
+      `- Attached branches: ${placed.length > 0 ? placed.join("; ") : "none yet"}`,
+      `[Screen Visuals: Concept branching tree with labeled cards. Refer only to the node labels and branches shown.]`,
+    ].join("\n");
+  }
+
+  if (
+    stage.primitive === "HOTSPOT_CANVAS" &&
+    boardState.primitive === "HOTSPOT_CANVAS"
+  ) {
+    const template = HOTSPOT_TEMPLATES[stage.config.templateId];
+    const labelById = new Map(stage.config.labels.map((l) => [l.id, l.text]));
+    const activeAnchors = Array.from(
+      new Set([
+        ...Object.keys(stage.referee.boardGoal.matches),
+        ...(stage.config.extraAnchorIds ?? []),
+      ])
+    );
+    const lines = [
+      `- ${stage.config.canvasLabel} (template: ${template.title}):`,
+    ];
+    for (const anchorId of activeAnchors) {
+      const anchor = template.anchors[anchorId];
+      const placedLabelId = boardState.placements[anchorId];
+      const placedText = placedLabelId
+        ? labelById.get(placedLabelId) || placedLabelId
+        : "empty";
+      lines.push(
+        `  - Pin "${anchor?.description || anchorId}": ${placedText}`
+      );
+    }
+    lines.push(
+      `[Screen Visuals: Interactive vector diagram with drop pins and label chips. No pre-printed text labels appear on the diagram itself.]`
+    );
+    return lines.join("\n");
+  }
+
   return "- Board state unavailable";
+}
+
+// ============================================================================
+// Key 2 Deterministic Mastery Evaluator (MULTIPLE_CHOICE & SHORT_INPUT)
+// ============================================================================
+
+export interface Key2EvaluationResult {
+  handled: boolean;
+  passed: boolean;
+  speech: string;
+  visualAction: VisualActionType;
+  coachNote: string;
+  celebrate?: boolean;
+  advanceStage?: boolean;
+  triggeredTrapId?: string;
+}
+
+function normalizeShortAnswer(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s*\/\s*/g, "/")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * Parses decimals ("1", "0.75", "-1.5"), fractions ("4/4", "-1 / 2"),
+ * or mixed numbers ("1 1/4") safely without eval().
+ */
+export function parseNumericFractionOrDecimal(raw: string): number | null {
+  const cleaned = normalizeShortAnswer(raw);
+  if (!cleaned) return null;
+
+  // Mixed number: e.g. "1 1/4" or "-1 1/4"
+  const mixedMatch = cleaned.match(/^([+-]?\d+)\s+(\d+)\/(\d+)$/);
+  if (mixedMatch) {
+    const whole = Number(mixedMatch[1]);
+    const num = Number(mixedMatch[2]);
+    const den = Number(mixedMatch[3]);
+    if (den === 0 || Number.isNaN(whole) || Number.isNaN(num) || Number.isNaN(den)) {
+      return null;
+    }
+    const sign = whole < 0 || mixedMatch[1].startsWith("-") ? -1 : 1;
+    return sign * (Math.abs(whole) + num / den);
+  }
+
+  // Simple fraction: e.g. "4/4", "-3/4"
+  const fracMatch = cleaned.match(/^([+-]?\d+(?:\.\d+)?)\/([+-]?\d+(?:\.\d+)?)$/);
+  if (fracMatch) {
+    const num = Number(fracMatch[1]);
+    const den = Number(fracMatch[2]);
+    if (den === 0 || !Number.isFinite(num) || !Number.isFinite(den)) {
+      return null;
+    }
+    return num / den;
+  }
+
+  // Plain decimal / integer
+  if (/^[+-]?(?:\d+\.?\d*|\.\d+)$/.test(cleaned)) {
+    const val = Number(cleaned);
+    return Number.isFinite(val) ? val : null;
+  }
+
+  return null;
+}
+
+/**
+ * Evaluates Key 2 student responses deterministically when the active stage
+ * uses MULTIPLE_CHOICE or SHORT_INPUT.
+ */
+export function evaluateKey2Deterministic(
+  stage: StageSpec,
+  input: { optionId?: string; text?: string },
+  missCount: number = 0
+): Key2EvaluationResult {
+  const { playbook } = stage;
+  const check = playbook.masteryCheck;
+
+  if (check.type === "OPEN_SOCRATIC") {
+    return {
+      handled: false,
+      passed: false,
+      speech: "",
+      visualAction: "NONE",
+      coachNote: "",
+    };
+  }
+
+  if (check.type === "MULTIPLE_CHOICE") {
+    const byId = input.optionId
+      ? check.options.find((o) => o.id === input.optionId)
+      : undefined;
+    const normalizedText = input.text ? normalizeShortAnswer(input.text) : "";
+    const byLabel =
+      !byId && normalizedText
+        ? check.options.find(
+            (o) => normalizeShortAnswer(o.label) === normalizedText
+          )
+        : undefined;
+    const chosen = byId ?? byLabel;
+
+    // If the student typed a freeform question/comment (no optionId and didn't match an option label),
+    // allow /api/tutor to respond naturally instead of treating it as a broken click.
+    if (!input.optionId && !chosen) {
+      return {
+        handled: false,
+        passed: false,
+        speech: "",
+        visualAction: "NONE",
+        coachNote: "",
+      };
+    }
+
+    if (chosen?.isCorrect) {
+      return {
+        handled: true,
+        passed: true,
+        speech: playbook.masteryCelebrationSpeech,
+        visualAction: playbook.masteryVisualAction,
+        coachNote: playbook.masteryCoachNote,
+        celebrate: playbook.masteryCelebrate,
+        advanceStage: playbook.masteryAdvanceStage,
+      };
+    }
+
+    // Safeguard: MULTIPLE_CHOICE option clicks ALWAYS return handled: true
+    const matchedTrap =
+      (chosen?.trapId
+        ? playbook.trapCards.find((t) => t.id === chosen.trapId)
+        : undefined) ?? playbook.trapCards[0];
+
+    return {
+      handled: true,
+      passed: false,
+      speech:
+        matchedTrap?.teacherMove ??
+        "Not quite! Take another look at the board and try a different choice.",
+      visualAction: matchedTrap?.visualAction ?? "NONE",
+      coachNote: matchedTrap ? "Diagnostic Trap Hint" : "Try Another Choice",
+      triggeredTrapId: matchedTrap?.id ?? chosen?.trapId,
+    };
+  }
+
+  // SHORT_INPUT
+  const rawText = (input.text ?? "").trim();
+  const normalized = normalizeShortAnswer(rawText);
+  if (!normalized) {
+    return {
+      handled: false,
+      passed: false,
+      speech: "",
+      visualAction: "NONE",
+      coachNote: "",
+    };
+  }
+
+  const matchesAccepted = check.acceptedValues.some(
+    (v) => normalizeShortAnswer(v) === normalized
+  );
+  const parsedNumeric = parseNumericFractionOrDecimal(rawText);
+  const matchesNumeric =
+    check.numericEquivalent !== undefined &&
+    parsedNumeric !== null &&
+    Math.abs(parsedNumeric - check.numericEquivalent) <= LINE_TOLERANCE;
+
+  if (matchesAccepted || matchesNumeric) {
+    return {
+      handled: true,
+      passed: true,
+      speech: playbook.masteryCelebrationSpeech,
+      visualAction: playbook.masteryVisualAction,
+      coachNote: playbook.masteryCoachNote,
+      celebrate: playbook.masteryCelebrate,
+      advanceStage: playbook.masteryAdvanceStage,
+    };
+  }
+
+  // Escalate to live LLM if student typed a genuine question/thought or hit 2nd miss
+  const wordCount = normalized.split(/\s+/).filter(Boolean).length;
+  const looksLikeQuestionOrThought = rawText.includes("?") || wordCount > 3;
+  if (
+    check.escalateToLLMOnMiss &&
+    (looksLikeQuestionOrThought || missCount >= 1)
+  ) {
+    return {
+      handled: false,
+      passed: false,
+      speech: "",
+      visualAction: "NONE",
+      coachNote: "",
+    };
+  }
+
+  const fallbackTrap =
+    playbook.trapCards.length > 0
+      ? playbook.trapCards[missCount % playbook.trapCards.length]
+      : undefined;
+
+  return {
+    handled: true,
+    passed: false,
+    speech:
+      fallbackTrap?.teacherMove ??
+      "Not quite! Double-check the numbers on your board and try once more.",
+    visualAction: fallbackTrap?.visualAction ?? "NONE",
+    coachNote: fallbackTrap ? "Diagnostic Hint" : "Try Again",
+    triggeredTrapId: fallbackTrap?.id,
+  };
 }

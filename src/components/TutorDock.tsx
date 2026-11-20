@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { MasteryCheck } from "@/lib/cartridge/schema";
 import {
   Mic,
   RotateCcw,
@@ -22,6 +23,10 @@ interface TutorDockProps {
   interim: string;
   muted: boolean;
   showCheckBoardButton?: boolean;
+  masteryCheck?: MasteryCheck;
+  key2Ready?: boolean;
+  triedOptionIds?: string[];
+  onSelectOption?: (optionId: string) => void;
   onToggleMute: () => void;
   onCheckBoard: () => void;
   onHelp: () => void;
@@ -39,6 +44,10 @@ export function TutorDock({
   interim,
   muted,
   showCheckBoardButton = true,
+  masteryCheck = { type: "OPEN_SOCRATIC" },
+  key2Ready = false,
+  triedOptionIds = [],
+  onSelectOption,
   onToggleMute,
   onCheckBoard,
   onHelp,
@@ -48,6 +57,12 @@ export function TutorDock({
 }: TutorDockProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
+
+  const showMultipleChoice =
+    key2Ready && masteryCheck.type === "MULTIPLE_CHOICE";
+  const showShortInput = key2Ready && masteryCheck.type === "SHORT_INPUT";
+  const showInlineKeyboard = typing || muted || showShortInput;
+  const hideLargeMic = showMultipleChoice || showShortInput || muted;
 
   const words = speech.split(/\s+/).filter(Boolean);
   const revealed = speaking
@@ -151,7 +166,80 @@ export function TutorDock({
                 <RotateCcw className="h-4 w-4" />
               </button>
             )}
+
+            {/* Diagnostic Multiple-Choice Pills (Key 2 when board goal is satisfied) */}
+            {showMultipleChoice && masteryCheck.type === "MULTIPLE_CHOICE" && (
+              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                {masteryCheck.options.map((opt, idx) => {
+                  const alreadyTried = triedOptionIds.includes(opt.id);
+                  const letter = String.fromCharCode(65 + idx);
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      disabled={alreadyTried || thinking}
+                      onClick={() => onSelectOption?.(opt.id)}
+                      className={`flex items-center gap-2.5 rounded-2xl border-2 px-4 py-3 text-left text-sm font-black transition-all ${
+                        alreadyTried
+                          ? "border-rose-200 bg-rose-50/70 text-rose-400 line-through opacity-65 cursor-not-allowed"
+                          : "border-indigo-200 bg-indigo-50/70 text-slate-800 hover:border-indigo-400 hover:bg-indigo-100/80 active:scale-[0.98] cursor-pointer shadow-sm"
+                      }`}
+                    >
+                      <span
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
+                          alreadyTried
+                            ? "bg-rose-200 text-rose-700"
+                            : "bg-indigo-600 text-white"
+                        }`}
+                      >
+                        {letter}
+                      </span>
+                      <span className="leading-snug">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+
+          {/* Inline Keyboard Input (prominent when SHORT_INPUT, Voice Silenced, or Type Instead is active) */}
+          {showInlineKeyboard && (
+            <form onSubmit={submit} className="mt-3 flex w-full gap-2 pl-1">
+              <input
+                autoFocus={typing || showShortInput}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+                placeholder={
+                  showShortInput && masteryCheck.type === "SHORT_INPUT"
+                    ? masteryCheck.placeholder || "Type your answer (e.g. 4/4 or 1)..."
+                    : "Type your answer or ask “why?”"
+                }
+                className="flex-1 rounded-2xl border-2 border-indigo-200 bg-white px-4 py-2.5 text-sm md:text-base font-semibold text-slate-800 shadow-sm outline-none placeholder:text-slate-300 focus:border-indigo-500"
+              />
+              <button
+                type="submit"
+                disabled={!text.trim() || thinking}
+                className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-black text-white disabled:opacity-40 cursor-pointer"
+              >
+                <Send className="h-4 w-4" />
+                <span className="hidden sm:inline">Send</span>
+              </button>
+              {hideLargeMic && (
+                <button
+                  type="button"
+                  onClick={onMic}
+                  title={listening ? "Stop listening" : "Dictate with voice"}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 transition-colors cursor-pointer ${
+                    listening
+                      ? "border-rose-400 bg-rose-500 text-white animate-pulse"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  }`}
+                >
+                  <Mic className="h-5 w-5" />
+                </button>
+              )}
+            </form>
+          )}
 
           {/* Action Bar: Check My Work + Help/Hint + Silence Voice Checkbox + Type Instead */}
           <div className="mt-3 flex flex-wrap items-center gap-2.5 pl-2">
@@ -198,76 +286,77 @@ export function TutorDock({
               )}
             </label>
 
-            {!typing ? (
+            {!showInlineKeyboard && (
               <button
                 onClick={() => setTyping(true)}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <Keyboard className="h-4 w-4" /> Type instead
               </button>
-            ) : (
-              <form onSubmit={submit} className="flex flex-1 min-w-[220px] gap-2">
-                <input
-                  autoFocus
-                  value={text}
-                  onChange={(e) => setText(e.target.value)}
-                  placeholder="Type your answer or ask “why?”"
-                  className="flex-1 rounded-2xl border-2 border-[#E7E2D8] bg-white px-4 py-2 text-sm font-semibold text-slate-700 outline-none placeholder:text-slate-300 focus:border-indigo-400"
-                />
-                <button
-                  type="submit"
-                  disabled={!text.trim()}
-                  className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-4 text-sm font-black text-white disabled:opacity-40 cursor-pointer"
-                >
-                  <Send className="h-4 w-4" />
-                </button>
-              </form>
+            )}
+
+            {showMultipleChoice && !showInlineKeyboard && (
+              <button
+                type="button"
+                onClick={onMic}
+                title={listening ? "Stop listening" : "Talk instead"}
+                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                  listening
+                    ? "border-rose-400 bg-rose-500 text-white"
+                    : "border-slate-200 bg-white/80 text-slate-600 hover:bg-white"
+                }`}
+              >
+                <Mic className="h-3.5 w-3.5" />
+                <span>{listening ? "Listening…" : "Talk"}</span>
+              </button>
             )}
           </div>
         </div>
 
-        {/* Mic */}
-        <div className="flex flex-col items-center gap-2 pb-9">
-          <motion.button
-            onClick={onMic}
-            whileTap={{ scale: 0.92 }}
-            className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white cursor-pointer ${
-              listening
-                ? "bg-rose-500 shadow-[0_6px_0_#BE123C]"
-                : "tactile-btn-primary"
-            }`}
-            aria-label={listening ? "Stop listening" : "Talk"}
-          >
-            {listening && (
-              <motion.span
-                className="absolute inset-0 rounded-full bg-rose-400"
-                animate={{ scale: [1, 1.45], opacity: [0.6, 0] }}
-                transition={{ repeat: Infinity, duration: 1.2 }}
-              />
-            )}
-            {listening ? (
-              <div className="relative flex h-8 items-center gap-1">
-                {[0, 1, 2, 3, 4].map((i) => (
-                  <motion.span
-                    key={i}
-                    className="w-1.5 rounded-full bg-white"
-                    animate={{ height: [8, 28, 10, 22, 8] }}
-                    transition={{
-                      repeat: Infinity,
-                      duration: 0.9,
-                      delay: i * 0.1,
-                    }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <Mic className="relative h-9 w-9" />
-            )}
-          </motion.button>
-          <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-            {listening ? "Tap to stop" : "Tap to talk"}
-          </span>
-        </div>
+        {/* Large Push-to-Talk Mic (shown in OPEN_SOCRATIC mode when voice is active) */}
+        {!hideLargeMic && (
+          <div className="flex flex-col items-center gap-2 pb-9">
+            <motion.button
+              onClick={onMic}
+              whileTap={{ scale: 0.92 }}
+              className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white cursor-pointer ${
+                listening
+                  ? "bg-rose-500 shadow-[0_6px_0_#BE123C]"
+                  : "tactile-btn-primary"
+              }`}
+              aria-label={listening ? "Stop listening" : "Talk"}
+            >
+              {listening && (
+                <motion.span
+                  className="absolute inset-0 rounded-full bg-rose-400"
+                  animate={{ scale: [1, 1.45], opacity: [0.6, 0] }}
+                  transition={{ repeat: Infinity, duration: 1.2 }}
+                />
+              )}
+              {listening ? (
+                <div className="relative flex h-8 items-center gap-1">
+                  {[0, 1, 2, 3, 4].map((i) => (
+                    <motion.span
+                      key={i}
+                      className="w-1.5 rounded-full bg-white"
+                      animate={{ height: [8, 28, 10, 22, 8] }}
+                      transition={{
+                        repeat: Infinity,
+                        duration: 0.9,
+                        delay: i * 0.1,
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <Mic className="relative h-9 w-9" />
+              )}
+            </motion.button>
+            <span className="text-xs font-black uppercase tracking-wider text-slate-400">
+              {listening ? "Tap to stop" : "Tap to talk"}
+            </span>
+          </div>
+        )}
       </div>
     </div>
   );

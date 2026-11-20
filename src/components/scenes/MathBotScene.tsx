@@ -112,6 +112,8 @@ export function MathBotScene({
     );
   };
 
+  const hasVisualPieces = Boolean(pieceA || pieceB);
+
   return (
     <div className="w-full max-w-4xl space-y-6">
       <SceneHeader
@@ -136,14 +138,8 @@ export function MathBotScene({
           </motion.div>
         )}
 
-        {/* Whiteboard */}
-        <div
-          className={`relative flex-1 w-full p-6 md:p-8 tactile-card ${
-            theme.visualPack && theme.visualPack !== "default"
-              ? pack.boardContainerClass
-              : "rounded-[28px] bg-white"
-          }`}
-        >
+        {/* Whiteboard — always high-contrast dark ink on crisp white surface */}
+        <div className="relative flex-1 w-full rounded-[28px] bg-white p-6 md:p-8 text-slate-900 tactile-card">
           <div
             className={`absolute -top-3 left-8 rounded-full px-3 py-1 text-xs font-black uppercase tracking-wider ${
               theme.visualPack && theme.visualPack !== "default"
@@ -154,23 +150,23 @@ export function MathBotScene({
             {config.bossName}&apos;s whiteboard
           </div>
 
-          <div className="flex min-h-[120px] items-center justify-center">
+          <div
+            className={`flex items-center justify-center ${
+              hasVisualPieces ? "min-h-[120px]" : "min-h-[76px] py-2"
+            }`}
+          >
             <AnimatePresence mode="wait">
               {!fixed ? (
                 <motion.div
                   key="wrong"
                   exit={{ opacity: 0, scale: 0.9 }}
-                  className={`relative flex flex-wrap items-center justify-center gap-4 ${
-                    theme.visualPack && theme.visualPack !== "default"
-                      ? pack.headingTextClass
-                      : "text-slate-800"
-                  }`}
+                  className="relative flex flex-wrap items-center justify-center gap-4 text-slate-900"
                 >
                   {renderEquationTokens(
                     config.flawedEquation,
                     colorA,
                     colorB,
-                    "text-rose-500"
+                    "text-rose-600"
                   )}
                   <motion.div
                     initial={{ scale: 2.5, opacity: 0, rotate: -30 }}
@@ -181,7 +177,7 @@ export function MathBotScene({
                       damping: 14,
                       delay: 0.4,
                     }}
-                    className="absolute -right-8 -top-6 rounded-xl border-4 border-rose-500 bg-white/95 px-3 py-1 text-xl font-black tracking-widest text-rose-500"
+                    className="absolute -right-8 -top-6 rounded-xl border-4 border-rose-500 bg-white/95 px-3 py-1 text-xl font-black tracking-widest text-rose-600"
                   >
                     ERROR
                   </motion.div>
@@ -192,11 +188,7 @@ export function MathBotScene({
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ type: "spring", stiffness: 200, damping: 16 }}
-                  className={`relative flex flex-wrap items-center justify-center gap-3 md:gap-4 ${
-                    theme.visualPack && theme.visualPack !== "default"
-                      ? pack.headingTextClass
-                      : "text-slate-800"
-                  }`}
+                  className="relative flex flex-wrap items-center justify-center gap-3 md:gap-4 text-slate-900"
                 >
                   {renderEquationTokens(
                     config.fixedEquation,
@@ -298,13 +290,7 @@ export function MathBotScene({
           )}
 
           {!fixed && (
-            <p
-              className={`mt-5 text-center text-sm md:text-base font-bold ${
-                theme.visualPack && theme.visualPack !== "default"
-                  ? pack.subtextClass
-                  : "text-slate-500"
-              }`}
-            >
+            <p className="mt-4 text-center text-sm md:text-base font-bold text-slate-600">
               🎤 Tell {config.bossName} out loud what went wrong — and how to fix it!
             </p>
           )}

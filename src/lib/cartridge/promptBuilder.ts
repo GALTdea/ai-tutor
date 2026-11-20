@@ -28,6 +28,10 @@ function getAllowedVisualActions(stage: StageSpec): string[] {
     base.push("HIGHLIGHT_MISPLACED_ITEMS");
   } else if (stage.primitive === "SEQUENCE_TRACK") {
     base.push("SHOW_SEQUENCE_HINTS");
+  } else if (stage.primitive === "NODE_TREE_BUILDER") {
+    base.push("SHOW_TREE_SPLIT_HINT");
+  } else if (stage.primitive === "HOTSPOT_CANVAS") {
+    base.push("HIGHLIGHT_UNMATCHED_PINS");
   }
   return Array.from(new Set(base));
 }

@@ -6,9 +6,13 @@
 
 ## ISSUE-001: Visual-to-Playbook Grounding Mismatch on `BUCKET_CLASSIFIER`
 
-- **Status:** Open (Deferred for post-Phase 6B polish)
+- **Status:** ✅ Resolved in Phase 6A.5 (2026-11-18)
 - **Discovered In:** `Cosmic Fraction Lab` — Stage 1 (`Sort the Lab Samples`, `primitive: "BUCKET_CLASSIFIER"`, `visualPack: "alchemist-lab"`)
 - **Severity:** Medium (Pedagogical UX confusion; 0ms Referee and progression logic work correctly)
+- **Resolution Notes:**
+  - Appended `[Screen Visuals: Text-only category cards...]` grounding notices in [src/lib/cartridge/referee.ts](file:///Users/gustavo/dev/projects/ai_tutor/src/lib/cartridge/referee.ts) for `BUCKET_CLASSIFIER` and text-only `BOSS_ERROR_WHITEBOARD`.
+  - Added the Visual Grounding Rule & `masteryCheck` modes to `CARTRIDGE_BUILDER_PROMPT` ([src/lib/cartridge/builderPrompt.ts](file:///Users/gustavo/dev/projects/ai_tutor/src/lib/cartridge/builderPrompt.ts)) and [docs/05-cartridge-authoring-guide.md](file:///Users/gustavo/dev/projects/ai_tutor/docs/05-cartridge-authoring-guide.md).
+  - Updated the top-bar cartridge switcher pill in [src/app/page.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/app/page.tsx) to use `max-w-[185px] truncate` instead of `.slice(0, 14)`. (`Cosmic Fraction Lab` itself lives only in browser `localStorage` and can now be regenerated/re-imported cleanly.)
 
 ### 1. Observed Behavior
 After sorting the six fraction cards (`2/4`, `4/8`, `3/6` into **Equal to One-Half**; `1/3`, `2/5`, `3/4` into **Not Equal to One-Half**), the live tutor (`Gemini 3.5 Flash-Lite`) asked:
@@ -38,3 +42,29 @@ This is a **visual grounding drift** caused by two layers operating without awar
   Widen `max-w` on the top-bar active cartridge pill so 3-word module titles (`Cosmic Fraction Lab`) render without mid-word clipping.
 - **E. Optional Future Enhancement (`src/lib/cartridge/schema.ts` + `src/components/scenes/BucketClassifierScene.tsx`):**
   If visual fraction bars are ever desired inside sorting cards, add an optional `visualFraction?: { numerator: number; denominator: number }` property to `BucketItemConfigSchema` to render a mini shaded bar inside the card pill.
+
+---
+
+## ISSUE-002: White-on-White Contrast Bug on `BOSS_ERROR_WHITEBOARD` with Dark `visualPack`
+
+- **Status:** ✅ Resolved (2026-11-19)
+- **Discovered In:** `Cosmic Fraction Lab` — Stage 3 (`primitive: "BOSS_ERROR_WHITEBOARD"`, text-only, `visualPack: "cyber-circuit"`)
+- **Severity:** High (Unreadable claim text on white whiteboard surface)
+- **Root Cause:**
+  1. Unlayered `.tactile-card` in `src/app/globals.css` declared `background: #ffffff`, overriding Tailwind dark/gradient background classes in `visualPack` while `MathBotScene.tsx` still applied `pack.headingTextClass` (`text-cyan-50`) and `pack.subtextClass` (`text-cyan-200/80`).
+  2. When `pieceA` and `pieceB` were omitted on text-only boss stages, the equation container kept `min-h-[120px]`, leaving excess vertical whitespace.
+- **Fix Applied:**
+  - Moved `.tactile-card` inside `@layer components` in [src/app/globals.css](file:///Users/gustavo/dev/projects/ai_tutor/src/app/globals.css) so Tailwind `visualPack` background utilities compose properly across all primitives.
+  - Locked the whiteboard surface in [src/components/scenes/MathBotScene.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/components/scenes/MathBotScene.tsx) to explicit `bg-white` with dark ink (`text-slate-900` for claims/equations and `text-slate-600` for the prompt), and reduced empty vertical height (`min-h-[76px] py-2`) when `pieceA` and `pieceB` are omitted.
+
+---
+
+## ISSUE-003: Stage Transition Speech Overwrite After Deterministic Key 2 Advance
+
+- **Status:** ✅ Resolved (2026-11-19)
+- **Discovered In:** `Cosmic Fraction Lab` — Transition from Stage 2 (`SHORT_INPUT`) to Stage 3
+- **Severity:** Medium (New stage displayed previous stage's `masteryCelebrationSpeech` and `"Stage Mastered!"` coach note)
+- **Root Cause:**
+  `deliverDeterministicTurn()` set `currentSpeech` and `coachNote` to Stage 2's `masteryCelebrationSpeech` / `masteryCoachNote` and called `applyTutorOutcome()`, which switched the board to Stage 3 without ever transitioning Coach Mia's bubble to Stage 3's `playbook.initialSpeech` and `playbook.coachNote`.
+- **Fix Applied:**
+  - Added `options.chainNextStagePrompt` and `stageTransitionTimerRef` in [src/app/page.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/app/page.tsx) so deterministic Key 2 stage advances play the celebration beat briefly (`1100ms` muted / `2400ms` voiced) and then transition cleanly into the new stage's `playbook.initialSpeech` and `playbook.coachNote` (cancelled cleanly by `abortInFlightRequestsAndAudio()` if the student acts sooner).
