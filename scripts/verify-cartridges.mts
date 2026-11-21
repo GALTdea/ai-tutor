@@ -1,0 +1,721 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  createInitialPrimitiveState,
+  parseCartridge,
+  TutorCartridge,
+} from "../src/lib/cartridge/schema";
+import {
+  evaluateKey2Deterministic,
+  evaluateReferee,
+  serializeStageStateForAI,
+} from "../src/lib/cartridge/referee";
+import { evaluateDataDrivenScriptedTurn } from "../src/lib/cartridge/scriptedFallback";
+
+const ROOT = process.cwd();
+
+function loadJson(relPath: string): unknown {
+  const full = path.join(ROOT, relPath);
+  return JSON.parse(fs.readFileSync(full, "utf8"));
+}
+
+function makeBaseCartridge(
+  stages: unknown[],
+  introLesson?: unknown
+): Record<string, unknown> {
+  return {
+    schemaVersion: "2.0",
+    manifest: {
+      id: "verify-fixture",
+      version: "2.0.0",
+      title: "Verification Fixture",
+      subtitle: "Automated Regression Suite",
+      author: "WonderMath QA",
+      gradeLevel: "5th Grade",
+      subject: "Math",
+      chapter: "Chapter 1",
+      order: 1,
+      skills: ["verification"],
+      description: "Covers Phase 6A, 6A.5, 6B, and 7A contracts.",
+      icon: "🧪",
+      forkedFrom: null,
+    },
+    tutorPersona: {
+      name: "Coach Mia",
+      voice: "coral",
+      language: "en-US",
+      systemInstructions: "Warm Socratic tutor.",
+    },
+    vibe: {
+      themeAnchor: "Testing concepts clearly",
+      hintPatience: "high",
+      explanationLength: "bite_sized",
+      celebrationStyle: "warm_understated",
+    },
+    ...(introLesson ? { introLesson } : {}),
+    stages,
+  };
+}
+
+function makeDefaultPlaybook(overrides: Record<string, unknown> = {}) {
+  return {
+    initialSpeech: "Move the pieces onto the matching spots now.",
+    coachNote: "Verify Stage",
+    hookAndAnalogy: "Use the visual cues on the board.",
+    toneAndPacing: "Warm and patient.",
+    neverDoList: ["Never spoil the final answer."],
+    onBoardSolvedSpeech: "Why did those pieces belong together?",
+    onBoardSolvedVisualAction: "NONE",
+    masteryVibe: "Student explains the rule clearly.",
+    masteryCheck: { type: "OPEN_SOCRATIC" },
+    masteryCelebrationSpeech: "Awesome reasoning!",
+    masteryVisualAction: "ADVANCE_STAGE",
+    masteryAdvanceStage: true,
+    masteryCelebrate: true,
+    masteryCoachNote: "Stage Mastered!",
+    trapCards: [
+      {
+        id: "trap-1",
+        trap: "Confuses category rule",
+        teacherMove: "Ask them to test one example.",
+        visualAction: "NONE",
+      },
+    ],
+    expectedKeywords: ["equal", "same", "factor"],
+    ...overrides,
+  };
+}
+
+let passed = 0;
+function test(name: string, fn: () => void) {
+  fn();
+  passed += 1;
+  console.log(`  ✓ ${name}`);
+}
+
+console.log("Running Consolidated Cartridge & Referee Verification (Phases 6A–7A)...");
+
+// ---------------------------------------------------------------------------
+// 1. Built-in & sample cartridges
+// ---------------------------------------------------------------------------
+test("Built-in oranges, bars, and sample pizza-party cartridges parse cleanly", () => {
+  for (const rel of [
+    "src/cartridges/oranges.tutor.json",
+    "src/cartridges/bars.tutor.json",
+    "public/samples/pizza-party.tutor.json",
+  ]) {
+    const res = parseCartridge(loadJson(rel));
+    assert.equal(res.success, true, `${rel} failed: ${res.success ? "" : res.errors.join("; ")}`);
+    const c = (res as { success: true; data: TutorCartridge }).data;
+    assert.equal(c.introLesson, undefined);
+    for (const s of c.stages) {
+      const state = createInitialPrimitiveState(s);
+      const ref = evaluateReferee(s, state);
+      assert.equal(typeof ref.boardGoalReached, "boolean");
+      assert.ok(serializeStageStateForAI(s, state).length > 10);
+    }
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 2. Phase 6A: visualPack, BUCKET_CLASSIFIER, SEQUENCE_TRACK, text BOSS
+// ---------------------------------------------------------------------------
+test("Phase 6A: BUCKET_CLASSIFIER, SEQUENCE_TRACK, and text-only BOSS_ERROR_WHITEBOARD", () => {
+  const raw = makeBaseCartridge([
+    {
+      id: "s-bucket",
+      stageNumber: 1,
+      tabLabel: "Sort",
+      title: "1. Prime vs Composite",
+      subtitle: "Sort cards",
+      primitive: "BUCKET_CLASSIFIER",
+      theme: {
+        badgeEmoji: "⚡",
+        badgeLabel: "Lab",
+        accentColor: "indigo",
+        itemSingular: "card",
+        itemPlural: "cards",
+        visualPack: "cyber-circuit",
+      },
+      config: {
+        deckLabel: "Deck",
+        buckets: [
+          { id: "prime", label: "Prime" },
+          { id: "comp", label: "Composite" },
+        ],
+        items: [
+          { id: "i7", label: "7" },
+          { id: "i9", label: "9" },
+        ],
+      },
+      referee: {
+        requiresBoardGoal: true,
+        strikeScaffoldAction: "HIGHLIGHT_MISPLACED_ITEMS",
+        misconceptionTriggers: [
+          {
+            id: "odd-trap",
+            when: { type: "ITEM_IN_BUCKET", itemId: "i9", bucketId: "prime" },
+            fallbackSpeech: "Nine is odd, but three times three is nine.",
+            coachNote: "Odd != Prime",
+            visualAction: "NONE",
+          },
+        ],
+        boardGoal: {
+          type: "EXACT_BUCKET_ITEMS",
+          mapping: { prime: ["i7"], comp: ["i9"] },
+        },
+      },
+      playbook: makeDefaultPlaybook(),
+    },
+    {
+      id: "s-numline",
+      stageNumber: 2,
+      tabLabel: "Line",
+      title: "2. Number Line",
+      subtitle: "Place half",
+      primitive: "SEQUENCE_TRACK",
+      theme: {
+        badgeEmoji: "🚀",
+        badgeLabel: "Track",
+        accentColor: "sky",
+        itemSingular: "pin",
+        itemPlural: "pins",
+        visualPack: "space-station",
+      },
+      config: {
+        layoutMode: "NUMBER_LINE",
+        trackLabel: "0 to 1",
+        min: 0,
+        max: 1,
+        step: 0.25,
+        tickFormat: "fraction",
+        pins: [{ id: "p1", label: "1/2", initialValue: 0 }],
+      },
+      referee: {
+        requiresBoardGoal: true,
+        strikeScaffoldAction: "SHOW_SEQUENCE_HINTS",
+        misconceptionTriggers: [],
+        boardGoal: { type: "TARGET_LINE_POSITIONS", targets: { p1: 0.5 } },
+      },
+      playbook: makeDefaultPlaybook(),
+    },
+    {
+      id: "s-boss",
+      stageNumber: 3,
+      tabLabel: "Boss",
+      title: "3. Boss Debug",
+      subtitle: "Fix claim",
+      primitive: "BOSS_ERROR_WHITEBOARD",
+      theme: {
+        badgeEmoji: "🤖",
+        badgeLabel: "Boss",
+        accentColor: "rose",
+        itemSingular: "claim",
+        itemPlural: "claims",
+        visualPack: "dojo-arena",
+      },
+      config: {
+        bossName: "Logic Bot",
+        bossEmoji: "🤖",
+        flawedEquation: "All odd numbers are prime",
+        fixedEquation: "9 is odd and composite (3 x 3)",
+        hintClueText: "Try dividing 9 by 3.",
+      },
+      referee: {
+        requiresBoardGoal: false,
+        strikeScaffoldAction: "SHOW_MATH_BOT_KNIFE_HINT",
+        misconceptionTriggers: [],
+        boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+      },
+      playbook: makeDefaultPlaybook({
+        masteryVisualAction: "FIX_MATH_BOT_WHITEBOARD",
+        masteryAdvanceStage: false,
+      }),
+    },
+  ]);
+
+  const parsed = parseCartridge(raw);
+  assert.equal(parsed.success, true, parsed.success ? "" : parsed.errors.join("; "));
+  const c = (parsed as { success: true; data: TutorCartridge }).data;
+
+  // Grounding notice check (ISSUE-001)
+  const bucketState = createInitialPrimitiveState(c.stages[0]);
+  const summary = serializeStageStateForAI(c.stages[0], bucketState);
+  assert.ok(summary.includes("[Screen Visuals:"));
+
+  // Misconception & solved check
+  if (bucketState.primitive === "BUCKET_CLASSIFIER") {
+    const trapBoard = {
+      ...bucketState,
+      placements: { i7: "prime", i9: "prime" },
+    };
+    const trapRef = evaluateReferee(c.stages[0], trapBoard);
+    assert.equal(trapRef.activeMisconception?.id, "odd-trap");
+
+    const solvedBoard = {
+      ...bucketState,
+      placements: { i7: "prime", i9: "comp" },
+    };
+    const solvedRef = evaluateReferee(c.stages[0], solvedBoard);
+    assert.equal(solvedRef.boardGoalReached, true);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 3. Phase 6A.5: Deterministic Key 2 (MULTIPLE_CHOICE & SHORT_INPUT)
+// ---------------------------------------------------------------------------
+test("Phase 6A.5: Deterministic Key 2 MULTIPLE_CHOICE and SHORT_INPUT normalizer", () => {
+  const raw = makeBaseCartridge([
+    {
+      id: "s-mc",
+      stageNumber: 1,
+      tabLabel: "MC",
+      title: "1. MC Check",
+      subtitle: "Hinge",
+      primitive: "BOSS_ERROR_WHITEBOARD",
+      theme: {
+        badgeEmoji: "🍕",
+        badgeLabel: "Kitchen",
+        accentColor: "amber",
+        itemSingular: "piece",
+        itemPlural: "pieces",
+      },
+      config: {
+        flawedEquation: "1/2 = 1/4",
+        fixedEquation: "1/2 = 2/4",
+      },
+      referee: {
+        requiresBoardGoal: false,
+        boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+      },
+      playbook: makeDefaultPlaybook({
+        masteryCheck: {
+          type: "MULTIPLE_CHOICE",
+          options: [
+            { id: "a", label: "Two fourths equals one half", isCorrect: true },
+            { id: "b", label: "Four is bigger than two", isCorrect: false, trapId: "trap-1" },
+          ],
+        },
+      }),
+    },
+    {
+      id: "s-short",
+      stageNumber: 2,
+      tabLabel: "Short",
+      title: "2. Short Input",
+      subtitle: "Equivalence",
+      primitive: "BOSS_ERROR_WHITEBOARD",
+      theme: {
+        badgeEmoji: "🍕",
+        badgeLabel: "Kitchen",
+        accentColor: "amber",
+        itemSingular: "piece",
+        itemPlural: "pieces",
+      },
+      config: {
+        flawedEquation: "0.5 = 1/3",
+        fixedEquation: "0.5 = 1/2",
+      },
+      referee: {
+        requiresBoardGoal: false,
+        boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+      },
+      playbook: makeDefaultPlaybook({
+        masteryCheck: {
+          type: "SHORT_INPUT",
+          acceptedValues: ["1/2", "0.5"],
+          numericEquivalent: 0.5,
+          escalateToLLMOnMiss: true,
+        },
+      }),
+    },
+  ]);
+
+  const parsed = parseCartridge(raw);
+  assert.equal(parsed.success, true);
+  const c = (parsed as { success: true; data: TutorCartridge }).data;
+
+  const wrongMc = evaluateKey2Deterministic(c.stages[0], { optionId: "b" }, 0);
+  assert.equal(wrongMc.passed, false);
+  assert.equal(wrongMc.handled, true);
+
+  const rightMc = evaluateKey2Deterministic(c.stages[0], { optionId: "a" }, 1);
+  assert.equal(rightMc.passed, true);
+  assert.equal(rightMc.advanceStage, true);
+
+  const fracShort = evaluateKey2Deterministic(c.stages[1], { text: "2/4" }, 0);
+  assert.equal(fracShort.passed, true);
+  assert.equal(fracShort.handled, true);
+});
+
+// ---------------------------------------------------------------------------
+// 4. Phase 6B: NODE_TREE_BUILDER & HOTSPOT_CANVAS
+// ---------------------------------------------------------------------------
+test("Phase 6B: NODE_TREE_BUILDER and HOTSPOT_CANVAS validation + referee", () => {
+  const validRaw = makeBaseCartridge([
+    {
+      id: "s-factor",
+      stageNumber: 1,
+      tabLabel: "Factor",
+      title: "1. Factor 24",
+      subtitle: "Prime tree",
+      primitive: "NODE_TREE_BUILDER",
+      theme: {
+        badgeEmoji: "🌿",
+        badgeLabel: "Tree",
+        accentColor: "emerald",
+        itemSingular: "node",
+        itemPlural: "nodes",
+        visualPack: "nature-field",
+      },
+      config: { layoutMode: "FACTOR_TREE", treeLabel: "Factor 24", rootValue: 24 },
+      referee: {
+        requiresBoardGoal: true,
+        boardGoal: { type: "VALID_PRIME_FACTORIZATION" },
+      },
+      playbook: makeDefaultPlaybook(),
+    },
+    {
+      id: "s-hotspot",
+      stageNumber: 2,
+      tabLabel: "Cell",
+      title: "2. Plant Cell",
+      subtitle: "Label organelles",
+      primitive: "HOTSPOT_CANVAS",
+      theme: {
+        badgeEmoji: "🧬",
+        badgeLabel: "Bio",
+        accentColor: "emerald",
+        itemSingular: "label",
+        itemPlural: "labels",
+        visualPack: "nature-field",
+      },
+      config: {
+        templateId: "plant-cell",
+        canvasLabel: "Plant Cell",
+        labels: [
+          { id: "lbl-nuc", text: "Nucleus" },
+          { id: "lbl-chl", text: "Chloroplast" },
+        ],
+      },
+      referee: {
+        requiresBoardGoal: true,
+        misconceptionTriggers: [
+          {
+            id: "swap",
+            when: { type: "LABEL_ON_ANCHOR", labelId: "lbl-nuc", anchorId: "chloroplast" },
+            fallbackSpeech: "Green ovals make food—look for the purple control center.",
+            coachNote: "Nucleus vs Chloroplast",
+            visualAction: "NONE",
+          },
+        ],
+        boardGoal: {
+          type: "ALL_PINS_MATCHED",
+          matches: { nucleus: "lbl-nuc", chloroplast: "lbl-chl" },
+        },
+      },
+      playbook: makeDefaultPlaybook(),
+    },
+  ]);
+
+  const parsed = parseCartridge(validRaw);
+  assert.equal(parsed.success, true, parsed.success ? "" : parsed.errors.join("; "));
+
+  // Prime rootValue rejection
+  const primeRootRaw = makeBaseCartridge([
+    {
+      ...(validRaw.stages as Record<string, unknown>[])[0],
+      config: { layoutMode: "FACTOR_TREE", treeLabel: "Factor 17", rootValue: 17 },
+    },
+  ]);
+  const badPrime = parseCartridge(primeRootRaw);
+  assert.equal(badPrime.success, false);
+
+  // Invalid anchorId rejection
+  const badAnchorRaw = makeBaseCartridge([
+    {
+      ...(validRaw.stages as Record<string, unknown>[])[1],
+      referee: {
+        requiresBoardGoal: true,
+        boardGoal: {
+          type: "ALL_PINS_MATCHED",
+          matches: { "mitochondria-invalid": "lbl-nuc" },
+        },
+      },
+    },
+  ]);
+  const badAnchor = parseCartridge(badAnchorRaw);
+  assert.equal(badAnchor.success, false);
+});
+
+// ---------------------------------------------------------------------------
+// 5. Phase 7A: Stage 0 Concept Theater (All 8 templates + negative checks)
+// ---------------------------------------------------------------------------
+test("Phase 7A: All 8 Stage 0 AI_STORYBOARD templates + 45s..300s bounds pass", () => {
+  const stageOne = {
+    id: "s-1",
+    stageNumber: 1,
+    tabLabel: "Boss",
+    title: "1. Practice",
+    subtitle: "Check concept",
+    primitive: "BOSS_ERROR_WHITEBOARD",
+    theme: {
+      badgeEmoji: "🎬",
+      badgeLabel: "Studio",
+      accentColor: "indigo",
+      itemSingular: "claim",
+      itemPlural: "claims",
+      visualPack: "space-station",
+    },
+    config: { flawedEquation: "1/2 = 1/4", fixedEquation: "1/2 = 2/4" },
+    referee: {
+      requiresBoardGoal: false,
+      boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+    },
+    playbook: makeDefaultPlaybook(),
+  };
+
+  const fullIntro = {
+    type: "AI_STORYBOARD",
+    title: "Visual Concepts Tour",
+    estimatedSeconds: 45,
+    visualPack: "space-station",
+    beats: [
+      {
+        id: "b1",
+        headline: "Core Idea",
+        narration: "Fractions show equal parts of one whole object.",
+        durationSec: 12,
+        visual: {
+          type: "CONCEPT_CALLOUT",
+          heroText: "Equal Parts",
+          heroEmoji: "🍕",
+          callouts: [
+            { id: "c1", title: "Top", detail: "Parts you count", tone: "info" },
+          ],
+        },
+      },
+      {
+        id: "b2",
+        headline: "Myth vs Fact",
+        narration: "A bigger bottom number actually means smaller pieces.",
+        durationSec: 15,
+        visual: {
+          type: "COMPARE_CARDS",
+          variant: "myth-vs-fact",
+          left: { title: "Myth", heroValue: "1/8 > 1/2", points: ["8 is larger"] },
+          right: { title: "Fact", heroValue: "1/2 > 1/8", points: ["Fewer cuts = bigger slice"] },
+          takeaway: "More cuts make smaller slices!",
+        },
+      },
+      {
+        id: "b3",
+        headline: "Slice Models",
+        narration: "One half covers the exact same amount as two fourths.",
+        durationSec: 15,
+        visual: {
+          type: "FRACTION_SLICE_DEMO",
+          shape: "circle",
+          models: [
+            { label: "One Half", numerator: 1, denominator: 2, color: "indigo" },
+            { label: "Two Fourths", numerator: 2, denominator: 4, color: "emerald", highlightSplitFrom: 2 },
+          ],
+          equalityNote: "1/2 = 2/4",
+        },
+      },
+      {
+        id: "b4",
+        headline: "Factor Split",
+        narration: "We can split twenty-four down into prime numbers.",
+        durationSec: 15,
+        visual: {
+          type: "TREE_SPLIT_DEMO",
+          mode: "FACTOR_TREE",
+          rootLabel: "24",
+          rootValue: 24,
+          nodes: [
+            { id: "r", parentId: null, label: "24", value: 24 },
+            { id: "l", parentId: "r", label: "4", value: 4 },
+            { id: "ri", parentId: "r", label: "6", value: 6 },
+            { id: "l1", parentId: "l", label: "2", value: 2, isLeafHighlight: true },
+            { id: "l2", parentId: "l", label: "2", value: 2, isLeafHighlight: true },
+            { id: "r1", parentId: "ri", label: "2", value: 2, isLeafHighlight: true },
+            { id: "r2", parentId: "ri", label: "3", value: 3, isLeafHighlight: true },
+          ],
+        },
+      },
+      {
+        id: "b5",
+        headline: "Number Line Hops",
+        narration: "Start at zero and hop one-half of the way to one.",
+        durationSec: 15,
+        visual: {
+          type: "NUMBER_LINE_DEMO",
+          min: 0,
+          max: 1,
+          step: 0.25,
+          tickFormat: "fraction",
+          markers: [{ value: 0.5, label: "1/2", emoji: "🚀" }],
+          hops: [{ from: 0, to: 0.5, label: "+1/2" }],
+        },
+      },
+      {
+        id: "b6",
+        headline: "Coordinate Walk",
+        narration: "Walk two steps across X first, then climb three up Y.",
+        durationSec: 15,
+        visual: {
+          type: "COORDINATE_WALK",
+          maxGrid: 5,
+          point: { x: 2, y: 3, label: "(2, 3)", emoji: "⭐" },
+        },
+      },
+      {
+        id: "b7",
+        headline: "Process Timeline",
+        narration: "First read the problem, next align sizes, then combine.",
+        durationSec: 15,
+        visual: {
+          type: "TIMELINE_STEP_DEMO",
+          steps: [
+            { id: "t1", badge: "Step 1", title: "Compare", detail: "Check denominators" },
+            { id: "t2", badge: "Step 2", title: "Align", detail: "Slice to match" },
+          ],
+        },
+      },
+      {
+        id: "b8",
+        headline: "Plant Cell Tour",
+        narration: "Notice the purple nucleus and green chloroplasts inside the cell.",
+        durationSec: 15,
+        visual: {
+          type: "DIAGRAM_SPOTLIGHT",
+          templateId: "plant-cell",
+          spotlights: [
+            { anchorId: "nucleus", label: "Nucleus", detail: "Control center" },
+            { anchorId: "chloroplast", label: "Chloroplast", detail: "Makes food" },
+          ],
+        },
+      },
+    ],
+  };
+
+  const parsed = parseCartridge(makeBaseCartridge([stageOne], fullIntro));
+  assert.equal(parsed.success, true, parsed.success ? "" : parsed.errors.join("; "));
+
+  // Scripted fallback stays intact with introLesson present
+  const c = (parsed as { success: true; data: TutorCartridge }).data;
+  const board = createInitialPrimitiveState(c.stages[0]);
+  const ref = evaluateReferee(c.stages[0], board);
+  const turn = evaluateDataDrivenScriptedTurn(c, c.stages[0], board, ref, "because 2/4 is same size", "NONE", 0);
+  assert.ok(turn.speech.length > 0);
+});
+
+test("Phase 7A: Rejects invalid introLesson bounds, duplicate beat IDs, bad math trees, and invalid anchors", () => {
+  const stageOne = {
+    id: "s-1",
+    stageNumber: 1,
+    tabLabel: "Boss",
+    title: "1. Practice",
+    subtitle: "Check",
+    primitive: "BOSS_ERROR_WHITEBOARD",
+    theme: {
+      badgeEmoji: "🎬",
+      badgeLabel: "Studio",
+      accentColor: "indigo",
+      itemSingular: "claim",
+      itemPlural: "claims",
+    },
+    config: { flawedEquation: "1 = 2", fixedEquation: "1 = 1" },
+    referee: {
+      requiresBoardGoal: false,
+      boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+    },
+    playbook: makeDefaultPlaybook(),
+  };
+
+  const baseBeat = (id: string, visual: unknown) => ({
+    id,
+    headline: "Beat",
+    narration: "Short narration for test beat.",
+    durationSec: 15,
+    visual,
+  });
+
+  const validBeat = baseBeat("ok-1", {
+    type: "CONCEPT_CALLOUT",
+    heroText: "Test",
+    callouts: [{ id: "c1", title: "A", detail: "B" }],
+  });
+
+  // Too short estimatedSeconds (< 30) and > 300
+  for (const badSec of [20, 301]) {
+    const res = parseCartridge(
+      makeBaseCartridge([stageOne], {
+        type: "AI_STORYBOARD",
+        title: "Bad Seconds",
+        estimatedSeconds: badSec,
+        beats: [validBeat, baseBeat("ok-2", validBeat.visual), baseBeat("ok-3", validBeat.visual)],
+      })
+    );
+    assert.equal(res.success, false, `Expected failure for estimatedSeconds=${badSec}`);
+  }
+
+  // Duplicate beat id
+  const dupRes = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "AI_STORYBOARD",
+      title: "Dup Beat",
+      estimatedSeconds: 60,
+      beats: [validBeat, baseBeat("ok-1", validBeat.visual), baseBeat("ok-3", validBeat.visual)],
+    })
+  );
+  assert.equal(dupRes.success, false);
+
+  // Bad FACTOR_TREE product (4 * 5 != 24)
+  const badTreeRes = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "AI_STORYBOARD",
+      title: "Bad Tree",
+      estimatedSeconds: 60,
+      beats: [
+        validBeat,
+        baseBeat("ok-2", validBeat.visual),
+        baseBeat("bad-tree", {
+          type: "TREE_SPLIT_DEMO",
+          mode: "FACTOR_TREE",
+          rootLabel: "24",
+          rootValue: 24,
+          nodes: [
+            { id: "r", parentId: null, label: "24", value: 24 },
+            { id: "a", parentId: "r", label: "4", value: 4 },
+            { id: "b", parentId: "r", label: "5", value: 5 },
+          ],
+        }),
+      ],
+    })
+  );
+  assert.equal(badTreeRes.success, false);
+
+  // Bad DIAGRAM_SPOTLIGHT anchor
+  const badSpotlightRes = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "AI_STORYBOARD",
+      title: "Bad Anchor",
+      estimatedSeconds: 60,
+      beats: [
+        validBeat,
+        baseBeat("ok-2", validBeat.visual),
+        baseBeat("bad-anchor", {
+          type: "DIAGRAM_SPOTLIGHT",
+          templateId: "plant-cell",
+          spotlights: [{ anchorId: "non-existent-organelle", label: "Oops" }],
+        }),
+      ],
+    })
+  );
+  assert.equal(badSpotlightRes.success, false);
+});
+
+console.log(`\nAll ${passed} consolidated verification checks passed!`);

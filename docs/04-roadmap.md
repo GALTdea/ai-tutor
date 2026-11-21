@@ -144,4 +144,22 @@
 - **Deliverables:**
   - [ ] GitHub-backed Community Module Gallery (`registry.json`).
   - [ ] Pluggable Voice Adapters (open-source / low-latency TTS backends in `/api/voice`).
-  - [ ] **Post-6B UX & Grounding Polish:** Resolve open items tracked in [docs/06-issue-log.md](./06-issue-log.md) (starting with `ISSUE-001` visual-to-playbook grounding on `BUCKET_CLASSIFIER` and header pill width).
+  - [ ] **Post-6B UX & Grounding Polish:** Resolve open items tracked in [docs/06-issue-log.md](./06-issue-log.md).
+
+---
+
+### Phase 7: Stage 0 Concept Theater ("I Do → We Do → You Do")
+
+#### Phase 7A: Declarative `AI_STORYBOARD` Concept Theater (`introLesson`) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-20)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
+- **Deliverables:**
+  - [x] **Schema & Math/Anchor Validator (`src/lib/cartridge/schema.ts`):** Added optional `introLesson` discriminated union (`AI_STORYBOARD`, `estimatedSeconds: 30..300`, `3..15` beats, `.max(500)` narration) and 8 visual templates (`CONCEPT_CALLOUT`, `COMPARE_CARDS`, `FRACTION_SLICE_DEMO`, `TREE_SPLIT_DEMO`, `NUMBER_LINE_DEMO`, `COORDINATE_WALK`, `TIMELINE_STEP_DEMO`, `DIAGRAM_SPOTLIGHT`) with `validateIntroLesson()` checks.
+  - [x] **Concept Theater Component (`src/components/scenes/ConceptStoryboardScene.tsx`):** Implemented all 8 Framer Motion templates inside `resolveVisualPack()`, clickable beat progress bar, playback controls, `audioProgress` sync, and ~2.4s muted reveal.
+  - [x] **Host Audio State Machine & Dock (`src/app/page.tsx`, `src/components/TutorDock.tsx`):** Added `activeView: "INTRO" | "STAGE"`, `0 Intro` stepper toggle preserving stage state across mid-exercise review, `speechEpochRef` TTS race guard, explicit `NotAllowedError` autoplay handling, Beat `N+1` audio prefetch, and Stage 0 playback dock controls.
+  - [x] **Prompt, Docs & Consolidated Test Suite (`builderPrompt.ts`, `docs/05`, `scripts/verify-cartridges.mts`):** Synced authoring guide and consolidated Phase 6A, 6A.5, 6B, and 7A verification into `npm run test:cartridges`.
+
+#### Phase 7B: Human Video Intro Mode (`HUMAN_VIDEO`)
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
+- **Deliverables:**
+  - [ ] Extend `IntroLessonSchema` with `"HUMAN_VIDEO"` (1–5 minute YouTube embed or in-browser Excalidraw whiteboard recording) plugging into the Stage 0 slot.

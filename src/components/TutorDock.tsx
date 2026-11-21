@@ -12,6 +12,10 @@ import {
   VolumeX,
   Sparkles,
   HelpCircle,
+  ChevronLeft,
+  ChevronRight,
+  Play,
+  Pause,
 } from "lucide-react";
 
 interface TutorDockProps {
@@ -33,6 +37,16 @@ interface TutorDockProps {
   onMic: () => void;
   onSubmit: (text: string) => void;
   onReplay: () => void;
+  isIntroView?: boolean;
+  isIntroPaused?: boolean;
+  isAutoplayBlocked?: boolean;
+  canGoPrevBeat?: boolean;
+  hasMoreBeats?: boolean;
+  introExitLabel?: string;
+  onIntroPrev?: () => void;
+  onIntroNext?: () => void;
+  onIntroTogglePlay?: () => void;
+  onIntroExit?: () => void;
 }
 
 export function TutorDock({
@@ -54,15 +68,28 @@ export function TutorDock({
   onMic,
   onSubmit,
   onReplay,
+  isIntroView = false,
+  isIntroPaused = false,
+  isAutoplayBlocked = false,
+  canGoPrevBeat = false,
+  hasMoreBeats = false,
+  introExitLabel = "Start Practice ->",
+  onIntroPrev,
+  onIntroNext,
+  onIntroTogglePlay,
+  onIntroExit,
 }: TutorDockProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
 
   const showMultipleChoice =
-    key2Ready && masteryCheck.type === "MULTIPLE_CHOICE";
-  const showShortInput = key2Ready && masteryCheck.type === "SHORT_INPUT";
-  const showInlineKeyboard = typing || muted || showShortInput;
-  const hideLargeMic = showMultipleChoice || showShortInput || muted;
+    !isIntroView && key2Ready && masteryCheck.type === "MULTIPLE_CHOICE";
+  const showShortInput =
+    !isIntroView && key2Ready && masteryCheck.type === "SHORT_INPUT";
+  const showInlineKeyboard =
+    !isIntroView && (typing || muted || showShortInput);
+  const hideLargeMic =
+    isIntroView || showMultipleChoice || showShortInput || muted;
 
   const words = speech.split(/\s+/).filter(Boolean);
   const revealed = speaking
@@ -241,29 +268,99 @@ export function TutorDock({
             </form>
           )}
 
-          {/* Action Bar: Check My Work + Help/Hint + Silence Voice Checkbox + Type Instead */}
+          {/* Action Bar: Stage 0 Intro Playback OR Check My Work + Help/Hint + Silence Voice */}
           <div className="mt-3 flex flex-wrap items-center gap-2.5 pl-2">
-            {showCheckBoardButton && (
+            {isIntroView ? (
               <>
                 <button
                   type="button"
-                  onClick={onCheckBoard}
-                  disabled={thinking}
-                  className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer transition-colors"
+                  onClick={onIntroPrev}
+                  disabled={!canGoPrevBeat}
+                  className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition-colors"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
-                  Check My Work
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                  Prev
                 </button>
+
+                {!muted && (
+                  <button
+                    type="button"
+                    onClick={onIntroTogglePlay}
+                    className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
+                      isAutoplayBlocked || isIntroPaused
+                        ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {isAutoplayBlocked ? (
+                      <>
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        Play Lesson
+                      </>
+                    ) : isIntroPaused ? (
+                      <>
+                        <Play className="h-3.5 w-3.5 fill-current" />
+                        Resume
+                      </>
+                    ) : (
+                      <>
+                        <Pause className="h-3.5 w-3.5" />
+                        Pause
+                      </>
+                    )}
+                  </button>
+                )}
+
+                {hasMoreBeats && (
+                  <button
+                    type="button"
+                    onClick={onIntroNext}
+                    className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
+                      muted || isIntroPaused || isAutoplayBlocked
+                        ? "tactile-btn-primary text-white shadow-sm"
+                        : "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                    }`}
+                  >
+                    <span>Next Beat</span>
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </button>
+                )}
+
                 <button
                   type="button"
-                  onClick={onHelp}
-                  disabled={thinking}
-                  className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
+                  onClick={onIntroExit}
+                  className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
+                    !hasMoreBeats
+                      ? "tactile-btn-emerald text-white shadow-sm"
+                      : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                  }`}
                 >
-                  <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
-                  Help / Hint
+                  <span>{introExitLabel}</span>
                 </button>
               </>
+            ) : (
+              showCheckBoardButton && (
+                <>
+                  <button
+                    type="button"
+                    onClick={onCheckBoard}
+                    disabled={thinking}
+                    className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer transition-colors"
+                  >
+                    <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                    Check My Work
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onHelp}
+                    disabled={thinking}
+                    className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
+                  >
+                    <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
+                    Help / Hint
+                  </button>
+                </>
+              )
             )}
 
             <label className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-white cursor-pointer select-none">
@@ -286,7 +383,7 @@ export function TutorDock({
               )}
             </label>
 
-            {!showInlineKeyboard && (
+            {!isIntroView && !showInlineKeyboard && (
               <button
                 onClick={() => setTyping(true)}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
@@ -295,7 +392,7 @@ export function TutorDock({
               </button>
             )}
 
-            {showMultipleChoice && !showInlineKeyboard && (
+            {!isIntroView && showMultipleChoice && !showInlineKeyboard && (
               <button
                 type="button"
                 onClick={onMic}

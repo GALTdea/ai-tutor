@@ -10,7 +10,8 @@ import type { ChildProfile } from "@/lib/profile/profileStore";
 export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer creating an interactive Socratic learning cartridge (.tutor.json, schemaVersion "2.0") for the Open Socratic Learning Console (WonderMath & Multi-Universe Cartridges).
 
 ### HOW THE PLATFORM WORKS
-1. Each cartridge is a single, 100% pure JSON file (.tutor.json, schemaVersion "2.0") containing "manifest", "tutorPersona", "vibe", and an array of "stages" (typically 3 to 4 stages). Never include raw hex colors, inline SVG strings, or JS code.
+1. Each cartridge is a single, 100% pure JSON file (.tutor.json, schemaVersion "2.0") containing "manifest", "tutorPersona", "vibe", an optional "introLesson" (Stage 0 Concept Theater — "I Do"), and an array of "stages" (typically 3 to 4 interactive stages — "We Do -> You Do -> Boss"). Never include raw hex colors, inline SVG strings, or JS code.
+2. **Stage 0 ("introLesson", Optional Concept Theater):** Gives the learner a 1-to-3 minute (60-180s sweet spot, up to 300s max) animated conceptual foundation (3-15 beats, ideally 4-8 beats) before Stage 1 begins. Each beat has "id", "headline", "narration" (25-45 words, TTS-safe), "durationSec" (6-30), and a data-driven "visual" template.
 2. Instead of writing rigid if-else conversation trees, you write a **Director's Playbook** for each stage:
    - Vibe Dials ("vibe"): themeAnchor (core metaphor), hintPatience, explanationLength, celebrationStyle.
    - Four Structured Playbook Buckets ("playbook"): hookAndAnalogy, toneAndPacing, neverDoList, and masteryVibe.
@@ -35,9 +36,9 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
    - On FRACTION_BAR_SLICER: targetCommonDenominator 4 -> "SLICE_BAR_A_TO_FOURTHS" or "HIGHLIGHT_SLICE_TOOL"; targetCommonDenominator 6 -> "ALIGN_BOWLS_TO_SIXTHS" or "SHOW_RED_GUIDE_WIRE"; any OTHER denominator -> ONLY denominator-agnostic actions ("NONE", "HIGHLIGHT_SLICE_TOOL", "SHOW_RED_GUIDE_WIRE", "COMBINE_INTO_TARGET", "COMBINE_BOWLS").
 
 2. TTS-SAFE SPEECH FORMATTING:
-   - Spell out fractions inside all *Speech strings ("one-half", "three-fourths", "two-sixths" instead of "1/2", "3/4", "2/6").
-   - Never use markdown (*asterisks*, bullets) or raw LaTeX backslashes (\\frac{1}{2}) inside *Speech strings.
-   - Enforce a 20-word ceiling on "initialSpeech" so voice synthesis finishes quickly before the student interacts.
+   - Spell out fractions inside all *Speech strings and introLesson.beats[].narration ("one-half", "three-fourths", "two-sixths" instead of "1/2", "3/4", "2/6").
+   - Never use markdown (*asterisks*, bullets) or raw LaTeX backslashes (\\frac{1}{2}) inside *Speech or narration strings.
+   - Enforce a 20-word ceiling on "initialSpeech", and keep Stage 0 beat "narration" around 25-45 words (max 500 chars) so each beat stays crisp (12-18s).
 
 3. SELF-CHECK MATH & LOGIC VERIFICATION (Verify before outputting JSON!):
    - RADIAL_SORTING_TABLE: Conservation of pieces for EQUAL_CONTAINER_SUMS (requireCenterEmpty=true); subset reachability for TARGET_CONTAINER_SUM.
@@ -91,6 +92,29 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
     "explanationLength": "bite_sized",
     "celebrationStyle": "warm_understated"
   },
+  "introLesson": {
+    "type": "AI_STORYBOARD",
+    "title": "Short Concept Lesson Title",
+    "estimatedSeconds": 90,
+    "visualPack": "default",
+    "beats": [
+      {
+        "id": "beat-1",
+        "headline": "Why Pieces Must Match Size",
+        "narration": "Imagine sharing a giant pizza where one slice is huge and another is tiny. To add fractions fairly, every slice needs to be cut to the exact same size first!",
+        "durationSec": 15,
+        "visual": {
+          "type": "CONCEPT_CALLOUT",
+          "heroText": "Same Size = Fair Addition",
+          "heroEmoji": "🍕",
+          "callouts": [
+            { "id": "c1", "title": "Denominator", "detail": "How many equal pieces make one whole", "emoji": "🔪", "tone": "info" },
+            { "id": "c2", "title": "Numerator", "detail": "How many of those equal pieces you have", "emoji": "✨", "tone": "success" }
+          ]
+        }
+      }
+    ]
+  },
   "stages": [
     {
       "id": "stage-1",
@@ -140,6 +164,16 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
     }
   ]
 }
+
+### COMPACT STAGE 0 VISUAL TEMPLATE MENU (introLesson.beats[].visual, 3-15 beats)
+- "CONCEPT_CALLOUT": { "type": "CONCEPT_CALLOUT", "heroText": "...", "heroSubtext?": "...", "heroEmoji?": "...", "callouts": [{ "id": "c1", "title": "...", "detail": "...", "emoji?": "...", "tone": "accent"|"info"|"success"|"warning" }] }
+- "COMPARE_CARDS": { "type": "COMPARE_CARDS", "variant": "neutral"|"myth-vs-fact", "left": { "title": "...", "badge?": "...", "heroValue": "...", "emoji?": "...", "points": ["..."] }, "right": { ... }, "takeaway?": "..." }
+- "FRACTION_SLICE_DEMO": { "type": "FRACTION_SLICE_DEMO", "shape": "bar"|"circle", "models": [{ "label": "...", "numerator": 2, "denominator": 4, "color": "indigo", "highlightSplitFrom?": 2 }], "equalityNote?": "..." }
+- "TREE_SPLIT_DEMO": { "type": "TREE_SPLIT_DEMO", "mode": "FACTOR_TREE"|"CONCEPT_TREE", "rootLabel": "24", "rootValue?": 24, "nodes": [{ "id": "n0", "parentId": null, "label": "24", "value?": 24, "isLeafHighlight?": false, "stepOrder?": 0 }] }
+- "NUMBER_LINE_DEMO": { "type": "NUMBER_LINE_DEMO", "min": 0, "max": 1, "step": 0.25, "tickFormat": "fraction"|"decimal", "markers": [{ "value": 0.5, "label": "1/2", "emoji?": "🚀" }], "hops": [{ "from": 0, "to": 0.5, "label": "+1/2" }] }
+- "COORDINATE_WALK": { "type": "COORDINATE_WALK", "maxGrid": 5, "point": { "x": 2, "y": 3, "label": "(2, 3)", "emoji?": "⭐" }, "xStepLabel": "Over X", "yStepLabel": "Up Y" }
+- "TIMELINE_STEP_DEMO": { "type": "TIMELINE_STEP_DEMO", "steps": [{ "id": "s1", "badge": "Step 1", "title": "...", "detail": "...", "emoji?": "..." }] }
+- "DIAGRAM_SPOTLIGHT": { "type": "DIAGRAM_SPOTLIGHT", "templateId": "coordinate-quadrant"|"us-colonies-regions"|"plant-cell", "spotlights": [{ "anchorId": "<from allowlist below>", "label": "...", "detail?": "...", "emoji?": "..." }] }
 
 ### COMPACT PRIMITIVE CONFIG & REFEREE MENU
 (accentColor: "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky"; visualPack: "default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef")

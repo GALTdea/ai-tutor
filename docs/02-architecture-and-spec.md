@@ -203,3 +203,14 @@ To give creators visual freedom without risking unreadable hex color contrast or
 | **5** | `SEQUENCE_TRACK` | `layoutMode: "TIMELINE_RAIL"` (discrete ordered slots) OR `"NUMBER_LINE"` (`min`, `max`, `step` axis) | `EXACT_SEQUENCE_ORDER`, `TARGET_LINE_POSITIONS` | Number lines (fractions/decimals/negatives), order of operations, historical timelines, cycles |
 | **6** | `NODE_TREE_BUILDER` | `FACTOR_TREE` (tappable factor pairs) OR `CONCEPT_TREE` (branching concept chips) | `VALID_PRIME_FACTORIZATION`, `TARGET_LEAF_SET` | Prime factor trees (order-independent), sentence/taxonomy trees |
 | **7** | `HOTSPOT_CANVAS` | Curated SVG templates (`coordinate-quadrant`, `us-colonies-regions`, `plant-cell`) with strict `anchorId` allowlists | `ALL_PINS_MATCHED` | Coordinate graphing `(x, y)` vs `(y, x)`, colonial regions, plant cell anatomy |
+
+---
+
+## 5. Stage 0: Concept Theater (`introLesson`, Optional "I Do" Foundation)
+
+Modules may optionally include a top-level `introLesson` discriminated union (`type: "AI_STORYBOARD"` in Phase 7A; extensible to `"HUMAN_VIDEO"` in Phase 7B):
+- **Pacing & Budget:** `estimatedSeconds` (`30..300`, 1–3 minute sweet spot) across `3..15` beats (`durationSec: 6..30`, TTS-safe `narration` up to 500 chars / ~25–45 words).
+- **8 Data-Driven Visual Templates (`ConceptStoryboardScene.tsx`):** `CONCEPT_CALLOUT`, `COMPARE_CARDS` (`neutral` | `myth-vs-fact`), `FRACTION_SLICE_DEMO` (`bar` | `circle`), `TREE_SPLIT_DEMO` (`FACTOR_TREE` | `CONCEPT_TREE`), `NUMBER_LINE_DEMO`, `COORDINATE_WALK`, `TIMELINE_STEP_DEMO`, and `DIAGRAM_SPOTLIGHT` (reusing `HOTSPOT_TEMPLATES`).
+- **Host View & Audio State Machine (`src/app/page.tsx` & `TutorDock.tsx`):**
+  - Uses `activeView: "INTRO" | "STAGE"` toggled via the `0 Intro` stepper pill, preserving `stageNumber`, `primitiveState`, `messages`, circuit-breaker refs, `stageSpeechRef`, and `stageCoachNoteRef` across mid-exercise review.
+  - Guards TTS `onEnded` auto-advance with `speechEpochRef` against `speechSynthesis.cancel()` races, catches `NotAllowedError` cleanly into a `▶ Play Lesson` state, pre-fetches Beat `N+1` audio (`audioCacheRef` LRU 50), syncs intra-beat animation reveals to `audioProgress` (or a ~2.4s reveal when `Voice Silenced`), and hides Mic/Text/Check/Help controls during Stage 0.

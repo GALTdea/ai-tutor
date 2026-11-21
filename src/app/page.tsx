@@ -34,6 +34,7 @@ import {
 } from "@/lib/profile/profileStore";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
+import { ConceptStoryboardScene } from "@/components/scenes/ConceptStoryboardScene";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
@@ -45,6 +46,7 @@ import {
   Check,
   Volume2,
   VolumeX,
+  Play,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -171,6 +173,14 @@ export default function Home() {
     "Director's Playbook Ready"
   );
 
+  // Stage 0: Concept Theater state
+  const [activeView, setActiveView] = useState<"INTRO" | "STAGE">(() =>
+    BUILT_IN_CARTRIDGES[0].introLesson ? "INTRO" : "STAGE"
+  );
+  const [introBeatIndex, setIntroBeatIndex] = useState(0);
+  const [isIntroPaused, setIsIntroPaused] = useState(false);
+  const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
+
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
     [profiles, activeProfileId]
@@ -227,10 +237,28 @@ export default function Home() {
   const stageTransitionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const introAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null
+  );
+  const speechEpochRef = useRef(0);
   const audioCacheRef = useRef<Map<string, { blob: Blob; engine: string }>>(
     new Map()
   );
   const pendingActionsRef = useRef<string[]>([]);
+
+  // Stage 0: Concept Theater refs (preserve Stage N speech & state across Review Intro)
+  const activeViewRef = useRef(activeView);
+  const introBeatIndexRef = useRef(introBeatIndex);
+  const isIntroPausedRef = useRef(isIntroPaused);
+  const hasStartedPracticeRef = useRef(
+    !BUILT_IN_CARTRIDGES[0].introLesson
+  );
+  const stageSpeechRef = useRef<string>(
+    BUILT_IN_CARTRIDGES[0].stages[0].playbook.initialSpeech
+  );
+  const stageCoachNoteRef = useRef<string | undefined>(
+    BUILT_IN_CARTRIDGES[0].stages[0].playbook.coachNote
+  );
 
   // Circuit-Breaker tracking per active stage / module
   const boardSolvedTriggeredRef = useRef(false);
@@ -259,6 +287,9 @@ export default function Home() {
   isVoiceMutedRef.current = isVoiceMuted;
   activeProfileIdRef.current = activeProfile.id;
   studentContextRef.current = studentContext;
+  activeViewRef.current = activeView;
+  introBeatIndexRef.current = introBeatIndex;
+  isIntroPausedRef.current = isIntroPaused;
 
   // Load saved keys, mute preference, profiles, and custom cartridges on mount
   useEffect(() => {
@@ -276,6 +307,7 @@ export default function Home() {
 
       if (savedGemini) setGeminiKey(savedGemini);
       if (savedOpenai) setOpenaiKey(savedOpenai);
+      keysRef.current = { geminiKey: savedGemini, openaiKey: savedOpenai };
       setIsVoiceMuted(savedMuted);
       isVoiceMutedRef.current = savedMuted;
 
@@ -288,11 +320,15 @@ export default function Home() {
       }
 
       const timer = setTimeout(() => {
-        speakText(
-          BUILT_IN_CARTRIDGES[0].stages[0].playbook.initialSpeech,
-          savedOpenai,
-          savedGemini
-        );
+        const initialCartridge = BUILT_IN_CARTRIDGES[0];
+        if (initialCartridge.introLesson) {
+          playIntroBeat(0, initialCartridge, savedOpenai, savedGemini);
+        } else {
+          speakText(initialCartridge.stages[0].playbook.initialSpeech, {
+            overrideOpenai: savedOpenai,
+            overrideGemini: savedGemini,
+          });
+        }
       }, 600);
 
       return () => {
@@ -304,6 +340,8 @@ export default function Home() {
   }, []);
 
   const stopAudioPlayback = () => {
+    // Advance speech epoch before cancelling so any async speechSynthesis.onend is ignored
+    speechEpochRef.current += 1;
     isSpeakingRef.current = false;
     if (audioRef.current) {
       audioRef.current.pause();
@@ -323,6 +361,10 @@ export default function Home() {
     if (stageTransitionTimerRef.current) {
       clearTimeout(stageTransitionTimerRef.current);
       stageTransitionTimerRef.current = null;
+    }
+    if (introAdvanceTimerRef.current) {
+      clearTimeout(introAdvanceTimerRef.current);
+      introAdvanceTimerRef.current = null;
     }
     if (tutorAbortRef.current) {
       tutorAbortRef.current.abort();
@@ -344,6 +386,10 @@ export default function Home() {
       localStorage.setItem(VOICE_MUTE_STORAGE_KEY, String(nextMuted));
     }
     if (nextMuted) {
+      if (introAdvanceTimerRef.current) {
+        clearTimeout(introAdvanceTimerRef.current);
+        introAdvanceTimerRef.current = null;
+      }
       if (voiceAbortRef.current) {
         voiceAbortRef.current.abort();
         voiceAbortRef.current = null;
@@ -361,6 +407,63 @@ export default function Home() {
             ? "Gemini Native Audio"
             : "Browser Voice"
       );
+      if (
+        activeViewRef.current === "INTRO" &&
+        activeCartridgeRef.current.introLesson &&
+        !isIntroPausedRef.current
+      ) {
+        playIntroBeat(introBeatIndexRef.current);
+      }
+    }
+  };
+
+  interface SpeakTextOptions {
+    overrideOpenai?: string;
+    overrideGemini?: string;
+    onEnded?: () => void;
+    onAutoplayBlocked?: () => void;
+  }
+
+  const cacheAudioEntry = (
+    cacheKey: string,
+    entry: { blob: Blob; engine: string }
+  ) => {
+    if (audioCacheRef.current.size >= 50) {
+      const oldest = audioCacheRef.current.keys().next().value;
+      if (oldest) audioCacheRef.current.delete(oldest);
+    }
+    audioCacheRef.current.set(cacheKey, entry);
+  };
+
+  const prefetchVoiceAudio = async (rawText: string) => {
+    if (!rawText || isVoiceMutedRef.current) return;
+    const activeOpenai = keysRef.current.openaiKey.trim();
+    const activeGemini = keysRef.current.geminiKey.trim();
+    if (!activeOpenai && !activeGemini) return;
+
+    const voice = activeCartridgeRef.current.tutorPersona.voice || "coral";
+    const cacheKey = `${activeOpenai ? "oai" : "gem"}:${voice}:${rawText}`;
+    if (audioCacheRef.current.has(cacheKey)) return;
+
+    try {
+      const res = await fetch("/api/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          text: rawText,
+          openaiKey: activeOpenai,
+          geminiKey: activeGemini,
+          voice,
+        }),
+      });
+      if (res.ok && (res.headers.get("content-type") || "").includes("audio")) {
+        const blob = await res.blob();
+        const engineHeader =
+          res.headers.get("X-Voice-Engine") || "Gemini Native Audio";
+        cacheAudioEntry(cacheKey, { blob, engine: engineHeader });
+      }
+    } catch {
+      // silent background prefetch
     }
   };
 
@@ -369,7 +472,9 @@ export default function Home() {
     engineLabel: string,
     rawText: string,
     controller: AbortController,
-    hasCloudKey: boolean
+    hasCloudKey: boolean,
+    epoch: number,
+    options?: SpeakTextOptions
   ) => {
     setVoiceEngineUsed(engineLabel);
     const url = URL.createObjectURL(blob);
@@ -377,37 +482,61 @@ export default function Home() {
     audioRef.current = audio;
 
     audio.ontimeupdate = () => {
+      if (epoch !== speechEpochRef.current) return;
       if (audio.duration) {
         setAudioProgress(audio.currentTime / audio.duration);
       }
     };
     audio.onended = () => {
+      URL.revokeObjectURL(url);
+      if (
+        epoch !== speechEpochRef.current ||
+        controller.signal.aborted ||
+        isVoiceMutedRef.current
+      ) {
+        return;
+      }
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
-      URL.revokeObjectURL(url);
+      options?.onEnded?.();
     };
     audio.onerror = () => {
       URL.revokeObjectURL(url);
-      if (controller.signal.aborted || isVoiceMutedRef.current) return;
+      if (
+        epoch !== speechEpochRef.current ||
+        controller.signal.aborted ||
+        isVoiceMutedRef.current
+      ) {
+        return;
+      }
       if (hasCloudKey) {
         isSpeakingRef.current = false;
         setIsPlayingAudio(false);
         setAudioProgress(1);
         setVoiceEngineUsed("Cloud TTS Busy (Read-Along)");
       } else {
-        fallbackBrowserTTS(rawText);
+        fallbackBrowserTTS(rawText, epoch, options);
       }
     };
 
-    await audio.play();
+    try {
+      await audio.play();
+    } catch (err: any) {
+      URL.revokeObjectURL(url);
+      audioRef.current = null;
+      if (err?.name === "NotAllowedError") {
+        isSpeakingRef.current = false;
+        setIsPlayingAudio(false);
+        setAudioProgress(0);
+        options?.onAutoplayBlocked?.();
+        return;
+      }
+      throw err;
+    }
   };
 
-  const speakText = async (
-    rawText: string,
-    overrideOpenai?: string,
-    overrideGemini?: string
-  ) => {
+  const speakText = async (rawText: string, options?: SpeakTextOptions) => {
     if (!rawText) return;
 
     stopAudioPlayback();
@@ -423,6 +552,7 @@ export default function Home() {
       return;
     }
 
+    const epoch = (speechEpochRef.current += 1);
     const controller = new AbortController();
     voiceAbortRef.current = controller;
 
@@ -430,8 +560,12 @@ export default function Home() {
     setIsPlayingAudio(true);
     setAudioProgress(0);
 
-    const activeOpenai = (overrideOpenai ?? keysRef.current.openaiKey).trim();
-    const activeGemini = (overrideGemini ?? keysRef.current.geminiKey).trim();
+    const activeOpenai = (
+      options?.overrideOpenai ?? keysRef.current.openaiKey
+    ).trim();
+    const activeGemini = (
+      options?.overrideGemini ?? keysRef.current.geminiKey
+    ).trim();
     const hasCloudKey = Boolean(activeOpenai || activeGemini);
     const voice = activeCartridgeRef.current.tutorPersona.voice || "coral";
     const cacheKey = `${activeOpenai ? "oai" : "gem"}:${voice}:${rawText}`;
@@ -446,11 +580,13 @@ export default function Home() {
             cached.engine,
             rawText,
             controller,
-            hasCloudKey
+            hasCloudKey,
+            epoch,
+            options
           );
           return;
         } catch {
-          // fall through to fresh fetch if autoplay/playback failed
+          // fall through to fresh fetch if playback failed
         }
       }
     }
@@ -470,7 +606,13 @@ export default function Home() {
           }),
         });
 
-        if (controller.signal.aborted || isVoiceMutedRef.current) return;
+        if (
+          epoch !== speechEpochRef.current ||
+          controller.signal.aborted ||
+          isVoiceMutedRef.current
+        ) {
+          return;
+        }
 
         if (res.ok) {
           const contentType = res.headers.get("content-type") || "";
@@ -478,20 +620,24 @@ export default function Home() {
             res.headers.get("X-Voice-Engine") || "Gemini Native Audio";
           if (contentType.includes("audio")) {
             const blob = await res.blob();
-            if (controller.signal.aborted || isVoiceMutedRef.current) return;
-
-            if (audioCacheRef.current.size >= 30) {
-              const oldest = audioCacheRef.current.keys().next().value;
-              if (oldest) audioCacheRef.current.delete(oldest);
+            if (
+              epoch !== speechEpochRef.current ||
+              controller.signal.aborted ||
+              isVoiceMutedRef.current
+            ) {
+              return;
             }
-            audioCacheRef.current.set(cacheKey, { blob, engine: engineHeader });
+
+            cacheAudioEntry(cacheKey, { blob, engine: engineHeader });
 
             await playAudioBlob(
               blob,
               engineHeader,
               rawText,
               controller,
-              hasCloudKey
+              hasCloudKey,
+              epoch,
+              options
             );
             return;
           }
@@ -502,25 +648,39 @@ export default function Home() {
       }
 
       // Guard: when a cloud key is configured, never startle the student with robotic OS speech
-      if (!controller.signal.aborted && !isVoiceMutedRef.current) {
+      if (
+        epoch === speechEpochRef.current &&
+        !controller.signal.aborted &&
+        !isVoiceMutedRef.current
+      ) {
         isSpeakingRef.current = false;
         setIsPlayingAudio(false);
         setAudioProgress(1);
         setVoiceEngineUsed("Cloud TTS Busy (Read-Along)");
+        options?.onAutoplayBlocked?.();
       }
       return;
     }
 
-    if (!controller.signal.aborted && !isVoiceMutedRef.current) {
-      fallbackBrowserTTS(rawText);
+    if (
+      epoch === speechEpochRef.current &&
+      !controller.signal.aborted &&
+      !isVoiceMutedRef.current
+    ) {
+      fallbackBrowserTTS(rawText, epoch, options);
     }
   };
 
-  const fallbackBrowserTTS = (text: string) => {
+  const fallbackBrowserTTS = (
+    text: string,
+    epoch: number,
+    options?: SpeakTextOptions
+  ) => {
     if (
       typeof window === "undefined" ||
       !("speechSynthesis" in window) ||
-      isVoiceMutedRef.current
+      isVoiceMutedRef.current ||
+      epoch !== speechEpochRef.current
     ) {
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
@@ -561,7 +721,7 @@ export default function Home() {
     const approxDurationMs = Math.max(1600, clean.split(/\s+/).length * 360);
     const start = performance.now();
     const tick = () => {
-      if (!isSpeakingRef.current) return;
+      if (!isSpeakingRef.current || epoch !== speechEpochRef.current) return;
       const elapsed = performance.now() - start;
       const frac = Math.min(1, elapsed / approxDurationMs);
       setAudioProgress(frac);
@@ -572,11 +732,16 @@ export default function Home() {
     progressAnimRef.current = requestAnimationFrame(tick);
 
     utterance.onend = () => {
+      if (epoch !== speechEpochRef.current) return;
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
+      if (!isVoiceMutedRef.current) {
+        options?.onEnded?.();
+      }
     };
     utterance.onerror = () => {
+      if (epoch !== speechEpochRef.current) return;
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
@@ -1129,6 +1294,9 @@ export default function Home() {
     setHasCheckedBoard(false);
     setTriedOptionIds([]);
     setJustCompletedModule(false);
+    setIsIntroPaused(false);
+    isIntroPausedRef.current = false;
+    setIsAutoplayBlocked(false);
     abortInFlightRequestsAndAudio();
 
     const targetStage =
@@ -1140,14 +1308,193 @@ export default function Home() {
     stageNumberRef.current = targetStage.stageNumber;
     primitiveStateRef.current = freshState;
     messagesRef.current = [];
+    activeViewRef.current = "STAGE";
+    hasStartedPracticeRef.current = true;
+    stageSpeechRef.current = targetStage.playbook.initialSpeech;
+    stageCoachNoteRef.current = targetStage.playbook.coachNote;
 
     setActiveCartridge(cartridge);
+    setActiveView("STAGE");
     setStageNumber(targetStage.stageNumber);
     setPrimitiveState(freshState);
     setMessages([]);
     setCurrentSpeech(targetStage.playbook.initialSpeech);
     setCoachNote(targetStage.playbook.coachNote);
     speakText(targetStage.playbook.initialSpeech);
+  };
+
+  const playIntroBeat = (
+    beatIdx: number,
+    cartridgeOverride?: TutorCartridge,
+    overrideOpenai?: string,
+    overrideGemini?: string
+  ) => {
+    const cartridge = cartridgeOverride ?? activeCartridgeRef.current;
+    const intro = cartridge.introLesson;
+    if (!intro || intro.type !== "AI_STORYBOARD") return;
+
+    const clampedIdx = Math.max(0, Math.min(beatIdx, intro.beats.length - 1));
+    const beat = intro.beats[clampedIdx];
+    const nextBeat = intro.beats[clampedIdx + 1];
+
+    abortInFlightRequestsAndAudio();
+    introBeatIndexRef.current = clampedIdx;
+    isIntroPausedRef.current = false;
+    setIntroBeatIndex(clampedIdx);
+    setIsIntroPaused(false);
+    setIsAutoplayBlocked(false);
+    setCurrentSpeech(beat.narration);
+    setCoachNote(`Concept Lesson · Beat ${clampedIdx + 1} of ${intro.beats.length}`);
+
+    if (nextBeat && !isVoiceMutedRef.current) {
+      void prefetchVoiceAudio(nextBeat.narration);
+    }
+
+    speakText(beat.narration, {
+      overrideOpenai,
+      overrideGemini,
+      onAutoplayBlocked: () => {
+        if (activeViewRef.current !== "INTRO") return;
+        isIntroPausedRef.current = true;
+        setIsIntroPaused(true);
+        setIsAutoplayBlocked(true);
+      },
+      onEnded: () => {
+        if (
+          activeViewRef.current !== "INTRO" ||
+          isIntroPausedRef.current ||
+          isVoiceMutedRef.current ||
+          introBeatIndexRef.current !== clampedIdx
+        ) {
+          return;
+        }
+        introAdvanceTimerRef.current = setTimeout(() => {
+          introAdvanceTimerRef.current = null;
+          if (
+            activeViewRef.current !== "INTRO" ||
+            isIntroPausedRef.current ||
+            isVoiceMutedRef.current ||
+            introBeatIndexRef.current !== clampedIdx
+          ) {
+            return;
+          }
+          if (clampedIdx + 1 < intro.beats.length) {
+            playIntroBeat(clampedIdx + 1);
+          } else {
+            exitIntroToStage();
+          }
+        }, 700);
+      },
+    });
+  };
+
+  const startCartridge = (cartridge: TutorCartridge) => {
+    if (!cartridge.introLesson) {
+      resetToStage(cartridge, cartridge.stages[0].stageNumber);
+      return;
+    }
+
+    pendingActionsRef.current = [];
+    boardSolvedTriggeredRef.current = false;
+    consecutiveErrorsRef.current = 0;
+    stageAttemptsRef.current = 0;
+    key2MissCountRef.current = 0;
+    moduleHadThreeStrikesRef.current = false;
+    setHasCheckedBoard(false);
+    setTriedOptionIds([]);
+    setJustCompletedModule(false);
+    abortInFlightRequestsAndAudio();
+
+    const firstStage = cartridge.stages[0];
+    const freshState = createInitialPrimitiveState(firstStage);
+
+    activeCartridgeRef.current = cartridge;
+    stageNumberRef.current = firstStage.stageNumber;
+    primitiveStateRef.current = freshState;
+    messagesRef.current = [];
+    activeViewRef.current = "INTRO";
+    hasStartedPracticeRef.current = false;
+    stageSpeechRef.current = firstStage.playbook.initialSpeech;
+    stageCoachNoteRef.current = firstStage.playbook.coachNote;
+
+    setActiveCartridge(cartridge);
+    setStageNumber(firstStage.stageNumber);
+    setPrimitiveState(freshState);
+    setMessages([]);
+    setActiveView("INTRO");
+    playIntroBeat(0, cartridge);
+  };
+
+  const openIntroReview = () => {
+    const cartridge = activeCartridgeRef.current;
+    if (!cartridge.introLesson) return;
+    if (activeViewRef.current === "STAGE") {
+      stageSpeechRef.current = currentSpeech;
+      stageCoachNoteRef.current = coachNote;
+    }
+    activeViewRef.current = "INTRO";
+    setActiveView("INTRO");
+    playIntroBeat(0, cartridge);
+  };
+
+  const exitIntroToStage = (targetStageNum?: number) => {
+    const cartridge = activeCartridgeRef.current;
+    if (
+      targetStageNum !== undefined &&
+      targetStageNum !== stageNumberRef.current
+    ) {
+      resetToStage(cartridge, targetStageNum);
+      return;
+    }
+
+    abortInFlightRequestsAndAudio();
+    isIntroPausedRef.current = false;
+    setIsIntroPaused(false);
+    setIsAutoplayBlocked(false);
+    activeViewRef.current = "STAGE";
+    setActiveView("STAGE");
+
+    if (!hasStartedPracticeRef.current) {
+      hasStartedPracticeRef.current = true;
+      const firstStage = activeStageRef.current;
+      stageSpeechRef.current = firstStage.playbook.initialSpeech;
+      stageCoachNoteRef.current = firstStage.playbook.coachNote;
+      setCurrentSpeech(firstStage.playbook.initialSpeech);
+      setCoachNote(firstStage.playbook.coachNote);
+      speakText(firstStage.playbook.initialSpeech);
+    } else {
+      setCurrentSpeech(stageSpeechRef.current);
+      setCoachNote(stageCoachNoteRef.current);
+      setAudioProgress(1);
+    }
+  };
+
+  const handleIntroPrev = () => {
+    if (introBeatIndexRef.current > 0) {
+      playIntroBeat(introBeatIndexRef.current - 1);
+    }
+  };
+
+  const handleIntroNext = () => {
+    const intro = activeCartridgeRef.current.introLesson;
+    if (!intro || intro.type !== "AI_STORYBOARD") return;
+    if (introBeatIndexRef.current + 1 < intro.beats.length) {
+      playIntroBeat(introBeatIndexRef.current + 1);
+    } else {
+      exitIntroToStage();
+    }
+  };
+
+  const handleIntroTogglePlay = () => {
+    if (isVoiceMutedRef.current) return;
+    if (isIntroPausedRef.current || isAutoplayBlocked) {
+      playIntroBeat(introBeatIndexRef.current);
+    } else {
+      isIntroPausedRef.current = true;
+      setIsIntroPaused(true);
+      abortInFlightRequestsAndAudio();
+      setAudioProgress(1);
+    }
   };
 
   const handleSaveKeys = () => {
@@ -1211,9 +1558,7 @@ export default function Home() {
                   <button
                     key={cartridge.manifest.id}
                     title={cartridge.manifest.title}
-                    onClick={() =>
-                      resetToStage(cartridge, cartridge.stages[0].stageNumber)
-                    }
+                    onClick={() => startCartridge(cartridge)}
                     className={`flex items-center gap-1 max-w-[185px] rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${isSelected
                       ? "bg-indigo-500 text-white shadow-sm"
                       : "text-slate-400 hover:text-slate-600"
@@ -1228,13 +1573,44 @@ export default function Home() {
 
             {/* Dynamic Stage Stepper */}
             <div className="flex items-center gap-1.5 md:gap-2">
+              {activeCartridge.introLesson && (
+                <button
+                  type="button"
+                  title="Watch or review the Stage 0 Concept Lesson"
+                  onClick={() => {
+                    if (activeView === "INTRO") {
+                      playIntroBeat(0);
+                    } else {
+                      openIntroReview();
+                    }
+                  }}
+                  className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
+                    activeView === "INTRO"
+                      ? "tactile-btn-primary text-white scale-105"
+                      : hasStartedPracticeRef.current
+                        ? "tactile-btn-emerald text-white"
+                        : "tactile-card text-slate-600 hover:text-indigo-700"
+                  }`}
+                >
+                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <span>0</span>
+                  <span className="hidden sm:inline">Intro</span>
+                </button>
+              )}
               {activeCartridge.stages.map((s) => {
-                const active = stageNumber === s.stageNumber;
-                const done = stageNumber > s.stageNumber;
+                const active = activeView === "STAGE" && stageNumber === s.stageNumber;
+                const done =
+                  hasStartedPracticeRef.current && stageNumber > s.stageNumber;
                 return (
                   <button
                     key={s.id}
-                    onClick={() => resetToStage(activeCartridge, s.stageNumber)}
+                    onClick={() => {
+                      if (activeView === "INTRO") {
+                        exitIntroToStage(s.stageNumber);
+                      } else {
+                        resetToStage(activeCartridge, s.stageNumber);
+                      }
+                    }}
                     className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${active
                       ? "tactile-btn-primary text-white scale-105"
                       : done
@@ -1308,12 +1684,7 @@ export default function Home() {
               <span className="hidden sm:inline">Keys</span>
             </button>
             <button
-              onClick={() =>
-                resetToStage(
-                  activeCartridge,
-                  activeCartridge.stages[0].stageNumber
-                )
-              }
+              onClick={() => startCartridge(activeCartridge)}
               title="Reset module"
               className="flex h-10 w-10 items-center justify-center rounded-2xl bg-white text-slate-600 tactile-card hover:bg-slate-50 cursor-pointer"
             >
@@ -1326,25 +1697,58 @@ export default function Home() {
       {/* Main Interactive Stage Area */}
       <section className="flex flex-1 items-center justify-center px-4 py-6 md:py-8">
         <AnimatePresence mode="wait">
-          <motion.div
-            key={`${activeCartridge.manifest.id}-${activeStage.id}`}
-            initial={{ opacity: 0, scale: 0.96 }}
-            animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.96 }}
-            transition={{ duration: 0.25 }}
-            className="w-full flex justify-center"
-          >
-            <PrimitiveStageRenderer
-              stage={activeStage}
-              boardState={primitiveState}
-              refereeResult={refereeResult}
-              hasCheckedBoard={hasCheckedBoard}
-              isChecking={isLoadingTutor}
-              onUpdateState={handleUpdateBoardState}
-              onAction={queueScreenAction}
-              onImmediateAction={handleCheckMyBoard}
-            />
-          </motion.div>
+          {activeView === "INTRO" &&
+          activeCartridge.introLesson?.type === "AI_STORYBOARD" ? (
+            <motion.div
+              key={`${activeCartridge.manifest.id}-intro`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.25 }}
+              className="w-full flex justify-center"
+            >
+              <ConceptStoryboardScene
+                intro={activeCartridge.introLesson}
+                fallbackVisualPack={activeCartridge.stages[0]?.theme.visualPack}
+                beatIndex={introBeatIndex}
+                audioProgress={audioProgress}
+                isPlayingAudio={isPlayingAudio}
+                isPaused={isIntroPaused}
+                isAutoplayBlocked={isAutoplayBlocked}
+                muted={isVoiceMuted}
+                exitLabel={
+                  hasStartedPracticeRef.current
+                    ? `Back to Stage ${stageNumber} →`
+                    : "Start Practice →"
+                }
+                onSelectBeat={(idx) => playIntroBeat(idx)}
+                onPrevBeat={handleIntroPrev}
+                onReplayBeat={() => playIntroBeat(introBeatIndex)}
+                onTogglePlay={handleIntroTogglePlay}
+                onExitIntro={() => exitIntroToStage()}
+              />
+            </motion.div>
+          ) : (
+            <motion.div
+              key={`${activeCartridge.manifest.id}-${activeStage.id}`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.25 }}
+              className="w-full flex justify-center"
+            >
+              <PrimitiveStageRenderer
+                stage={activeStage}
+                boardState={primitiveState}
+                refereeResult={refereeResult}
+                hasCheckedBoard={hasCheckedBoard}
+                isChecking={isLoadingTutor}
+                onUpdateState={handleUpdateBoardState}
+                onAction={queueScreenAction}
+                onImmediateAction={handleCheckMyBoard}
+              />
+            </motion.div>
+          )}
         </AnimatePresence>
       </section>
 
@@ -1354,12 +1758,7 @@ export default function Home() {
           <div className="mx-auto mb-3 flex max-w-4xl justify-center px-4">
             <button
               type="button"
-              onClick={() =>
-                resetToStage(
-                  nextUpRecommendation.item.cartridge,
-                  nextUpRecommendation.item.cartridge.stages[0].stageNumber
-                )
-              }
+              onClick={() => startCartridge(nextUpRecommendation.item.cartridge)}
               className="tactile-btn-emerald flex items-center gap-2 rounded-2xl px-5 py-2.5 text-sm font-black text-white shadow-md cursor-pointer"
             >
               <span>
@@ -1378,9 +1777,10 @@ export default function Home() {
           listening={isListening}
           interim={interimText}
           muted={isVoiceMuted}
-          showCheckBoardButton={true}
+          showCheckBoardButton={activeView === "STAGE"}
           masteryCheck={activeStage.playbook.masteryCheck}
           key2Ready={
+            activeView === "STAGE" &&
             !refereeResult.activeMisconception &&
             (!refereeResult.requiresBoardGoal ||
               (refereeResult.boardGoalReached && hasCheckedBoard))
@@ -1392,7 +1792,30 @@ export default function Home() {
           onHelp={handleRequestHelp}
           onMic={handleToggleMic}
           onSubmit={(t) => handleImmediateStudentInput(t)}
-          onReplay={() => speakText(currentSpeech)}
+          onReplay={() => {
+            if (activeView === "INTRO") {
+              playIntroBeat(introBeatIndex);
+            } else {
+              speakText(currentSpeech);
+            }
+          }}
+          isIntroView={activeView === "INTRO"}
+          isIntroPaused={isIntroPaused}
+          isAutoplayBlocked={isAutoplayBlocked}
+          canGoPrevBeat={introBeatIndex > 0}
+          hasMoreBeats={
+            activeCartridge.introLesson?.type === "AI_STORYBOARD" &&
+            introBeatIndex + 1 < activeCartridge.introLesson.beats.length
+          }
+          introExitLabel={
+            hasStartedPracticeRef.current
+              ? `Back to Stage ${stageNumber} →`
+              : "Start Practice →"
+          }
+          onIntroPrev={handleIntroPrev}
+          onIntroNext={handleIntroNext}
+          onIntroTogglePlay={handleIntroTogglePlay}
+          onIntroExit={() => exitIntroToStage()}
         />
 
         {/* Quiet Coach Pill, Voice Engine & LLM Engine badge */}
@@ -1418,19 +1841,14 @@ export default function Home() {
         activeProfile={activeProfile}
         curriculumOverrides={curriculumOverrides}
         onOverridesChange={setCurriculumOverrides}
-        onSelectCartridge={(cartridge) =>
-          resetToStage(cartridge, cartridge.stages[0].stageNumber)
-        }
+        onSelectCartridge={(cartridge) => startCartridge(cartridge)}
         onCustomCartridgesChange={(updated) => {
           setCustomCartridges(updated);
           const stillExists = [...BUILT_IN_CARTRIDGES, ...updated].some(
             (c) => c.manifest.id === activeCartridge.manifest.id
           );
           if (!stillExists) {
-            resetToStage(
-              BUILT_IN_CARTRIDGES[0],
-              BUILT_IN_CARTRIDGES[0].stages[0].stageNumber
-            );
+            startCartridge(BUILT_IN_CARTRIDGES[0]);
           }
         }}
       />

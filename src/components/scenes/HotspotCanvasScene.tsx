@@ -289,7 +289,7 @@ export function HotspotCanvasScene({
  * Pure vector templates without pre-printed text labels on target points/regions
  * so students reason visually instead of matching text-to-text.
  */
-function TemplateSvgDiagram({
+export function TemplateSvgDiagram({
   templateId,
   activeAnchorIds,
 }: {

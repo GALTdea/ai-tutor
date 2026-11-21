@@ -98,3 +98,11 @@ This document records the key architectural and product decisions made for the p
      - Add `theme.visualPack` enum (`"default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef"`) paired with safe semantic overrides (`accentColor`, `badgeEmoji`, `badgeLabel`, `itemSingular`, `itemPlural`, per-item `emoji`/`color` enums).
      - Keep legacy `theme.visualVariant` 100% backward-compatible in `schema.ts` and `PrimitiveStageRenderer.tsx`.
 - **Consequences:** Creators can author modules across math, science, history, and ELA in varied visual universes without contrast bugs, broken SVGs, coordinate hallucinations, or external AI prompt bloat.
+
+---
+
+## ADR-011: Stage 0 Concept Theater (`introLesson` Declarative Storyboards Before Practice)
+- **Status:** Accepted (2026-11-20)
+- **Context:** Starting modules directly on Stage 1 interactive exercises asks students to sort, plot, or factor before visually introducing the underlying concept or vocabulary, while generating raw MP4 videos is slow, costly, and prone to garbled math notation.
+- **Decision:** Add an optional top-level `introLesson` discriminated union (`type: "AI_STORYBOARD"` in Phase 7A; extensible to `"HUMAN_VIDEO"` in Phase 7B) rendered inside the active `visualPack` stage container using 8 data-driven Framer Motion templates (`CONCEPT_CALLOUT`, `COMPARE_CARDS`, `FRACTION_SLICE_DEMO`, `TREE_SPLIT_DEMO`, `NUMBER_LINE_DEMO`, `COORDINATE_WALK`, `TIMELINE_STEP_DEMO`, `DIAGRAM_SPOTLIGHT`). Manage Stage 0 via `activeView: "INTRO" | "STAGE"` rather than a modal or `stageNumber = 0` so students can review the lesson mid-exercise without resetting board state or clobbering `TutorDock`.
+- **Consequences:** Modules support a full **"I Do → We Do → You Do"** arc inside a single `.tutor.json` file with `Voice Silenced` manual stepping, epoch-guarded TTS auto-advance, and 100% backward compatibility for modules without `introLesson`.

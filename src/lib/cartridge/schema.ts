@@ -713,6 +713,198 @@ export const HotspotCanvasStageSchema = z.object({
 export type HotspotCanvasStage = z.infer<typeof HotspotCanvasStageSchema>;
 
 // ============================================================================
+// Stage 0: Concept Theater (Optional Intro Lesson)
+// ============================================================================
+
+export const ConceptCalloutVisualSchema = z.object({
+  type: z.literal("CONCEPT_CALLOUT"),
+  heroText: z.string().min(1),
+  heroSubtext: z.string().optional(),
+  heroEmoji: z.string().optional(),
+  callouts: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        title: z.string().min(1),
+        detail: z.string().min(1),
+        emoji: z.string().optional(),
+        tone: z.enum(["accent", "info", "success", "warning"]).default("info"),
+      })
+    )
+    .min(1)
+    .max(4),
+});
+
+export const CompareCardsVisualSchema = z.object({
+  type: z.literal("COMPARE_CARDS"),
+  variant: z.enum(["neutral", "myth-vs-fact"]).default("neutral"),
+  left: z.object({
+    title: z.string().min(1),
+    badge: z.string().optional(),
+    heroValue: z.string().min(1),
+    emoji: z.string().optional(),
+    points: z.array(z.string().min(1)).min(1).max(4),
+  }),
+  right: z.object({
+    title: z.string().min(1),
+    badge: z.string().optional(),
+    heroValue: z.string().min(1),
+    emoji: z.string().optional(),
+    points: z.array(z.string().min(1)).min(1).max(4),
+  }),
+  takeaway: z.string().optional(),
+});
+
+export const FractionSliceDemoVisualSchema = z.object({
+  type: z.literal("FRACTION_SLICE_DEMO"),
+  shape: z.enum(["bar", "circle"]).default("bar"),
+  models: z
+    .array(
+      z.object({
+        label: z.string().min(1),
+        numerator: z.number().int().min(0).max(24),
+        denominator: z.number().int().min(1).max(24),
+        color: z
+          .enum(["amber", "indigo", "emerald", "rose", "violet", "sky"])
+          .default("indigo"),
+        highlightSplitFrom: z.number().int().min(1).max(24).optional(),
+      })
+    )
+    .min(1)
+    .max(3),
+  equalityNote: z.string().optional(),
+});
+
+export const TreeSplitDemoNodeSchema = z.object({
+  id: z.string().min(1),
+  parentId: z.string().min(1).nullable(),
+  label: z.string().min(1),
+  value: z.number().int().min(2).max(999).optional(),
+  isLeafHighlight: z.boolean().default(false),
+  stepOrder: z.number().int().min(0).max(10).default(0),
+});
+
+export const TreeSplitDemoVisualSchema = z.object({
+  type: z.literal("TREE_SPLIT_DEMO"),
+  mode: z.enum(["FACTOR_TREE", "CONCEPT_TREE"]).default("FACTOR_TREE"),
+  rootLabel: z.string().min(1),
+  rootValue: z.number().int().min(2).max(999).optional(),
+  nodes: z.array(TreeSplitDemoNodeSchema).min(3).max(15),
+});
+
+export const NumberLineDemoVisualSchema = z.object({
+  type: z.literal("NUMBER_LINE_DEMO"),
+  min: z.number(),
+  max: z.number(),
+  step: z.number().positive(),
+  tickFormat: z.enum(["decimal", "fraction"]).default("decimal"),
+  markers: z
+    .array(
+      z.object({
+        value: z.number(),
+        label: z.string().min(1),
+        emoji: z.string().optional(),
+      })
+    )
+    .min(1)
+    .max(6),
+  hops: z
+    .array(
+      z.object({
+        from: z.number(),
+        to: z.number(),
+        label: z.string().min(1),
+      })
+    )
+    .max(6)
+    .default([]),
+});
+
+export const CoordinateWalkVisualSchema = z.object({
+  type: z.literal("COORDINATE_WALK"),
+  maxGrid: z.number().int().min(3).max(10).default(5),
+  point: z.object({
+    x: z.number().int().min(0).max(10),
+    y: z.number().int().min(0).max(10),
+    label: z.string().min(1),
+    emoji: z.string().optional(),
+  }),
+  xStepLabel: z.string().default("Over along X"),
+  yStepLabel: z.string().default("Up along Y"),
+});
+
+export const TimelineStepDemoVisualSchema = z.object({
+  type: z.literal("TIMELINE_STEP_DEMO"),
+  steps: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        badge: z.string().min(1),
+        title: z.string().min(1),
+        detail: z.string().min(1),
+        emoji: z.string().optional(),
+      })
+    )
+    .min(2)
+    .max(5),
+});
+
+export const DiagramSpotlightVisualSchema = z.object({
+  type: z.literal("DIAGRAM_SPOTLIGHT"),
+  templateId: z.enum(HOTSPOT_TEMPLATE_IDS),
+  spotlights: z
+    .array(
+      z.object({
+        anchorId: z.string().min(1),
+        label: z.string().min(1),
+        detail: z.string().optional(),
+        emoji: z.string().optional(),
+      })
+    )
+    .min(1)
+    .max(4),
+});
+
+export const IntroBeatVisualSchema = z.discriminatedUnion("type", [
+  ConceptCalloutVisualSchema,
+  CompareCardsVisualSchema,
+  FractionSliceDemoVisualSchema,
+  TreeSplitDemoVisualSchema,
+  NumberLineDemoVisualSchema,
+  CoordinateWalkVisualSchema,
+  TimelineStepDemoVisualSchema,
+  DiagramSpotlightVisualSchema,
+]);
+
+export type IntroBeatVisual = z.infer<typeof IntroBeatVisualSchema>;
+
+export const IntroBeatSchema = z.object({
+  id: z.string().min(1),
+  headline: z.string().min(1),
+  narration: z.string().min(1).max(500),
+  durationSec: z.number().min(6).max(30).default(15),
+  visual: IntroBeatVisualSchema,
+});
+
+export type IntroBeat = z.infer<typeof IntroBeatSchema>;
+
+export const AiStoryboardIntroSchema = z.object({
+  type: z.literal("AI_STORYBOARD"),
+  title: z.string().min(1),
+  estimatedSeconds: z.number().int().min(30).max(300).default(120),
+  visualPack: VisualPackSchema.optional(),
+  beats: z.array(IntroBeatSchema).min(3).max(15),
+});
+
+export type AiStoryboardIntro = z.infer<typeof AiStoryboardIntroSchema>;
+
+export const IntroLessonSchema = z.discriminatedUnion("type", [
+  AiStoryboardIntroSchema,
+]);
+
+export type IntroLesson = z.infer<typeof IntroLessonSchema>;
+
+// ============================================================================
 // Unified Stage & Cartridge Schemas
 // ============================================================================
 
@@ -733,6 +925,7 @@ export const TutorCartridgeSchema = z.object({
   manifest: CartridgeManifestSchema,
   tutorPersona: TutorPersonaSchema,
   vibe: VibeSpecSchema,
+  introLesson: IntroLessonSchema.optional(),
   stages: z.array(StageSpecSchema).min(1),
 });
 
@@ -970,12 +1163,158 @@ export function isPrimeNumber(n: number): boolean {
   return true;
 }
 
+function validateIntroLesson(
+  intro: IntroLesson,
+  errors: string[]
+): void {
+  if (intro.type !== "AI_STORYBOARD") return;
+
+  const beatIds = new Set<string>();
+  intro.beats.forEach((beat, idx) => {
+    const prefix = `introLesson.beats[${idx}] (${beat.id})`;
+    if (beatIds.has(beat.id)) {
+      errors.push(`${prefix}: duplicate beat id "${beat.id}".`);
+    }
+    beatIds.add(beat.id);
+
+    const v = beat.visual;
+    if (v.type === "FRACTION_SLICE_DEMO") {
+      for (const m of v.models) {
+        if (m.numerator > m.denominator) {
+          errors.push(
+            `${prefix}: FRACTION_SLICE_DEMO model "${m.label}" has numerator (${m.numerator}) > denominator (${m.denominator}).`
+          );
+        }
+        if (m.highlightSplitFrom && m.denominator % m.highlightSplitFrom !== 0) {
+          errors.push(
+            `${prefix}: FRACTION_SLICE_DEMO model "${m.label}" denominator (${m.denominator}) is not divisible by highlightSplitFrom (${m.highlightSplitFrom}).`
+          );
+        }
+      }
+    } else if (v.type === "TREE_SPLIT_DEMO") {
+      const nodeMap = new Map<string, (typeof v.nodes)[number]>();
+      const childrenByParent = new Map<string, (typeof v.nodes)[number][]>();
+      const roots: (typeof v.nodes)[number][] = [];
+
+      for (const n of v.nodes) {
+        if (nodeMap.has(n.id)) {
+          errors.push(`${prefix}: TREE_SPLIT_DEMO has duplicate node id "${n.id}".`);
+        }
+        nodeMap.set(n.id, n);
+        if (n.parentId === null) {
+          roots.push(n);
+        } else {
+          const list = childrenByParent.get(n.parentId) ?? [];
+          list.push(n);
+          childrenByParent.set(n.parentId, list);
+        }
+      }
+
+      if (roots.length !== 1) {
+        errors.push(
+          `${prefix}: TREE_SPLIT_DEMO must have exactly 1 root node (parentId: null), found ${roots.length}.`
+        );
+      }
+      for (const n of v.nodes) {
+        if (n.parentId !== null && !nodeMap.has(n.parentId)) {
+          errors.push(
+            `${prefix}: TREE_SPLIT_DEMO node "${n.id}" references unknown parentId "${n.parentId}".`
+          );
+        }
+      }
+
+      if (roots.length === 1) {
+        const visited = new Set<string>();
+        const queue = [roots[0].id];
+        while (queue.length > 0) {
+          const curr = queue.shift()!;
+          if (visited.has(curr)) continue;
+          visited.add(curr);
+          for (const child of childrenByParent.get(curr) ?? []) {
+            queue.push(child.id);
+          }
+        }
+        if (visited.size !== v.nodes.length) {
+          errors.push(
+            `${prefix}: TREE_SPLIT_DEMO contains disconnected or cyclic nodes.`
+          );
+        }
+      }
+
+      if (v.mode === "FACTOR_TREE") {
+        for (const n of v.nodes) {
+          const children = childrenByParent.get(n.id) ?? [];
+          if (children.length === 0) continue;
+          const parentVal =
+            n.value ?? (n.parentId === null ? v.rootValue : undefined);
+          if (
+            parentVal !== undefined &&
+            children.every((c) => typeof c.value === "number")
+          ) {
+            const product = children.reduce((acc, c) => acc * (c.value ?? 1), 1);
+            if (product !== parentVal) {
+              errors.push(
+                `${prefix}: FACTOR_TREE node "${n.id}" (${parentVal}) children multiply to ${product}, expected ${parentVal}.`
+              );
+            }
+          }
+        }
+      }
+    } else if (v.type === "NUMBER_LINE_DEMO") {
+      const EPS = 1e-4;
+      if (v.max <= v.min) {
+        errors.push(
+          `${prefix}: NUMBER_LINE_DEMO requires max (${v.max}) > min (${v.min}).`
+        );
+      }
+      for (const m of v.markers) {
+        if (m.value < v.min - EPS || m.value > v.max + EPS) {
+          errors.push(
+            `${prefix}: NUMBER_LINE_DEMO marker "${m.label}" (${m.value}) is outside [${v.min}, ${v.max}].`
+          );
+        }
+      }
+      for (const hop of v.hops) {
+        if (
+          hop.from < v.min - EPS ||
+          hop.from > v.max + EPS ||
+          hop.to < v.min - EPS ||
+          hop.to > v.max + EPS
+        ) {
+          errors.push(
+            `${prefix}: NUMBER_LINE_DEMO hop "${hop.label}" (${hop.from} -> ${hop.to}) is outside [${v.min}, ${v.max}].`
+          );
+        }
+      }
+    } else if (v.type === "COORDINATE_WALK") {
+      if (v.point.x > v.maxGrid || v.point.y > v.maxGrid) {
+        errors.push(
+          `${prefix}: COORDINATE_WALK point (${v.point.x}, ${v.point.y}) exceeds maxGrid=${v.maxGrid}.`
+        );
+      }
+    } else if (v.type === "DIAGRAM_SPOTLIGHT") {
+      const validList = HOTSPOT_TEMPLATES[v.templateId].anchorIds.join(", ");
+      for (const sp of v.spotlights) {
+        if (!isValidAnchorForTemplate(v.templateId, sp.anchorId)) {
+          errors.push(
+            `${prefix}: DIAGRAM_SPOTLIGHT anchorId "${sp.anchorId}" is not valid for template "${v.templateId}" (allowed: ${validList}).`
+          );
+        }
+      }
+    }
+  });
+}
+
 /**
  * Deterministic 4-Point Math Self-Check:
  * Catches unsolvable puzzles or scaffold-to-denominator mismatches on import.
  */
 function validateCartridgeMath(cartridge: TutorCartridge): string[] {
   const errors: string[] = [];
+
+  if (cartridge.introLesson) {
+    validateIntroLesson(cartridge.introLesson, errors);
+  }
 
   cartridge.stages.forEach((stage, idx) => {
     const prefix = `stages[${idx}] (${stage.id})`;

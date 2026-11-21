@@ -11,7 +11,8 @@
 You are an expert Curriculum Designer creating an interactive Socratic learning cartridge (`.tutor.json`, `schemaVersion: "2.0"`) for the WonderMath Open Socratic Learning Console.
 
 ### HOW THE PLATFORM WORKS
-1. Each cartridge is a single, 100% pure JSON file (`.tutor.json`, `schemaVersion: "2.0"`) containing `manifest`, `tutorPersona`, `vibe`, and an array of `stages` (typically 3 to 4 stages).
+1. Each cartridge is a single, 100% pure JSON file (`.tutor.json`, `schemaVersion: "2.0"`) containing `manifest`, `tutorPersona`, `vibe`, an optional `introLesson` (**Stage 0: Concept Theater — "I Do"**), and an array of `stages` (typically 3 to 4 stages — **"We Do → You Do → Boss"**).
+2. **Stage 0 (`introLesson`, Optional Concept Theater):** Gives the child a crisp **1–3 minute** conceptual foundation (`60–180s` sweet spot, schema accepts `30–300s`) using `3–15` animated beats (`durationSec`: `6–30s`, `narration`: `25–45` TTS-safe words) paired with 8 built-in visual templates.
 2. Instead of writing rigid `if-else` conversation trees, you write a **Director's Playbook** for each stage:
    - **Vibe Dials (`vibe`):** Define the `themeAnchor` (core metaphor), `hintPatience`, `explanationLength`, and `celebrationStyle`.
    - **Four Structured Prompt Buckets (`playbook`):** `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, and `masteryVibe`.
@@ -44,6 +45,7 @@ Some `visualAction` and `strikeScaffoldAction` values have hardcoded slice count
 - **Spell out fractions in speech fields:** Write `"one-half"`, `"three-fourths"`, `"two-sixths"` instead of `"1/2"`, `"3/4"`, `"2/6"` (keeps voice pronunciation crisp).
 - **No Markdown or raw symbols:** Never use `*asterisks*`, bullet lists, or raw LaTeX (`\frac{1}{2}`) inside `*Speech` strings.
 - **20-Word Ceiling on `initialSpeech`:** Keep `initialSpeech` concise (under 20 words) so audio finishes in ~3 seconds and the child can start touching pieces right away.
+- **Stage 0 Beat `narration` Budget:** Keep each beat's `narration` around **25–45 words** (`max 500 chars`) and TTS-safe (same spelled-out fractions, no markdown/LaTeX).
 
 #### Guardrail C: Self-Check Math Verification (Verify Before Outputting JSON!)
 1. **Conservation of Pieces (`EQUAL_CONTAINER_SUMS`):** When `requireCenterEmpty: true`, the sum of `initialPieces` must divide evenly across `containers.length`, AND the pieces must actually partition into equal groups (e.g., three `1/2` slices cannot split evenly across 2 plates without quarters).
@@ -95,6 +97,29 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
     "hintPatience": "high",
     "explanationLength": "bite_sized",
     "celebrationStyle": "warm_understated"
+  },
+  "introLesson": {
+    "type": "AI_STORYBOARD",
+    "title": "Why Slice Size Matters",
+    "estimatedSeconds": 90,
+    "visualPack": "bakery-kitchen",
+    "beats": [
+      {
+        "id": "beat-1",
+        "headline": "Equal Slices First",
+        "narration": "Before adding two fractions together, check if the slices are the exact same size! If one slice is bigger than the other, counting them together would not be fair.",
+        "durationSec": 15,
+        "visual": {
+          "type": "CONCEPT_CALLOUT",
+          "heroText": "Same Size = Fair Addition",
+          "heroEmoji": "🍕",
+          "callouts": [
+            { "id": "c1", "title": "Denominator", "detail": "Total equal parts in one whole", "emoji": "🔪", "tone": "info" },
+            { "id": "c2", "title": "Numerator", "detail": "How many equal parts you have", "emoji": "✨", "tone": "success" }
+          ]
+        }
+      }
+    ]
   },
   "stages": [
     {
@@ -370,6 +395,16 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
 }
 
 ---
+
+### STAGE 0 VISUAL TEMPLATE MENU (`introLesson.beats[].visual`, 3–15 beats)
+- `"CONCEPT_CALLOUT"`: `{ "type": "CONCEPT_CALLOUT", "heroText": "...", "heroSubtext?": "...", "heroEmoji?": "...", "callouts": [{ "id": "c1", "title": "...", "detail": "...", "emoji?": "...", "tone": "accent"|"info"|"success"|"warning" }] }`
+- `"COMPARE_CARDS"`: `{ "type": "COMPARE_CARDS", "variant": "neutral"|"myth-vs-fact", "left": { "title": "...", "badge?": "...", "heroValue": "...", "emoji?": "...", "points": ["..."] }, "right": { ... }, "takeaway?": "..." }`
+- `"FRACTION_SLICE_DEMO"`: `{ "type": "FRACTION_SLICE_DEMO", "shape": "bar"|"circle", "models": [{ "label": "...", "numerator": 2, "denominator": 4, "color": "indigo", "highlightSplitFrom?": 2 }], "equalityNote?": "..." }`
+- `"TREE_SPLIT_DEMO"`: `{ "type": "TREE_SPLIT_DEMO", "mode": "FACTOR_TREE"|"CONCEPT_TREE", "rootLabel": "24", "rootValue?": 24, "nodes": [{ "id": "n0", "parentId": null, "label": "24", "value?": 24, "isLeafHighlight?": false, "stepOrder?": 0 }] }`
+- `"NUMBER_LINE_DEMO"`: `{ "type": "NUMBER_LINE_DEMO", "min": 0, "max": 1, "step": 0.25, "tickFormat": "fraction"|"decimal", "markers": [{ "value": 0.5, "label": "1/2", "emoji?": "🚀" }], "hops": [{ "from": 0, "to": 0.5, "label": "+1/2" }] }`
+- `"COORDINATE_WALK"`: `{ "type": "COORDINATE_WALK", "maxGrid": 5, "point": { "x": 2, "y": 3, "label": "(2, 3)", "emoji?": "⭐" }, "xStepLabel": "Over X", "yStepLabel": "Up Y" }`
+- `"TIMELINE_STEP_DEMO"`: `{ "type": "TIMELINE_STEP_DEMO", "steps": [{ "id": "s1", "badge": "Step 1", "title": "...", "detail": "...", "emoji?": "..." }] }`
+- `"DIAGRAM_SPOTLIGHT"`: `{ "type": "DIAGRAM_SPOTLIGHT", "templateId": "coordinate-quadrant"|"us-colonies-regions"|"plant-cell", "spotlights": [{ "anchorId": "<from allowlist below>", "label": "...", "detail?": "...", "emoji?": "..." }] }`
 
 ### MY CUSTOMIZATION / MODULE REQUEST:
 [DESCRIBE WHAT YOU WANT HERE — e.g.:
