@@ -12,7 +12,9 @@ You are an expert Curriculum Designer creating an interactive Socratic learning 
 
 ### HOW THE PLATFORM WORKS
 1. Each cartridge is a single, 100% pure JSON file (`.tutor.json`, `schemaVersion: "2.0"`) containing `manifest`, `tutorPersona`, `vibe`, an optional `introLesson` (**Stage 0: Concept Theater — "I Do"**), and an array of `stages` (typically 3 to 4 stages — **"We Do → You Do → Boss"**).
-2. **Stage 0 (`introLesson`, Optional Concept Theater):** Gives the child a crisp **1–3 minute** conceptual foundation (`60–180s` sweet spot, schema accepts `30–300s`) using `3–15` animated beats (`durationSec`: `6–30s`, `narration`: `25–45` TTS-safe words) paired with 8 built-in visual templates.
+2. **Stage 0 (`introLesson`, Optional Concept Theater):** Gives the child a crisp **1–3 minute** conceptual foundation (`60–180s` sweet spot, schema accepts `30–300s`) using **6–8 concise micro-beats** (schema accepts `3–15`, `durationSec: 6–30s`) paired with 8 built-in visual templates:
+   - **One Micro-Action Per Beat (`15–28` words):** Keep `narration` brief and use natural clause pauses (`...` or `—`) between visual transitions so animations breathe with the narrator.
+   - **Show, Don't Tell:** Never use `CONCEPT_CALLOUT` when a spatial, numeric, or diagram template (`DIAGRAM_SPOTLIGHT`, `COORDINATE_WALK`, `NUMBER_LINE_DEMO`, `FRACTION_SLICE_DEMO`, `TREE_SPLIT_DEMO`) can demonstrate the concept visually; reserve `CONCEPT_CALLOUT` for vocabulary hooks or lesson framing.
 2. Instead of writing rigid `if-else` conversation trees, you write a **Director's Playbook** for each stage:
    - **Vibe Dials (`vibe`):** Define the `themeAnchor` (core metaphor), `hintPatience`, `explanationLength`, and `celebrationStyle`.
    - **Four Structured Prompt Buckets (`playbook`):** `hookAndAnalogy`, `toneAndPacing`, `neverDoList`, and `masteryVibe`.
@@ -45,7 +47,7 @@ Some `visualAction` and `strikeScaffoldAction` values have hardcoded slice count
 - **Spell out fractions in speech fields:** Write `"one-half"`, `"three-fourths"`, `"two-sixths"` instead of `"1/2"`, `"3/4"`, `"2/6"` (keeps voice pronunciation crisp).
 - **No Markdown or raw symbols:** Never use `*asterisks*`, bullet lists, or raw LaTeX (`\frac{1}{2}`) inside `*Speech` strings.
 - **20-Word Ceiling on `initialSpeech`:** Keep `initialSpeech` concise (under 20 words) so audio finishes in ~3 seconds and the child can start touching pieces right away.
-- **Stage 0 Beat `narration` Budget:** Keep each beat's `narration` around **25–45 words** (`max 500 chars`) and TTS-safe (same spelled-out fractions, no markdown/LaTeX).
+- **Stage 0 Beat `narration` Budget:** Keep each beat's `narration` to **15–28 words** (one micro-action per beat, `max 500 chars`), TTS-safe (spelled-out fractions, no markdown/LaTeX), using `...` or `—` for natural pacing pauses.
 
 #### Guardrail C: Self-Check Math Verification (Verify Before Outputting JSON!)
 1. **Conservation of Pieces (`EQUAL_CONTAINER_SUMS`):** When `requireCenterEmpty: true`, the sum of `initialPieces` must divide evenly across `containers.length`, AND the pieces must actually partition into equal groups (e.g., three `1/2` slices cannot split evenly across 2 plates without quarters).

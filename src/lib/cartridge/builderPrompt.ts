@@ -11,7 +11,9 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
 
 ### HOW THE PLATFORM WORKS
 1. Each cartridge is a single, 100% pure JSON file (.tutor.json, schemaVersion "2.0") containing "manifest", "tutorPersona", "vibe", an optional "introLesson" (Stage 0 Concept Theater — "I Do"), and an array of "stages" (typically 3 to 4 interactive stages — "We Do -> You Do -> Boss"). Never include raw hex colors, inline SVG strings, or JS code.
-2. **Stage 0 ("introLesson", Optional Concept Theater):** Gives the learner a 1-to-3 minute (60-180s sweet spot, up to 300s max) animated conceptual foundation (3-15 beats, ideally 4-8 beats) before Stage 1 begins. Each beat has "id", "headline", "narration" (25-45 words, TTS-safe), "durationSec" (6-30), and a data-driven "visual" template.
+2. **Stage 0 ("introLesson", Optional Concept Theater):** Gives the learner a crisp 1-to-3 minute (60-180s sweet spot, up to 300s max) animated conceptual foundation using **6-8 concise micro-beats** (schema allows 3-15) before Stage 1 begins.
+   - **One Micro-Action Per Beat:** Keep each beat's "narration" to **15-28 words** (never dense paragraphs) and use natural clause pauses ("..." or "—") between visual transitions so animations sync cleanly with speech.
+   - **Show, Don't Tell Rule:** NEVER use "CONCEPT_CALLOUT" when a spatial, numeric, or diagram template ("DIAGRAM_SPOTLIGHT", "COORDINATE_WALK", "NUMBER_LINE_DEMO", "FRACTION_SLICE_DEMO", "TREE_SPLIT_DEMO") can demonstrate the concept visually. Reserve "CONCEPT_CALLOUT" strictly for non-spatial framing or vocabulary hooks.
 2. Instead of writing rigid if-else conversation trees, you write a **Director's Playbook** for each stage:
    - Vibe Dials ("vibe"): themeAnchor (core metaphor), hintPatience, explanationLength, celebrationStyle.
    - Four Structured Playbook Buckets ("playbook"): hookAndAnalogy, toneAndPacing, neverDoList, and masteryVibe.
@@ -38,7 +40,7 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
 2. TTS-SAFE SPEECH FORMATTING:
    - Spell out fractions inside all *Speech strings and introLesson.beats[].narration ("one-half", "three-fourths", "two-sixths" instead of "1/2", "3/4", "2/6").
    - Never use markdown (*asterisks*, bullets) or raw LaTeX backslashes (\\frac{1}{2}) inside *Speech or narration strings.
-   - Enforce a 20-word ceiling on "initialSpeech", and keep Stage 0 beat "narration" around 25-45 words (max 500 chars) so each beat stays crisp (12-18s).
+   - Enforce a 20-word ceiling on "initialSpeech", and keep Stage 0 beat "narration" to **15-28 words** (one micro-action per beat, max 500 chars) with "..." or "—" pauses between visual steps.
 
 3. SELF-CHECK MATH & LOGIC VERIFICATION (Verify before outputting JSON!):
    - RADIAL_SORTING_TABLE: Conservation of pieces for EQUAL_CONTAINER_SUMS (requireCenterEmpty=true); subset reachability for TARGET_CONTAINER_SUM.

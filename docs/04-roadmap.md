@@ -159,6 +159,14 @@
   - [x] **Host Audio State Machine & Dock (`src/app/page.tsx`, `src/components/TutorDock.tsx`):** Added `activeView: "INTRO" | "STAGE"`, `0 Intro` stepper toggle preserving stage state across mid-exercise review, `speechEpochRef` TTS race guard, explicit `NotAllowedError` autoplay handling, Beat `N+1` audio prefetch, and Stage 0 playback dock controls.
   - [x] **Prompt, Docs & Consolidated Test Suite (`builderPrompt.ts`, `docs/05`, `scripts/verify-cartridges.mts`):** Synced authoring guide and consolidated Phase 6A, 6A.5, 6B, and 7A verification into `npm run test:cartridges`.
 
+#### Phase 7A.5: Concept Theater Choreography, True Pause/Resume & Pacing Polish ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-23)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
+- **Deliverables:**
+  - [x] **True Pause/Resume, 60fps Audio Loop & Speed Toggle (`src/app/page.tsx`):** Replaced ~4fps `ontimeupdate` with a `requestAnimationFrame` audio progress loop, implemented true `audio.pause()` / `play()` (and `speechSynthesis` pause/resume) freezing progress in-place, added `0.75x / 0.95x / 1x` playback speed control (`default 0.95x`), bumped inter-beat breathing pauses (`1200ms` / `1500ms`), and added `whitespace-nowrap` to top-bar Stage Stepper pills.
+  - [x] **Choreographed 8 Templates & De-duplicated Controls (`src/components/scenes/ConceptStoryboardScene.tsx`):** Removed duplicate `Prev` / `Play-Pause` / `Start Practice` buttons from the theater card (kept Speed + `Replay Beat` alongside `TutorDock` navigation), updated muted auto-reveal to `4.2s`, and refactored all 8 templates for continuous `0.0 → 0.90` staged choreography (active focus rings, animated SVG tree connectors, kinetic Bezier hop dots, continuous X/Y coordinate walk with step counters, and radar spotlight pulses).
+  - [x] **Show, Don't Tell Authoring Upgrade (`builderPrompt.ts`, `docs/05`):** Updated authoring rules to enforce 1 micro-action per beat (`15–28` words, `6–8` beats, `...` / `—` pauses) and forbid `CONCEPT_CALLOUT` whenever a spatial/numeric/diagram template applies.
+
 #### Phase 7B: Human Video Intro Mode (`HUMAN_VIDEO`)
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
 - **Deliverables:**

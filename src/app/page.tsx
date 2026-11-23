@@ -180,6 +180,9 @@ export default function Home() {
   const [introBeatIndex, setIntroBeatIndex] = useState(0);
   const [isIntroPaused, setIsIntroPaused] = useState(false);
   const [isAutoplayBlocked, setIsAutoplayBlocked] = useState(false);
+  const [introPlaybackRate, setIntroPlaybackRate] = useState<0.75 | 0.95 | 1>(
+    0.95
+  );
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
@@ -250,6 +253,12 @@ export default function Home() {
   const activeViewRef = useRef(activeView);
   const introBeatIndexRef = useRef(introBeatIndex);
   const isIntroPausedRef = useRef(isIntroPaused);
+  const introPlaybackRateRef = useRef<0.75 | 0.95 | 1>(introPlaybackRate);
+  const audioObjectUrlRef = useRef<string | null>(null);
+  const isBrowserSpeechPausedRef = useRef(false);
+  const browserSpeechStartedAtRef = useRef(0);
+  const browserSpeechDurationMsRef = useRef(0);
+  const browserSpeechPausedElapsedRef = useRef(0);
   const hasStartedPracticeRef = useRef(
     !BUILT_IN_CARTRIDGES[0].introLesson
   );
@@ -343,9 +352,14 @@ export default function Home() {
     // Advance speech epoch before cancelling so any async speechSynthesis.onend is ignored
     speechEpochRef.current += 1;
     isSpeakingRef.current = false;
+    isBrowserSpeechPausedRef.current = false;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current = null;
+    }
+    if (audioObjectUrlRef.current) {
+      URL.revokeObjectURL(audioObjectUrlRef.current);
+      audioObjectUrlRef.current = null;
     }
     if (progressAnimRef.current) {
       cancelAnimationFrame(progressAnimRef.current);
@@ -355,6 +369,52 @@ export default function Home() {
       window.speechSynthesis.cancel();
     }
     setIsPlayingAudio(false);
+  };
+
+  const startAudioProgressLoop = (audio: HTMLAudioElement, epoch: number) => {
+    if (progressAnimRef.current) {
+      cancelAnimationFrame(progressAnimRef.current);
+      progressAnimRef.current = null;
+    }
+    const tick = () => {
+      if (
+        epoch !== speechEpochRef.current ||
+        audioRef.current !== audio ||
+        audio.paused ||
+        audio.ended
+      ) {
+        return;
+      }
+      if (audio.duration && Number.isFinite(audio.duration)) {
+        setAudioProgress(Math.min(1, audio.currentTime / audio.duration));
+      }
+      progressAnimRef.current = requestAnimationFrame(tick);
+    };
+    progressAnimRef.current = requestAnimationFrame(tick);
+  };
+
+  const startBrowserProgressLoop = (
+    epoch: number,
+    durationMs: number,
+    initialElapsedMs: number
+  ) => {
+    if (progressAnimRef.current) {
+      cancelAnimationFrame(progressAnimRef.current);
+      progressAnimRef.current = null;
+    }
+    browserSpeechDurationMsRef.current = durationMs;
+    browserSpeechStartedAtRef.current = performance.now() - initialElapsedMs;
+    const tick = () => {
+      if (!isSpeakingRef.current || epoch !== speechEpochRef.current) return;
+      const elapsed = performance.now() - browserSpeechStartedAtRef.current;
+      browserSpeechPausedElapsedRef.current = elapsed;
+      const frac = Math.min(1, elapsed / durationMs);
+      setAudioProgress(frac);
+      if (frac < 1) {
+        progressAnimRef.current = requestAnimationFrame(tick);
+      }
+    };
+    progressAnimRef.current = requestAnimationFrame(tick);
   };
 
   const abortInFlightRequestsAndAudio = () => {
@@ -420,6 +480,7 @@ export default function Home() {
   interface SpeakTextOptions {
     overrideOpenai?: string;
     overrideGemini?: string;
+    playbackRate?: number;
     onEnded?: () => void;
     onAutoplayBlocked?: () => void;
   }
@@ -478,17 +539,25 @@ export default function Home() {
   ) => {
     setVoiceEngineUsed(engineLabel);
     const url = URL.createObjectURL(blob);
+    audioObjectUrlRef.current = url;
     const audio = new Audio(url);
+    const rate = options?.playbackRate ?? 1.0;
+    audio.playbackRate = rate;
+    (audio as unknown as { preservesPitch?: boolean }).preservesPitch = true;
     audioRef.current = audio;
 
-    audio.ontimeupdate = () => {
-      if (epoch !== speechEpochRef.current) return;
-      if (audio.duration) {
-        setAudioProgress(audio.currentTime / audio.duration);
-      }
+    audio.onplay = () => {
+      startAudioProgressLoop(audio, epoch);
     };
     audio.onended = () => {
-      URL.revokeObjectURL(url);
+      if (audioObjectUrlRef.current === url) {
+        URL.revokeObjectURL(url);
+        audioObjectUrlRef.current = null;
+      }
+      if (progressAnimRef.current) {
+        cancelAnimationFrame(progressAnimRef.current);
+        progressAnimRef.current = null;
+      }
       if (
         epoch !== speechEpochRef.current ||
         controller.signal.aborted ||
@@ -496,13 +565,21 @@ export default function Home() {
       ) {
         return;
       }
+      audioRef.current = null;
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
       options?.onEnded?.();
     };
     audio.onerror = () => {
-      URL.revokeObjectURL(url);
+      if (audioObjectUrlRef.current === url) {
+        URL.revokeObjectURL(url);
+        audioObjectUrlRef.current = null;
+      }
+      if (progressAnimRef.current) {
+        cancelAnimationFrame(progressAnimRef.current);
+        progressAnimRef.current = null;
+      }
       if (
         epoch !== speechEpochRef.current ||
         controller.signal.aborted ||
@@ -510,6 +587,7 @@ export default function Home() {
       ) {
         return;
       }
+      audioRef.current = null;
       if (hasCloudKey) {
         isSpeakingRef.current = false;
         setIsPlayingAudio(false);
@@ -522,8 +600,12 @@ export default function Home() {
 
     try {
       await audio.play();
+      startAudioProgressLoop(audio, epoch);
     } catch (err: any) {
-      URL.revokeObjectURL(url);
+      if (audioObjectUrlRef.current === url) {
+        URL.revokeObjectURL(url);
+        audioObjectUrlRef.current = null;
+      }
       audioRef.current = null;
       if (err?.name === "NotAllowedError") {
         isSpeakingRef.current = false;
@@ -691,7 +773,8 @@ export default function Home() {
     setVoiceEngineUsed("Browser Voice");
     const clean = normalizeMathForSpeech(text);
     const utterance = new SpeechSynthesisUtterance(clean);
-    utterance.rate = 0.96;
+    const rate = options?.playbackRate ?? 1.0;
+    utterance.rate = Math.max(0.7, Math.min(1.2, 0.96 * rate));
     utterance.pitch = 1.02;
 
     const voices = window.speechSynthesis.getVoices();
@@ -718,21 +801,16 @@ export default function Home() {
     }
     if (friendlyVoice) utterance.voice = friendlyVoice;
 
-    const approxDurationMs = Math.max(1600, clean.split(/\s+/).length * 360);
-    const start = performance.now();
-    const tick = () => {
-      if (!isSpeakingRef.current || epoch !== speechEpochRef.current) return;
-      const elapsed = performance.now() - start;
-      const frac = Math.min(1, elapsed / approxDurationMs);
-      setAudioProgress(frac);
-      if (frac < 1) {
-        progressAnimRef.current = requestAnimationFrame(tick);
-      }
-    };
-    progressAnimRef.current = requestAnimationFrame(tick);
+    const approxDurationMs = Math.max(
+      1600,
+      Math.round((clean.split(/\s+/).length * 360) / rate)
+    );
+    browserSpeechPausedElapsedRef.current = 0;
+    startBrowserProgressLoop(epoch, approxDurationMs, 0);
 
     utterance.onend = () => {
       if (epoch !== speechEpochRef.current) return;
+      isBrowserSpeechPausedRef.current = false;
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
@@ -742,6 +820,7 @@ export default function Home() {
     };
     utterance.onerror = () => {
       if (epoch !== speechEpochRef.current) return;
+      isBrowserSpeechPausedRef.current = false;
       isSpeakingRef.current = false;
       setIsPlayingAudio(false);
       setAudioProgress(1);
@@ -1350,9 +1429,20 @@ export default function Home() {
       void prefetchVoiceAudio(nextBeat.narration);
     }
 
+    const COMPLEX_INTRO_VISUALS = new Set([
+      "COORDINATE_WALK",
+      "NUMBER_LINE_DEMO",
+      "TREE_SPLIT_DEMO",
+      "DIAGRAM_SPOTLIGHT",
+    ]);
+    const breathingMs = COMPLEX_INTRO_VISUALS.has(beat.visual.type)
+      ? 1500
+      : 1200;
+
     speakText(beat.narration, {
       overrideOpenai,
       overrideGemini,
+      playbackRate: introPlaybackRateRef.current,
       onAutoplayBlocked: () => {
         if (activeViewRef.current !== "INTRO") return;
         isIntroPausedRef.current = true;
@@ -1383,7 +1473,7 @@ export default function Home() {
           } else {
             exitIntroToStage();
           }
-        }, 700);
+        }, breathingMs);
       },
     });
   };
@@ -1487,13 +1577,114 @@ export default function Home() {
 
   const handleIntroTogglePlay = () => {
     if (isVoiceMutedRef.current) return;
+    const intro = activeCartridgeRef.current.introLesson;
+    if (!intro || intro.type !== "AI_STORYBOARD") return;
+
     if (isIntroPausedRef.current || isAutoplayBlocked) {
+      // Resume from exact paused timestamp if Cloud TTS audio is still loaded
+      const audio = audioRef.current;
+      if (audio && !audio.ended && !isAutoplayBlocked) {
+        isIntroPausedRef.current = false;
+        setIsIntroPaused(false);
+        audio.playbackRate = introPlaybackRateRef.current;
+        isSpeakingRef.current = true;
+        setIsPlayingAudio(true);
+        void audio
+          .play()
+          .then(() => {
+            startAudioProgressLoop(audio, speechEpochRef.current);
+          })
+          .catch(() => {
+            playIntroBeat(introBeatIndexRef.current);
+          });
+        return;
+      }
+
+      // Resume Browser speechSynthesis if still paused
+      if (
+        isBrowserSpeechPausedRef.current &&
+        typeof window !== "undefined" &&
+        "speechSynthesis" in window &&
+        window.speechSynthesis.paused
+      ) {
+        isBrowserSpeechPausedRef.current = false;
+        isIntroPausedRef.current = false;
+        setIsIntroPaused(false);
+        isSpeakingRef.current = true;
+        setIsPlayingAudio(true);
+        window.speechSynthesis.resume();
+        startBrowserProgressLoop(
+          speechEpochRef.current,
+          browserSpeechDurationMsRef.current,
+          browserSpeechPausedElapsedRef.current
+        );
+        return;
+      }
+
+      // If beat already finished speaking before pause, advance cleanly
+      if (audio?.ended) {
+        if (introBeatIndexRef.current + 1 < intro.beats.length) {
+          playIntroBeat(introBeatIndexRef.current + 1);
+        } else {
+          exitIntroToStage();
+        }
+        return;
+      }
+
+      // Autoplay was blocked or audio element isn't loaded -> start current beat
       playIntroBeat(introBeatIndexRef.current);
-    } else {
-      isIntroPausedRef.current = true;
-      setIsIntroPaused(true);
-      abortInFlightRequestsAndAudio();
-      setAudioProgress(1);
+      return;
+    }
+
+    // Pause in-place without destroying audio or snapping progress to 100%
+    isIntroPausedRef.current = true;
+    setIsIntroPaused(true);
+    if (introAdvanceTimerRef.current) {
+      clearTimeout(introAdvanceTimerRef.current);
+      introAdvanceTimerRef.current = null;
+    }
+    if (progressAnimRef.current) {
+      cancelAnimationFrame(progressAnimRef.current);
+      progressAnimRef.current = null;
+    }
+    if (audioRef.current && !audioRef.current.paused) {
+      audioRef.current.pause();
+      isSpeakingRef.current = false;
+      setIsPlayingAudio(false);
+    } else if (
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      window.speechSynthesis.speaking
+    ) {
+      isBrowserSpeechPausedRef.current = true;
+      window.speechSynthesis.pause();
+      isSpeakingRef.current = false;
+      setIsPlayingAudio(false);
+    } else if (voiceAbortRef.current) {
+      // Cloud TTS fetch hadn't finished yet -> cancel cleanly so resume restarts beat
+      voiceAbortRef.current.abort();
+      voiceAbortRef.current = null;
+      isSpeakingRef.current = false;
+      setIsPlayingAudio(false);
+      setAudioProgress(0);
+    }
+  };
+
+  const handleChangeIntroSpeed = (nextRate: 0.75 | 0.95 | 1) => {
+    introPlaybackRateRef.current = nextRate;
+    setIntroPlaybackRate(nextRate);
+    if (audioRef.current) {
+      audioRef.current.playbackRate = nextRate;
+      (
+        audioRef.current as unknown as { preservesPitch?: boolean }
+      ).preservesPitch = true;
+    } else if (
+      activeViewRef.current === "INTRO" &&
+      !isVoiceMutedRef.current &&
+      !isIntroPausedRef.current &&
+      isSpeakingRef.current
+    ) {
+      playIntroBeat(introBeatIndexRef.current);
     }
   };
 
@@ -1584,7 +1775,7 @@ export default function Home() {
                       openIntroReview();
                     }
                   }}
-                  className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
+                  className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${
                     activeView === "INTRO"
                       ? "tactile-btn-primary text-white scale-105"
                       : hasStartedPracticeRef.current
@@ -1592,7 +1783,7 @@ export default function Home() {
                         : "tactile-card text-slate-600 hover:text-indigo-700"
                   }`}
                 >
-                  <Play className="h-3.5 w-3.5 fill-current" />
+                  <Play className="h-3.5 w-3.5 shrink-0 fill-current" />
                   <span>0</span>
                   <span className="hidden sm:inline">Intro</span>
                 </button>
@@ -1611,7 +1802,7 @@ export default function Home() {
                         resetToStage(activeCartridge, s.stageNumber);
                       }
                     }}
-                    className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${active
+                    className={`flex h-10 items-center gap-1.5 whitespace-nowrap rounded-2xl px-3 text-xs md:text-sm font-black transition-all cursor-pointer ${active
                       ? "tactile-btn-primary text-white scale-105"
                       : done
                         ? "tactile-btn-emerald text-white"
@@ -1619,7 +1810,7 @@ export default function Home() {
                       }`}
                   >
                     {done ? (
-                      <Check className="h-4 w-4 stroke-[3]" />
+                      <Check className="h-4 w-4 shrink-0 stroke-[3]" />
                     ) : (
                       s.stageNumber
                     )}
@@ -1716,16 +1907,10 @@ export default function Home() {
                 isPaused={isIntroPaused}
                 isAutoplayBlocked={isAutoplayBlocked}
                 muted={isVoiceMuted}
-                exitLabel={
-                  hasStartedPracticeRef.current
-                    ? `Back to Stage ${stageNumber} →`
-                    : "Start Practice →"
-                }
+                playbackRate={introPlaybackRate}
                 onSelectBeat={(idx) => playIntroBeat(idx)}
-                onPrevBeat={handleIntroPrev}
                 onReplayBeat={() => playIntroBeat(introBeatIndex)}
-                onTogglePlay={handleIntroTogglePlay}
-                onExitIntro={() => exitIntroToStage()}
+                onChangeSpeed={handleChangeIntroSpeed}
               />
             </motion.div>
           ) : (

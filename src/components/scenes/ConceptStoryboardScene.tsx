@@ -10,15 +10,7 @@ import {
 import { HOTSPOT_TEMPLATES } from "@/lib/cartridge/hotspotTemplates";
 import { TemplateSvgDiagram } from "@/components/scenes/HotspotCanvasScene";
 import { resolveVisualPack, VisualPackStyles } from "@/components/visualPacks";
-import {
-  ArrowRight,
-  ChevronLeft,
-  Clock,
-  Pause,
-  Play,
-  RotateCcw,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Clock, Gauge, RotateCcw, Sparkles } from "lucide-react";
 
 export interface ConceptStoryboardSceneProps {
   intro: AiStoryboardIntro;
@@ -29,12 +21,10 @@ export interface ConceptStoryboardSceneProps {
   isPaused: boolean;
   isAutoplayBlocked: boolean;
   muted: boolean;
-  exitLabel: string;
+  playbackRate: 0.75 | 0.95 | 1;
   onSelectBeat: (index: number) => void;
-  onPrevBeat: () => void;
   onReplayBeat: () => void;
-  onTogglePlay: () => void;
-  onExitIntro: () => void;
+  onChangeSpeed: (rate: 0.75 | 0.95 | 1) => void;
 }
 
 const SLICE_PALETTE: Record<
@@ -73,6 +63,10 @@ const SLICE_PALETTE: Record<
   },
 };
 
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n));
+}
+
 function formatDurationLabel(seconds: number): string {
   const mins = Math.floor(seconds / 60);
   const secs = seconds % 60;
@@ -108,12 +102,10 @@ export function ConceptStoryboardScene({
   isPaused,
   isAutoplayBlocked,
   muted,
-  exitLabel,
+  playbackRate,
   onSelectBeat,
-  onPrevBeat,
   onReplayBeat,
-  onTogglePlay,
-  onExitIntro,
+  onChangeSpeed,
 }: ConceptStoryboardSceneProps) {
   const beats = intro.beats;
   const activeBeat = beats[Math.min(Math.max(0, beatIndex), beats.length - 1)];
@@ -121,23 +113,24 @@ export function ConceptStoryboardScene({
     visualPack: intro.visualPack ?? fallbackVisualPack ?? "default",
   });
 
-  // Track monotonic reveal progress (0..1) per beat:
-  // synced to audioProgress when voiced, or a smooth 2.4s reveal when muted.
   const [mutedProgress, setMutedProgress] = useState(0);
   const [voicedProgress, setVoicedProgress] = useState(0);
   const maxProgressRef = useRef(0);
+  const prevAudioProgressRef = useRef(0);
 
   useEffect(() => {
     maxProgressRef.current = 0;
+    prevAudioProgressRef.current = 0;
     setVoicedProgress(0);
     setMutedProgress(0);
   }, [activeBeat.id, beatIndex]);
 
+  // Smooth 4.2s choreography timer in Voice Silenced mode
   useEffect(() => {
     if (!muted) return;
     let rafId = 0;
     const start = performance.now();
-    const durationMs = 2400;
+    const durationMs = 4200;
     const tick = (now: number) => {
       const frac = Math.min(1, (now - start) / durationMs);
       setMutedProgress(frac);
@@ -149,26 +142,43 @@ export function ConceptStoryboardScene({
     return () => cancelAnimationFrame(rafId);
   }, [muted, activeBeat.id, beatIndex]);
 
+  // Sync smoothly to 60fps audioProgress; reset cleanly on Replay; freeze in place when paused
   useEffect(() => {
     if (muted) return;
-    if (audioProgress > maxProgressRef.current) {
+    // Detect explicit beat replay (audioProgress jumped back near 0 while playing)
+    if (
+      isPlayingAudio &&
+      audioProgress < 0.08 &&
+      prevAudioProgressRef.current > 0.15
+    ) {
       maxProgressRef.current = audioProgress;
       setVoicedProgress(audioProgress);
-    } else if (!isPlayingAudio && !isPaused && !isAutoplayBlocked && maxProgressRef.current > 0) {
+    } else if (audioProgress > maxProgressRef.current) {
+      maxProgressRef.current = audioProgress;
+      setVoicedProgress(audioProgress);
+    } else if (
+      !isPlayingAudio &&
+      !isPaused &&
+      !isAutoplayBlocked &&
+      maxProgressRef.current > 0.85
+    ) {
       maxProgressRef.current = 1;
       setVoicedProgress(1);
     }
+    prevAudioProgressRef.current = audioProgress;
   }, [muted, audioProgress, isPlayingAudio, isPaused, isAutoplayBlocked]);
 
   const revealProgress = muted
     ? mutedProgress
     : isAutoplayBlocked && maxProgressRef.current === 0
-      ? 0.2
-      : Math.max(0.08, voicedProgress);
+      ? 0.06
+      : voicedProgress;
+
+  const speedOptions: (0.75 | 0.95 | 1)[] = [0.75, 0.95, 1];
 
   return (
     <div className="w-full max-w-5xl space-y-4">
-      {/* Header Row */}
+      {/* Lightweight Theater Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100 text-xl font-black text-indigo-700 tactile-card">
@@ -189,78 +199,62 @@ export function ConceptStoryboardScene({
             </h2>
           </div>
         </div>
-
-        <button
-          type="button"
-          onClick={onExitIntro}
-          className="tactile-btn-emerald flex items-center gap-1.5 rounded-2xl px-4 py-2 text-xs md:text-sm font-black text-white cursor-pointer"
-        >
-          <span>{exitLabel}</span>
-        </button>
       </div>
 
       {/* Main Theater Card */}
       <div className={`p-5 md:p-7 space-y-5 tactile-card ${pack.boardContainerClass}`}>
-        {/* Top Segmented Progress Bar + Playback Controls */}
+        {/* Top Segmented Progress Bar + Speed & Replay Controls */}
         <div className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`text-xs font-black uppercase tracking-wider ${pack.subtextClass}`}>
               Beat {beatIndex + 1} of {beats.length}
             </span>
 
-            <div className="flex flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={onPrevBeat}
-                disabled={beatIndex === 0}
-                className="flex items-center gap-1 rounded-xl border border-slate-300/80 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              >
-                <ChevronLeft className="h-3.5 w-3.5" />
-                Prev
-              </button>
-
+            <div className="flex flex-wrap items-center gap-2">
               {!muted && (
-                <button
-                  type="button"
-                  onClick={onTogglePlay}
-                  className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                    isAutoplayBlocked || isPaused
-                      ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
-                      : "border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {isAutoplayBlocked ? (
-                    <>
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Play Lesson
-                    </>
-                  ) : isPaused ? (
-                    <>
-                      <Play className="h-3.5 w-3.5 fill-current" />
-                      Resume
-                    </>
-                  ) : (
-                    <>
-                      <Pause className="h-3.5 w-3.5" />
-                      Pause
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center rounded-xl border border-slate-300/70 bg-white/95 p-0.5 text-[11px] font-black text-slate-600">
+                  <Gauge className="mx-1.5 h-3.5 w-3.5 text-indigo-500" />
+                  {speedOptions.map((rate) => {
+                    const active = playbackRate === rate;
+                    return (
+                      <button
+                        key={rate}
+                        type="button"
+                        onClick={() => onChangeSpeed(rate)}
+                        className={`rounded-lg px-2 py-1 transition-colors cursor-pointer ${
+                          active
+                            ? "bg-indigo-600 text-white shadow-sm"
+                            : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {rate === 1 ? "1x" : `${rate}x`}
+                      </button>
+                    );
+                  })}
+                </div>
               )}
 
               <button
                 type="button"
-                onClick={onReplayBeat}
+                onClick={() => {
+                  maxProgressRef.current = 0;
+                  setVoicedProgress(0);
+                  setMutedProgress(0);
+                  onReplayBeat();
+                }}
                 className="flex items-center gap-1 rounded-xl border border-slate-300/80 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                Replay
+                Replay Beat
               </button>
             </div>
           </div>
 
           {/* Clickable Segmented Progress Track */}
-          <div className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${beats.length}, minmax(0, 1fr))` }}>
+          <div
+            className="grid gap-1.5"
+            style={{ gridTemplateColumns: `repeat(${beats.length}, minmax(0, 1fr))` }}
+          >
             {beats.map((b, idx) => {
               const isPast = idx < beatIndex;
               const isCurrent = idx === beatIndex;
@@ -270,19 +264,19 @@ export function ConceptStoryboardScene({
                   type="button"
                   title={`Beat ${idx + 1}: ${b.headline}`}
                   onClick={() => onSelectBeat(idx)}
-                  className="group relative h-2.5 overflow-hidden rounded-full bg-slate-300/50 cursor-pointer"
+                  className="group relative h-2.5 overflow-hidden rounded-full bg-slate-300/40 cursor-pointer"
                 >
                   <div
-                    className={`h-full rounded-full transition-all duration-300 ${
+                    className={`h-full rounded-full ${
                       isPast
-                        ? "w-full bg-emerald-500"
+                        ? "w-full bg-emerald-500 transition-all duration-300"
                         : isCurrent
                           ? "bg-indigo-500"
                           : "w-0"
                     }`}
                     style={
                       isCurrent
-                        ? { width: `${Math.max(14, Math.round(revealProgress * 100))}%` }
+                        ? { width: `${Math.max(4, Math.round(revealProgress * 100))}%` }
                         : undefined
                     }
                   />
@@ -365,16 +359,21 @@ function ConceptCalloutView({
     warning: "border-amber-300 bg-amber-50 text-amber-950",
   };
 
+  const count = visual.callouts.length;
+  const activeIdx = visual.callouts.reduce((acc, _, idx) => {
+    const start = 0.16 + (idx / count) * 0.68;
+    return revealProgress >= start ? idx : acc;
+  }, -1);
+
   return (
     <div className="space-y-4">
       <motion.div
-        initial={{ scale: 0.94, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
+        initial={{ scale: 0.92, opacity: 0, y: 10 }}
+        animate={{ scale: 1, opacity: 1, y: 0 }}
+        transition={{ type: "spring", stiffness: 260, damping: 22 }}
         className={`mx-auto max-w-2xl rounded-3xl p-6 text-center shadow-sm ${pack.surfaceCardClass}`}
       >
-        {visual.heroEmoji && (
-          <div className="mb-2 text-4xl">{visual.heroEmoji}</div>
-        )}
+        {visual.heroEmoji && <div className="mb-2 text-4xl">{visual.heroEmoji}</div>}
         <div className="text-2xl md:text-3xl font-black tracking-tight">
           {visual.heroText}
         </div>
@@ -387,23 +386,34 @@ function ConceptCalloutView({
 
       <div
         className={`grid gap-3 ${
-          visual.callouts.length === 1
+          count === 1
             ? "grid-cols-1 max-w-xl mx-auto"
-            : visual.callouts.length === 2
+            : count === 2
               ? "grid-cols-1 sm:grid-cols-2"
               : "grid-cols-1 sm:grid-cols-2 md:grid-cols-3"
         }`}
       >
         {visual.callouts.map((c, idx) => {
-          const threshold = 0.12 + (idx / Math.max(1, visual.callouts.length)) * 0.58;
+          const threshold = 0.16 + (idx / count) * 0.68;
           const visible = revealProgress >= threshold;
+          const isFocused = activeIdx === idx && revealProgress < 0.96;
           return (
             <motion.div
               key={c.id}
               initial={false}
-              animate={visible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0.2, y: 8, scale: 0.97 }}
-              transition={{ duration: 0.35 }}
-              className={`rounded-2xl border-2 p-4 shadow-sm ${toneClass[c.tone] ?? toneClass.info}`}
+              animate={
+                visible
+                  ? {
+                      opacity: isFocused || revealProgress >= 0.92 ? 1 : 0.82,
+                      y: 0,
+                      scale: isFocused ? 1.02 : 1,
+                    }
+                  : { opacity: 0, y: 16, scale: 0.94 }
+              }
+              transition={{ duration: 0.35, ease: "easeOut" }}
+              className={`rounded-2xl border-2 p-4 shadow-sm transition-shadow ${
+                toneClass[c.tone] ?? toneClass.info
+              } ${isFocused ? "ring-4 ring-cyan-400/70 shadow-lg" : ""}`}
             >
               <div className="flex items-center gap-2 text-sm font-black">
                 {c.emoji && <span className="text-lg">{c.emoji}</span>}
@@ -430,20 +440,31 @@ function CompareCardsView({
   pack: VisualPackStyles;
 }) {
   const isMythFact = visual.variant === "myth-vs-fact";
-  const showRight = revealProgress >= 0.25;
-  const showTakeaway = revealProgress >= 0.62;
+  const leftFocused = revealProgress >= 0.05 && revealProgress < 0.44;
+  const rightVisible = revealProgress >= 0.42;
+  const rightFocused = revealProgress >= 0.44 && revealProgress < 0.82;
+  const showTakeaway = revealProgress >= 0.78;
 
   const renderSide = (
     side: typeof visual.left,
     cardStyle: string,
     badgeStyle: string,
-    visible: boolean
+    visible: boolean,
+    focused: boolean,
+    baseProgress: number,
+    spanProgress: number
   ) => (
     <motion.div
       initial={false}
-      animate={visible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0.2, y: 8, scale: 0.97 }}
+      animate={
+        visible
+          ? { opacity: 1, y: 0, scale: focused ? 1.015 : 1 }
+          : { opacity: 0, y: 16, scale: 0.95 }
+      }
       transition={{ duration: 0.35 }}
-      className={`rounded-3xl border-2 p-5 space-y-3 shadow-sm ${cardStyle}`}
+      className={`rounded-3xl border-2 p-5 space-y-3 shadow-sm transition-shadow ${cardStyle} ${
+        focused ? "ring-4 ring-cyan-400/70 shadow-lg" : ""
+      }`}
     >
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-black uppercase tracking-wider">
@@ -462,12 +483,23 @@ function CompareCardsView({
       </div>
 
       <ul className="space-y-1.5 text-xs md:text-sm font-bold">
-        {side.points.map((pt, i) => (
-          <li key={i} className="flex items-start gap-2">
-            <span className="mt-0.5 text-xs">•</span>
-            <span>{pt}</span>
-          </li>
-        ))}
+        {side.points.map((pt, i) => {
+          const ptThreshold =
+            baseProgress + ((i + 1) / Math.max(1, side.points.length + 1)) * spanProgress;
+          const ptVisible = revealProgress >= ptThreshold;
+          return (
+            <motion.li
+              key={i}
+              initial={false}
+              animate={ptVisible ? { opacity: 1, x: 0 } : { opacity: 0, x: -8 }}
+              transition={{ duration: 0.25 }}
+              className="flex items-start gap-2"
+            >
+              <span className="mt-0.5 text-xs">•</span>
+              <span>{pt}</span>
+            </motion.li>
+          );
+        })}
       </ul>
     </motion.div>
   );
@@ -477,11 +509,12 @@ function CompareCardsView({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {renderSide(
           visual.left,
-          isMythFact
-            ? "border-rose-300 bg-rose-50 text-rose-950"
-            : pack.surfaceCardClass,
+          isMythFact ? "border-rose-300 bg-rose-50 text-rose-950" : pack.surfaceCardClass,
           isMythFact ? "bg-rose-600 text-white" : pack.badgeClass,
-          true
+          revealProgress >= 0.04,
+          leftFocused,
+          0.06,
+          0.32
         )}
         {renderSide(
           visual.right,
@@ -489,15 +522,23 @@ function CompareCardsView({
             ? "border-emerald-300 bg-emerald-50 text-emerald-950"
             : pack.surfaceCardClass,
           isMythFact ? "bg-emerald-600 text-white" : pack.badgeClass,
-          showRight
+          rightVisible,
+          rightFocused,
+          0.44,
+          0.32
         )}
       </div>
 
       {visual.takeaway && (
         <motion.div
           initial={false}
-          animate={showTakeaway ? { opacity: 1, y: 0 } : { opacity: 0.15, y: 6 }}
-          className="mx-auto max-w-2xl rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-center text-xs md:text-sm font-black text-amber-950"
+          animate={
+            showTakeaway
+              ? { opacity: 1, y: 0, scale: 1 }
+              : { opacity: 0, y: 10, scale: 0.96 }
+          }
+          transition={{ duration: 0.35 }}
+          className="mx-auto max-w-2xl rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 text-center text-xs md:text-sm font-black text-amber-950 shadow-sm"
         >
           <Sparkles className="mr-1.5 inline h-4 w-4 text-amber-600" />
           {visual.takeaway}
@@ -516,8 +557,8 @@ function FractionSliceDemoView({
   revealProgress: number;
   pack: VisualPackStyles;
 }) {
-  const showSplits = revealProgress >= 0.35;
-  const showNote = revealProgress >= 0.65;
+  const showSplits = revealProgress >= 0.42;
+  const showNote = revealProgress >= 0.72;
 
   return (
     <div className="space-y-4">
@@ -532,6 +573,8 @@ function FractionSliceDemoView({
       >
         {visual.models.map((model, idx) => {
           const palette = SLICE_PALETTE[model.color];
+          const modelThreshold = 0.05 + idx * 0.2;
+          const modelVisible = revealProgress >= modelThreshold;
           const activeDenom =
             model.highlightSplitFrom && !showSplits
               ? model.highlightSplitFrom
@@ -541,12 +584,18 @@ function FractionSliceDemoView({
               ? Math.round((model.numerator * model.highlightSplitFrom) / model.denominator)
               : model.numerator;
 
+          // Sequentially fill shaded slices right after the model appears
+          const fillFrac = clamp01((revealProgress - (modelThreshold + 0.06)) / 0.25);
+          const litSlices = Math.ceil(fillFrac * activeNum);
+
           return (
             <motion.div
               key={`${model.label}-${idx}`}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: idx * 0.12 }}
+              initial={false}
+              animate={
+                modelVisible ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 12, scale: 0.96 }
+              }
+              transition={{ duration: 0.35 }}
               className="rounded-3xl border-2 border-slate-200 bg-white p-4 text-slate-900 shadow-sm space-y-3"
             >
               <div className="flex items-center justify-between gap-2">
@@ -558,7 +607,7 @@ function FractionSliceDemoView({
 
               {visual.shape === "circle" ? (
                 <FractionCircleSvg
-                  numerator={activeNum}
+                  numerator={litSlices}
                   denominator={activeDenom}
                   fill={palette.fill}
                   stroke={palette.stroke}
@@ -566,13 +615,11 @@ function FractionSliceDemoView({
               ) : (
                 <div className="flex h-14 w-full overflow-hidden rounded-2xl border-2 border-slate-300 bg-slate-100">
                   {Array.from({ length: activeDenom }).map((_, i) => (
-                    <motion.div
+                    <div
                       key={`${activeDenom}-${i}`}
-                      initial={{ opacity: 0.6 }}
-                      animate={{ opacity: 1 }}
                       className="flex-1 border-r last:border-r-0 border-white/80 transition-colors duration-300"
                       style={{
-                        backgroundColor: i < activeNum ? palette.fill : "#F1F5F9",
+                        backgroundColor: i < litSlices ? palette.fill : "#F1F5F9",
                       }}
                     />
                   ))}
@@ -586,7 +633,8 @@ function FractionSliceDemoView({
       {visual.equalityNote && (
         <motion.div
           initial={false}
-          animate={showNote ? { opacity: 1, scale: 1 } : { opacity: 0.15, scale: 0.97 }}
+          animate={showNote ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.94 }}
+          transition={{ duration: 0.3 }}
           className={`mx-auto max-w-xl rounded-2xl px-4 py-2.5 text-center text-sm font-black ${pack.accentPillClass}`}
         >
           {visual.equalityNote}
@@ -644,6 +692,7 @@ function FractionCircleSvg({
             fill={i < numerator ? fill : "#F1F5F9"}
             stroke="#FFFFFF"
             strokeWidth="2.5"
+            className="transition-colors duration-300"
           />
         );
       })}
@@ -660,85 +709,140 @@ function TreeSplitDemoView({
   revealProgress: number;
   pack: VisualPackStyles;
 }) {
-  const { levels, parentById } = useMemo(() => {
-    const byId = new Map(visual.nodes.map((n) => [n.id, n]));
-    const depthCache = new Map<string, number>();
-    const getDepth = (id: string, seen = new Set<string>()): number => {
-      if (depthCache.has(id)) return depthCache.get(id)!;
-      const node = byId.get(id);
-      if (!node || !node.parentId || seen.has(id)) {
-        depthCache.set(id, 0);
-        return 0;
-      }
-      seen.add(id);
-      const d = 1 + getDepth(node.parentId, seen);
-      depthCache.set(id, d);
-      return d;
-    };
-
-    const grouped = new Map<number, typeof visual.nodes>();
+  // Compute clean SVG node coordinates (x: 40..560, y: tier*78 + 38)
+  const layout = useMemo(() => {
+    const childrenByParent = new Map<string, typeof visual.nodes>();
+    let root = visual.nodes[0];
     for (const n of visual.nodes) {
-      const step = n.stepOrder > 0 ? n.stepOrder : getDepth(n.id);
-      const list = grouped.get(step) ?? [];
-      list.push(n);
-      grouped.set(step, list);
+      if (n.parentId === null) {
+        root = n;
+      } else {
+        const arr = childrenByParent.get(n.parentId) ?? [];
+        arr.push(n);
+        childrenByParent.set(n.parentId, arr);
+      }
     }
 
-    const sortedLevels = Array.from(grouped.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([step, nodes]) => ({ step, nodes }));
+    const pos = new Map<string, { x: number; y: number; tier: number }>();
+    let maxTier = 0;
 
-    return { levels: sortedLevels, parentById: byId };
+    const placeSubtree = (
+      nodeId: string,
+      xMin: number,
+      xMax: number,
+      tier: number,
+      seen = new Set<string>()
+    ) => {
+      if (seen.has(nodeId)) return;
+      seen.add(nodeId);
+      maxTier = Math.max(maxTier, tier);
+      const cx = (xMin + xMax) / 2;
+      const cy = 36 + tier * 76;
+      pos.set(nodeId, { x: cx, y: cy, tier });
+
+      const children = childrenByParent.get(nodeId) ?? [];
+      if (children.length === 0) return;
+      const slice = (xMax - xMin) / children.length;
+      children.forEach((child, idx) => {
+        placeSubtree(child.id, xMin + idx * slice, xMin + (idx + 1) * slice, tier + 1, seen);
+      });
+    };
+
+    if (root) {
+      placeSubtree(root.id, 30, 570, 0);
+    }
+
+    return { pos, maxTier, totalHeight: Math.max(170, 82 + maxTier * 76) };
   }, [visual.nodes]);
 
+  const totalTiers = Math.max(1, layout.maxTier + 1);
+
   return (
-    <div className="mx-auto max-w-2xl rounded-3xl border-2 border-slate-200 bg-white p-5 text-slate-900 shadow-sm space-y-4">
+    <div className="mx-auto max-w-2xl rounded-3xl border-2 border-slate-200 bg-white p-5 text-slate-900 shadow-sm space-y-3">
       <div className="flex items-center justify-between text-xs font-black uppercase tracking-wider text-slate-500">
-        <span>
-          {visual.mode === "FACTOR_TREE" ? "Factor Split" : "Concept Hierarchy"}
-        </span>
+        <span>{visual.mode === "FACTOR_TREE" ? "Factor Split" : "Concept Hierarchy"}</span>
         <span>{visual.rootLabel}</span>
       </div>
 
-      <div className="space-y-4">
-        {levels.map((lvl, lvlIdx) => {
-          const threshold = lvlIdx === 0 ? 0 : (lvlIdx / Math.max(1, levels.length)) * 0.72;
-          const visible = revealProgress >= threshold;
+      <svg viewBox={`0 0 600 ${layout.totalHeight}`} className="w-full overflow-visible">
+        {/* Animated SVG Branch Connectors */}
+        {visual.nodes.map((node) => {
+          if (!node.parentId) return null;
+          const pPos = layout.pos.get(node.parentId);
+          const cPos = layout.pos.get(node.id);
+          if (!pPos || !cPos) return null;
+          const threshold = (cPos.tier / totalTiers) * 0.78 - 0.06;
+          const branchProg = clamp01((revealProgress - threshold) / 0.18);
           return (
-            <motion.div
-              key={lvl.step}
-              initial={false}
-              animate={visible ? { opacity: 1, y: 0 } : { opacity: 0.14, y: 6 }}
-              transition={{ duration: 0.35 }}
-              className="flex flex-wrap items-center justify-center gap-3"
-            >
-              {lvl.nodes.map((node) => {
-                const parent = node.parentId ? parentById.get(node.parentId) : null;
-                return (
-                  <div key={node.id} className="flex flex-col items-center">
-                    {parent && (
-                      <span className="mb-1 text-[10px] font-bold text-slate-400">
-                        from {parent.label} ↓
-                      </span>
-                    )}
-                    <div
-                      className={`rounded-2xl border-2 px-4 py-2 text-sm md:text-base font-black shadow-sm ${
-                        node.isLeafHighlight
-                          ? "border-emerald-400 bg-emerald-50 text-emerald-900 ring-2 ring-emerald-200"
-                          : node.parentId === null
-                            ? "border-indigo-400 bg-indigo-50 text-indigo-950"
-                            : "border-slate-300 bg-slate-50 text-slate-800"
-                      }`}
-                    >
-                      {node.label}
-                    </div>
-                  </div>
-                );
-              })}
-            </motion.div>
+            <line
+              key={`edge-${node.id}`}
+              x1={pPos.x}
+              y1={pPos.y + 18}
+              x2={pPos.x + (cPos.x - pPos.x) * branchProg}
+              y2={pPos.y + 18 + (cPos.y - 18 - (pPos.y + 18)) * branchProg}
+              stroke="#94A3B8"
+              strokeWidth="3"
+              strokeLinecap="round"
+              opacity={branchProg > 0 ? 1 : 0}
+            />
           );
         })}
-      </div>
+
+        {/* Tree Nodes */}
+        {visual.nodes.map((node) => {
+          const p = layout.pos.get(node.id);
+          if (!p) return null;
+          const threshold = p.tier === 0 ? 0 : (p.tier / totalTiers) * 0.78;
+          const visible = revealProgress >= threshold;
+          const leafGlow = node.isLeafHighlight && revealProgress >= 0.82;
+          const pillW = Math.max(58, Math.min(148, node.label.length * 10 + 28));
+          const fill = leafGlow
+            ? "#ECFDF5"
+            : node.parentId === null
+              ? "#EEF2FF"
+              : "#F8FAFC";
+          const stroke = leafGlow
+            ? "#10B981"
+            : node.parentId === null
+              ? "#6366F1"
+              : "#CBD5E1";
+          const textFill = leafGlow
+            ? "#065F46"
+            : node.parentId === null
+              ? "#1E1B4B"
+              : "#1E293B";
+
+          return (
+            <motion.g
+              key={node.id}
+              initial={false}
+              animate={visible ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.75 }}
+              transition={{ duration: 0.3 }}
+            >
+              <rect
+                x={p.x - pillW / 2}
+                y={p.y - 18}
+                width={pillW}
+                height={36}
+                rx={12}
+                fill={fill}
+                stroke={stroke}
+                strokeWidth={leafGlow ? 3 : 2}
+              />
+              <text
+                x={p.x}
+                y={p.y + 5}
+                textAnchor="middle"
+                fontSize="13"
+                fontWeight="900"
+                fill={textFill}
+              >
+                {node.label}
+              </text>
+            </motion.g>
+          );
+        })}
+      </svg>
     </div>
   );
 }
@@ -752,7 +856,7 @@ function NumberLineDemoView({
   pack: VisualPackStyles;
 }) {
   const span = Math.max(1e-6, visual.max - visual.min);
-  const toPercent = (v: number) => ((v - visual.min) / span) * 100;
+  const toX = (v: number) => 40 + ((v - visual.min) / span) * 520;
 
   const ticks = useMemo(() => {
     const out: number[] = [];
@@ -763,52 +867,28 @@ function NumberLineDemoView({
     return out;
   }, [visual.min, visual.step, span]);
 
+  const hopCount = visual.hops.length;
+
   return (
     <div className="mx-auto max-w-3xl rounded-3xl border-2 border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
-      <svg viewBox="0 0 600 180" className="w-full overflow-visible">
-        {/* Animated Hops */}
-        {visual.hops.map((hop, idx) => {
-          const threshold = 0.15 + (idx / Math.max(1, visual.hops.length)) * 0.55;
-          const visible = revealProgress >= threshold;
-          const x1 = 40 + (toPercent(hop.from) / 100) * 520;
-          const x2 = 40 + (toPercent(hop.to) / 100) * 520;
-          const mx = (x1 + x2) / 2;
-          const arcY = 95 - Math.min(58, Math.max(26, Math.abs(x2 - x1) * 0.35));
-          return (
-            <motion.g
-              key={`${hop.from}-${hop.to}-${idx}`}
-              initial={false}
-              animate={{ opacity: visible ? 1 : 0.12 }}
-              transition={{ duration: 0.35 }}
-            >
-              <path
-                d={`M ${x1} 98 Q ${mx} ${arcY} ${x2} 98`}
-                fill="none"
-                stroke="#6366F1"
-                strokeWidth="3"
-                strokeDasharray="6 4"
-              />
-              <circle cx={x2} cy={98} r="4.5" fill="#4F46E5" />
-              <text
-                x={mx}
-                y={arcY - 4}
-                textAnchor="middle"
-                fontSize="12"
-                fontWeight="800"
-                fill="#4338CA"
-              >
-                {hop.label}
-              </text>
-            </motion.g>
-          );
-        })}
-
-        {/* Main Axis */}
-        <line x1="36" y1="100" x2="564" y2="100" stroke="#1E293B" strokeWidth="3.5" strokeLinecap="round" />
+      <svg viewBox="0 0 600 185" className="w-full overflow-visible">
+        {/* Main Axis draws smoothly on beat entry */}
+        <motion.line
+          x1="36"
+          y1="100"
+          x2="564"
+          y2="100"
+          stroke="#1E293B"
+          strokeWidth="3.5"
+          strokeLinecap="round"
+          initial={{ pathLength: 0 }}
+          animate={{ pathLength: 1 }}
+          transition={{ duration: 0.45 }}
+        />
 
         {/* Ticks */}
         {ticks.map((t) => {
-          const x = 40 + (toPercent(t) / 100) * 520;
+          const x = toX(t);
           return (
             <g key={t}>
               <line x1={x} y1="92" x2={x} y2="108" stroke="#334155" strokeWidth="2.5" />
@@ -826,15 +906,62 @@ function NumberLineDemoView({
           );
         })}
 
+        {/* Kinetic Hop Arcs + Traveling Dot */}
+        {visual.hops.map((hop, idx) => {
+          const hopStart = 0.14 + (idx / Math.max(1, hopCount)) * 0.62;
+          const hopWindow = 0.58 / Math.max(1, hopCount);
+          const t = clamp01((revealProgress - hopStart) / hopWindow);
+          const x1 = toX(hop.from);
+          const x2 = toX(hop.to);
+          const mx = (x1 + x2) / 2;
+          const arcY = 95 - Math.min(58, Math.max(28, Math.abs(x2 - x1) * 0.35));
+          // Quadratic Bezier point at t for moving marker
+          const dotX = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * mx + t * t * x2;
+          const dotY = (1 - t) * (1 - t) * 98 + 2 * (1 - t) * t * arcY + t * t * 98;
+
+          return (
+            <g key={`${hop.from}-${hop.to}-${idx}`} opacity={t > 0 ? 1 : 0}>
+              <path
+                d={`M ${x1} 98 Q ${mx} ${arcY} ${x2} 98`}
+                fill="none"
+                stroke="#6366F1"
+                strokeWidth="3.5"
+                strokeDasharray="6 4"
+                pathLength={1}
+                strokeDashoffset={1 - t}
+              />
+              {t > 0 && t < 1 && (
+                <circle cx={dotX} cy={dotY} r="6.5" fill="#4F46E5" stroke="#FFFFFF" strokeWidth="2" />
+              )}
+              {t >= 0.98 && <circle cx={x2} cy={98} r="4.5" fill="#4F46E5" />}
+              {t > 0.35 && (
+                <text
+                  x={mx}
+                  y={arcY - 4}
+                  textAnchor="middle"
+                  fontSize="12"
+                  fontWeight="900"
+                  fill="#4338CA"
+                >
+                  {hop.label}
+                </text>
+              )}
+            </g>
+          );
+        })}
+
         {/* Markers */}
         {visual.markers.map((m, idx) => {
-          const x = 40 + (toPercent(m.value) / 100) * 520;
-          const visible = revealProgress >= 0.1 + idx * 0.12;
+          const x = toX(m.value);
+          const markerThreshold =
+            hopCount > 0 ? 0.25 + (idx / Math.max(1, visual.markers.length)) * 0.55 : 0.18 + idx * 0.16;
+          const visible = revealProgress >= markerThreshold;
           return (
             <motion.g
               key={`${m.label}-${idx}`}
               initial={false}
-              animate={{ opacity: visible ? 1 : 0.2 }}
+              animate={visible ? { opacity: 1, scale: 1 } : { opacity: 0, scale: 0.7 }}
+              transition={{ duration: 0.28 }}
             >
               <circle cx={x} cy="100" r="8" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
               <text
@@ -870,13 +997,23 @@ function CoordinateWalkView({
   const targetX = xOrigin + visual.point.x * step;
   const targetY = yOrigin - visual.point.y * step;
 
-  const showXWalk = revealProgress >= 0.18;
-  const showYWalk = revealProgress >= 0.48;
-  const showPoint = revealProgress >= 0.75;
+  // 4-phase kinetic choreography:
+  // 0.00..0.22: Origin pulse
+  // 0.22..0.55: Smooth X walk + live step count
+  // 0.55..0.82: Smooth Y climb + live step count
+  // 0.82..1.00: Pin + coordinate badge pop
+  const xFrac = clamp01((revealProgress - 0.22) / 0.33);
+  const yFrac = clamp01((revealProgress - 0.55) / 0.27);
+  const showPoint = revealProgress >= 0.82;
+
+  const curX = xOrigin + (targetX - xOrigin) * xFrac;
+  const curY = yOrigin + (targetY - yOrigin) * yFrac;
+  const curXStep = Math.round(visual.point.x * xFrac);
+  const curYStep = Math.round(visual.point.y * yFrac);
 
   return (
     <div className="mx-auto max-w-md rounded-3xl border-2 border-slate-200 bg-white p-4 text-slate-900 shadow-sm">
-      <svg viewBox="0 0 310 290" className="w-full">
+      <svg viewBox="0 0 320 295" className="w-full">
         {Array.from({ length: visual.maxGrid + 1 }).map((_, n) => {
           const x = xOrigin + n * step;
           const y = yOrigin - n * step;
@@ -910,69 +1047,90 @@ function CoordinateWalkView({
           );
         })}
 
-        {/* Step 1: Horizontal X walk */}
-        {showXWalk && (
+        {/* Phase 1: Origin Radar Pulse */}
+        <motion.circle
+          cx={xOrigin}
+          cy={yOrigin}
+          r="11"
+          fill="#0EA5E9"
+          animate={
+            revealProgress < 0.28
+              ? { opacity: [0.45, 0.1, 0.45], scale: [0.9, 1.35, 0.9] }
+              : { opacity: 0.15, scale: 1 }
+          }
+          transition={{ repeat: Infinity, duration: 1.1 }}
+        />
+        <circle cx={xOrigin} cy={yOrigin} r="4.5" fill="#0284C7" />
+
+        {/* Phase 2: Continuous X Walk */}
+        {xFrac > 0 && (
           <g>
-            <motion.line
+            <line
               x1={xOrigin}
               y1={yOrigin}
-              x2={targetX}
+              x2={curX}
               y2={yOrigin}
               stroke="#0EA5E9"
               strokeWidth="4.5"
               strokeLinecap="round"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.45 }}
             />
             <text
               x={(xOrigin + targetX) / 2}
-              y={yOrigin + 34}
+              y={yOrigin + 35}
               textAnchor="middle"
               fontSize="11"
               fontWeight="900"
               fill="#0369A1"
             >
-              1. {visual.xStepLabel} ({visual.point.x})
+              1. {visual.xStepLabel} ({curXStep}/{visual.point.x})
             </text>
           </g>
         )}
 
-        {/* Step 2: Vertical Y walk */}
-        {showYWalk && (
+        {/* Phase 3: Continuous Y Climb */}
+        {yFrac > 0 && (
           <g>
-            <motion.line
+            <line
               x1={targetX}
               y1={yOrigin}
               x2={targetX}
-              y2={targetY}
+              y2={curY}
               stroke="#8B5CF6"
               strokeWidth="4.5"
               strokeLinecap="round"
-              initial={{ pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 0.45 }}
             />
             <text
-              x={targetX + 8}
+              x={targetX + 10}
               y={(yOrigin + targetY) / 2}
               fontSize="11"
               fontWeight="900"
               fill="#6D28D9"
             >
-              2. {visual.yStepLabel} ({visual.point.y})
+              2. {visual.yStepLabel} ({curYStep}/{visual.point.y})
             </text>
           </g>
         )}
 
-        {/* Target Point */}
+        {/* Active Traveling Dot */}
+        {!showPoint && (
+          <circle
+            cx={curX}
+            cy={curY}
+            r="7"
+            fill={yFrac > 0 ? "#8B5CF6" : "#0EA5E9"}
+            stroke="#FFFFFF"
+            strokeWidth="2.5"
+          />
+        )}
+
+        {/* Phase 4: Destination Pin */}
         {showPoint && (
           <motion.g initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }}>
-            <circle cx={targetX} cy={targetY} r="12" fill="#10B981" fillOpacity="0.22" />
+            <circle cx={targetX} cy={targetY} r="13" fill="#10B981" fillOpacity="0.25" />
             <circle cx={targetX} cy={targetY} r="6.5" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
             <text
               x={targetX}
-              y={targetY - 14}
+              y={targetY - 15}
               textAnchor="middle"
               fontSize="13"
               fontWeight="900"
@@ -996,18 +1154,31 @@ function TimelineStepDemoView({
   revealProgress: number;
   pack: VisualPackStyles;
 }) {
+  const count = visual.steps.length;
+  const activeIdx = visual.steps.reduce((acc, _, idx) => {
+    const start = (idx / count) * 0.78;
+    return revealProgress >= start ? idx : acc;
+  }, 0);
+
   return (
     <div className="flex flex-col md:flex-row items-stretch justify-center gap-2.5">
       {visual.steps.map((step, idx) => {
-        const threshold = (idx / Math.max(1, visual.steps.length)) * 0.7;
+        const threshold = (idx / count) * 0.78;
         const visible = revealProgress >= threshold;
+        const isFocused = activeIdx === idx && revealProgress < 0.96;
         return (
           <React.Fragment key={step.id}>
             <motion.div
               initial={false}
-              animate={visible ? { opacity: 1, y: 0 } : { opacity: 0.18, y: 8 }}
-              transition={{ duration: 0.35 }}
-              className={`flex-1 rounded-2xl p-4 space-y-2 shadow-sm ${pack.surfaceCardClass}`}
+              animate={
+                visible
+                  ? { opacity: 1, y: 0, scale: isFocused ? 1.02 : 1 }
+                  : { opacity: 0, y: 12, scale: 0.95 }
+              }
+              transition={{ duration: 0.3 }}
+              className={`flex-1 rounded-2xl p-4 space-y-2 shadow-sm transition-shadow ${
+                pack.surfaceCardClass
+              } ${isFocused ? "ring-4 ring-cyan-400/70 shadow-lg" : ""}`}
             >
               <div className="flex items-center justify-between gap-2">
                 <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-black ${pack.badgeClass}`}>
@@ -1021,10 +1192,14 @@ function TimelineStepDemoView({
               </p>
             </motion.div>
 
-            {idx < visual.steps.length - 1 && (
-              <div className="hidden md:flex items-center justify-center text-slate-400">
+            {idx < count - 1 && (
+              <motion.div
+                initial={false}
+                animate={{ opacity: revealProgress >= ((idx + 1) / count) * 0.78 ? 1 : 0 }}
+                className="hidden md:flex items-center justify-center text-indigo-400"
+              >
                 <ArrowRight className="h-4 w-4" />
-              </div>
+              </motion.div>
             )}
           </React.Fragment>
         );
@@ -1043,6 +1218,11 @@ function DiagramSpotlightView({
 }) {
   const template = HOTSPOT_TEMPLATES[visual.templateId];
   const anchorIds = visual.spotlights.map((s) => s.anchorId);
+  const count = visual.spotlights.length;
+  const activeIdx = visual.spotlights.reduce((acc, _, idx) => {
+    const start = 0.08 + (idx / count) * 0.72;
+    return revealProgress >= start ? idx : acc;
+  }, 0);
 
   return (
     <div className="space-y-3">
@@ -1052,19 +1232,40 @@ function DiagramSpotlightView({
         {visual.spotlights.map((sp, idx) => {
           const anchor = template.anchors[sp.anchorId];
           if (!anchor) return null;
-          const threshold = (idx / Math.max(1, visual.spotlights.length)) * 0.65;
+          const threshold = 0.08 + (idx / count) * 0.72;
           const visible = revealProgress >= threshold;
+          const isFocused = activeIdx === idx && revealProgress < 0.96;
 
           return (
             <motion.div
               key={`${sp.anchorId}-${idx}`}
               style={{ left: `${anchor.x}%`, top: `${anchor.y}%` }}
               initial={false}
-              animate={visible ? { opacity: 1, scale: 1 } : { opacity: 0.15, scale: 0.85 }}
-              transition={{ duration: 0.35 }}
+              animate={
+                visible
+                  ? {
+                      opacity: isFocused || revealProgress >= 0.92 ? 1 : 0.55,
+                      scale: isFocused ? 1.08 : 0.96,
+                    }
+                  : { opacity: 0, scale: 0.7 }
+              }
+              transition={{ duration: 0.3 }}
               className="absolute -translate-x-1/2 -translate-y-1/2 z-10"
             >
-              <div className="flex items-center gap-1 rounded-full border-2 border-indigo-500 bg-indigo-600 px-2.5 py-1 text-xs font-black text-white shadow-md whitespace-nowrap">
+              {isFocused && (
+                <motion.span
+                  className="absolute inset-0 -m-1.5 rounded-full bg-cyan-400/50"
+                  animate={{ scale: [1, 1.45, 1], opacity: [0.7, 0.1, 0.7] }}
+                  transition={{ repeat: Infinity, duration: 1.2 }}
+                />
+              )}
+              <div
+                className={`relative flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-xs font-black text-white shadow-md whitespace-nowrap ${
+                  isFocused
+                    ? "border-cyan-300 bg-indigo-600 ring-2 ring-cyan-300/70"
+                    : "border-indigo-400 bg-indigo-600"
+                }`}
+              >
                 {sp.emoji && <span>{sp.emoji}</span>}
                 <span>{sp.label}</span>
               </div>
@@ -1075,20 +1276,34 @@ function DiagramSpotlightView({
 
       {visual.spotlights.some((s) => s.detail) && (
         <div className="mx-auto grid max-w-2xl grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {visual.spotlights.map((sp, idx) =>
-            sp.detail ? (
-              <div
+          {visual.spotlights.map((sp, idx) => {
+            if (!sp.detail) return null;
+            const threshold = 0.08 + (idx / count) * 0.72;
+            const visible = revealProgress >= threshold;
+            const isFocused = activeIdx === idx && revealProgress < 0.96;
+            return (
+              <motion.div
                 key={`${sp.anchorId}-detail-${idx}`}
-                className="rounded-2xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm"
+                initial={false}
+                animate={
+                  visible
+                    ? { opacity: isFocused || revealProgress >= 0.92 ? 1 : 0.65, y: 0 }
+                    : { opacity: 0, y: 8 }
+                }
+                className={`rounded-2xl border px-3.5 py-2 text-xs font-bold text-slate-700 shadow-sm ${
+                  isFocused
+                    ? "border-indigo-400 bg-indigo-50 ring-2 ring-indigo-300"
+                    : "border-slate-200 bg-white"
+                }`}
               >
                 <span className="font-black text-indigo-700">
                   {sp.emoji ? `${sp.emoji} ` : ""}
                   {sp.label}:{" "}
                 </span>
                 {sp.detail}
-              </div>
-            ) : null
-          )}
+              </motion.div>
+            );
+          })}
         </div>
       )}
     </div>
