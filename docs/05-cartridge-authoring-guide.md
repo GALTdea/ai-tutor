@@ -408,6 +408,21 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
 - `"TIMELINE_STEP_DEMO"`: `{ "type": "TIMELINE_STEP_DEMO", "steps": [{ "id": "s1", "badge": "Step 1", "title": "...", "detail": "...", "emoji?": "..." }] }`
 - `"DIAGRAM_SPOTLIGHT"`: `{ "type": "DIAGRAM_SPOTLIGHT", "templateId": "coordinate-quadrant"|"us-colonies-regions"|"plant-cell", "spotlights": [{ "anchorId": "<from allowlist below>", "label": "...", "detail?": "...", "emoji?": "..." }] }`
 
+#### Option B: `"HUMAN_VIDEO"` (YouTube Clip or `.mp4`/`.webm`)
+```json
+"introLesson": {
+  "type": "HUMAN_VIDEO",
+  "title": "Quick YouTube Concept Clip",
+  "estimatedSeconds": 90,
+  "visualPack": "default",
+  "videoUrl": "https://www.youtube.com/watch?v=VIDEO_ID",
+  "startSec": 15,
+  "endSec": 105,
+  "coachPrompt": "Watch this short video, then click Start Practice when you're ready!",
+  "keyTakeaways": ["Key idea 1", "Key idea 2"]
+}
+```
+
 ### MY CUSTOMIZATION / MODULE REQUEST:
 [DESCRIBE WHAT YOU WANT HERE — e.g.:
 "Create a 3-stage fraction module for my daughter (4th grade) using a Bakery Cake Slicing theme focusing on halves, fourths, and eighths."]

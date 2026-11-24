@@ -167,7 +167,8 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
   ]
 }
 
-### COMPACT STAGE 0 VISUAL TEMPLATE MENU (introLesson.beats[].visual, 3-15 beats)
+### COMPACT STAGE 0 VISUAL TEMPLATE MENU (introLesson, optional)
+Option A ("AI_STORYBOARD", 3-15 beats, ideally 6-8):
 - "CONCEPT_CALLOUT": { "type": "CONCEPT_CALLOUT", "heroText": "...", "heroSubtext?": "...", "heroEmoji?": "...", "callouts": [{ "id": "c1", "title": "...", "detail": "...", "emoji?": "...", "tone": "accent"|"info"|"success"|"warning" }] }
 - "COMPARE_CARDS": { "type": "COMPARE_CARDS", "variant": "neutral"|"myth-vs-fact", "left": { "title": "...", "badge?": "...", "heroValue": "...", "emoji?": "...", "points": ["..."] }, "right": { ... }, "takeaway?": "..." }
 - "FRACTION_SLICE_DEMO": { "type": "FRACTION_SLICE_DEMO", "shape": "bar"|"circle", "models": [{ "label": "...", "numerator": 2, "denominator": 4, "color": "indigo", "highlightSplitFrom?": 2 }], "equalityNote?": "..." }
@@ -176,6 +177,8 @@ Output ONLY a valid JSON object (no markdown fences or commentary outside JSON):
 - "COORDINATE_WALK": { "type": "COORDINATE_WALK", "maxGrid": 5, "point": { "x": 2, "y": 3, "label": "(2, 3)", "emoji?": "⭐" }, "xStepLabel": "Over X", "yStepLabel": "Up Y" }
 - "TIMELINE_STEP_DEMO": { "type": "TIMELINE_STEP_DEMO", "steps": [{ "id": "s1", "badge": "Step 1", "title": "...", "detail": "...", "emoji?": "..." }] }
 - "DIAGRAM_SPOTLIGHT": { "type": "DIAGRAM_SPOTLIGHT", "templateId": "coordinate-quadrant"|"us-colonies-regions"|"plant-cell", "spotlights": [{ "anchorId": "<from allowlist below>", "label": "...", "detail?": "...", "emoji?": "..." }] }
+Option B ("HUMAN_VIDEO" — YouTube clip or .mp4/.webm):
+- { "type": "HUMAN_VIDEO", "title": "...", "estimatedSeconds": 90, "visualPack?": "default", "videoUrl": "https://www.youtube.com/watch?v=...", "startSec?": 15, "endSec?": 105, "coachPrompt?": "...", "keyTakeaways?": ["..."] }
 
 ### COMPACT PRIMITIVE CONFIG & REFEREE MENU
 (accentColor: "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky"; visualPack: "default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef")

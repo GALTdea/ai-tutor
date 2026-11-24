@@ -38,6 +38,7 @@ interface TutorDockProps {
   onSubmit: (text: string) => void;
   onReplay: () => void;
   isIntroView?: boolean;
+  introKind?: "AI_STORYBOARD" | "HUMAN_VIDEO";
   isIntroPaused?: boolean;
   isAutoplayBlocked?: boolean;
   canGoPrevBeat?: boolean;
@@ -69,6 +70,7 @@ export function TutorDock({
   onSubmit,
   onReplay,
   isIntroView = false,
+  introKind = "AI_STORYBOARD",
   isIntroPaused = false,
   isAutoplayBlocked = false,
   canGoPrevBeat = false,
@@ -184,7 +186,7 @@ export function TutorDock({
               )}
             </AnimatePresence>
 
-            {!muted && (
+            {!muted && !(isIntroView && introKind === "HUMAN_VIDEO") && (
               <button
                 onClick={onReplay}
                 title="Say it again"
@@ -271,73 +273,83 @@ export function TutorDock({
           {/* Action Bar: Stage 0 Intro Playback OR Check My Work + Help/Hint + Silence Voice */}
           <div className="mt-3 flex flex-wrap items-center gap-2.5 pl-2">
             {isIntroView ? (
-              <>
-                <button
-                  type="button"
-                  onClick={onIntroPrev}
-                  disabled={!canGoPrevBeat}
-                  className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition-colors"
-                >
-                  <ChevronLeft className="h-3.5 w-3.5" />
-                  Prev
-                </button>
-
-                {!muted && (
-                  <button
-                    type="button"
-                    onClick={onIntroTogglePlay}
-                    className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                      isAutoplayBlocked || isIntroPaused
-                        ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
-                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                    }`}
-                  >
-                    {isAutoplayBlocked ? (
-                      <>
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        Play Lesson
-                      </>
-                    ) : isIntroPaused ? (
-                      <>
-                        <Play className="h-3.5 w-3.5 fill-current" />
-                        Resume
-                      </>
-                    ) : (
-                      <>
-                        <Pause className="h-3.5 w-3.5" />
-                        Pause
-                      </>
-                    )}
-                  </button>
-                )}
-
-                {hasMoreBeats && (
-                  <button
-                    type="button"
-                    onClick={onIntroNext}
-                    className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                      muted || isIntroPaused || isAutoplayBlocked
-                        ? "tactile-btn-primary text-white shadow-sm"
-                        : "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                    }`}
-                  >
-                    <span>Next Beat</span>
-                    <ChevronRight className="h-3.5 w-3.5" />
-                  </button>
-                )}
-
+              introKind === "HUMAN_VIDEO" ? (
                 <button
                   type="button"
                   onClick={onIntroExit}
-                  className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                    !hasMoreBeats
-                      ? "tactile-btn-emerald text-white shadow-sm"
-                      : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                  }`}
+                  className="tactile-btn-emerald flex items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-black text-white shadow-sm cursor-pointer transition-colors"
                 >
                   <span>{introExitLabel}</span>
                 </button>
-              </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={onIntroPrev}
+                    disabled={!canGoPrevBeat}
+                    className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition-colors"
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                    Prev
+                  </button>
+
+                  {!muted && (
+                    <button
+                      type="button"
+                      onClick={onIntroTogglePlay}
+                      className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
+                        isAutoplayBlocked || isIntroPaused
+                          ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
+                          : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                      }`}
+                    >
+                      {isAutoplayBlocked ? (
+                        <>
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          Play Lesson
+                        </>
+                      ) : isIntroPaused ? (
+                        <>
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          Resume
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="h-3.5 w-3.5" />
+                          Pause
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {hasMoreBeats && (
+                    <button
+                      type="button"
+                      onClick={onIntroNext}
+                      className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
+                        muted || isIntroPaused || isAutoplayBlocked
+                          ? "tactile-btn-primary text-white shadow-sm"
+                          : "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                      }`}
+                    >
+                      <span>Next Beat</span>
+                      <ChevronRight className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={onIntroExit}
+                    className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
+                      !hasMoreBeats
+                        ? "tactile-btn-emerald text-white shadow-sm"
+                        : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    }`}
+                  >
+                    <span>{introExitLabel}</span>
+                  </button>
+                </>
+              )
             ) : (
               showCheckBoardButton && (
                 <>

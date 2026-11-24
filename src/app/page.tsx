@@ -35,6 +35,7 @@ import {
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { ConceptStoryboardScene } from "@/components/scenes/ConceptStoryboardScene";
+import { HumanVideoScene } from "@/components/scenes/HumanVideoScene";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
@@ -330,8 +331,10 @@ export default function Home() {
 
       const timer = setTimeout(() => {
         const initialCartridge = BUILT_IN_CARTRIDGES[0];
-        if (initialCartridge.introLesson) {
+        if (initialCartridge.introLesson?.type === "AI_STORYBOARD") {
           playIntroBeat(0, initialCartridge, savedOpenai, savedGemini);
+        } else if (initialCartridge.introLesson?.type === "HUMAN_VIDEO") {
+          enterHumanVideoIntro(initialCartridge);
         } else {
           speakText(initialCartridge.stages[0].playbook.initialSpeech, {
             overrideOpenai: savedOpenai,
@@ -1478,6 +1481,21 @@ export default function Home() {
     });
   };
 
+  const enterHumanVideoIntro = (cartridge: TutorCartridge) => {
+    const intro = cartridge.introLesson;
+    if (!intro || intro.type !== "HUMAN_VIDEO") return;
+    abortInFlightRequestsAndAudio();
+    isIntroPausedRef.current = false;
+    setIsIntroPaused(false);
+    setIsAutoplayBlocked(false);
+    setAudioProgress(1);
+    setCurrentSpeech(
+      intro.coachPrompt ||
+        "Watch this short video lesson, then click Start Practice when you're ready!"
+    );
+    setCoachNote("Stage 0 · Video Lesson");
+  };
+
   const startCartridge = (cartridge: TutorCartridge) => {
     if (!cartridge.introLesson) {
       resetToStage(cartridge, cartridge.stages[0].stageNumber);
@@ -1512,7 +1530,11 @@ export default function Home() {
     setPrimitiveState(freshState);
     setMessages([]);
     setActiveView("INTRO");
-    playIntroBeat(0, cartridge);
+    if (cartridge.introLesson.type === "HUMAN_VIDEO") {
+      enterHumanVideoIntro(cartridge);
+    } else {
+      playIntroBeat(0, cartridge);
+    }
   };
 
   const openIntroReview = () => {
@@ -1524,7 +1546,11 @@ export default function Home() {
     }
     activeViewRef.current = "INTRO";
     setActiveView("INTRO");
-    playIntroBeat(0, cartridge);
+    if (cartridge.introLesson.type === "HUMAN_VIDEO") {
+      enterHumanVideoIntro(cartridge);
+    } else {
+      playIntroBeat(0, cartridge);
+    }
   };
 
   const exitIntroToStage = (targetStageNum?: number) => {
@@ -1770,7 +1796,11 @@ export default function Home() {
                   title="Watch or review the Stage 0 Concept Lesson"
                   onClick={() => {
                     if (activeView === "INTRO") {
-                      playIntroBeat(0);
+                      if (activeCartridge.introLesson?.type === "HUMAN_VIDEO") {
+                        enterHumanVideoIntro(activeCartridge);
+                      } else {
+                        playIntroBeat(0);
+                      }
                     } else {
                       openIntroReview();
                     }
@@ -1913,6 +1943,22 @@ export default function Home() {
                 onChangeSpeed={handleChangeIntroSpeed}
               />
             </motion.div>
+          ) : activeView === "INTRO" &&
+            activeCartridge.introLesson?.type === "HUMAN_VIDEO" ? (
+            <motion.div
+              key={`${activeCartridge.manifest.id}-video-intro`}
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={{ opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.25 }}
+              className="w-full flex justify-center"
+            >
+              <HumanVideoScene
+                intro={activeCartridge.introLesson}
+                fallbackVisualPack={activeCartridge.stages[0]?.theme.visualPack}
+                muted={isVoiceMuted}
+              />
+            </motion.div>
           ) : (
             <motion.div
               key={`${activeCartridge.manifest.id}-${activeStage.id}`}
@@ -1985,6 +2031,7 @@ export default function Home() {
             }
           }}
           isIntroView={activeView === "INTRO"}
+          introKind={activeCartridge.introLesson?.type}
           isIntroPaused={isIntroPaused}
           isAutoplayBlocked={isAutoplayBlocked}
           canGoPrevBeat={introBeatIndex > 0}

@@ -4,6 +4,7 @@ import {
   HOTSPOT_TEMPLATES,
   isValidAnchorForTemplate,
 } from "./hotspotTemplates";
+import { parseIntroVideoUrl } from "./videoUrl";
 
 /**
  * Visual actions that the Host Console / Tier-1 Primitives can execute
@@ -898,8 +899,23 @@ export const AiStoryboardIntroSchema = z.object({
 
 export type AiStoryboardIntro = z.infer<typeof AiStoryboardIntroSchema>;
 
+export const HumanVideoIntroSchema = z.object({
+  type: z.literal("HUMAN_VIDEO"),
+  title: z.string().min(1),
+  estimatedSeconds: z.number().int().min(15).max(300).default(120),
+  visualPack: VisualPackSchema.optional(),
+  videoUrl: z.string().min(1),
+  startSec: z.number().int().min(0).max(36000).optional(),
+  endSec: z.number().int().min(1).max(36000).optional(),
+  coachPrompt: z.string().max(300).optional(),
+  keyTakeaways: z.array(z.string().min(1)).max(4).optional(),
+});
+
+export type HumanVideoIntro = z.infer<typeof HumanVideoIntroSchema>;
+
 export const IntroLessonSchema = z.discriminatedUnion("type", [
   AiStoryboardIntroSchema,
+  HumanVideoIntroSchema,
 ]);
 
 export type IntroLesson = z.infer<typeof IntroLessonSchema>;
@@ -1167,6 +1183,26 @@ function validateIntroLesson(
   intro: IntroLesson,
   errors: string[]
 ): void {
+  if (intro.type === "HUMAN_VIDEO") {
+    const parsedVideo = parseIntroVideoUrl(intro.videoUrl, {
+      startSec: intro.startSec,
+      endSec: intro.endSec,
+    });
+    if (!parsedVideo.ok) {
+      errors.push(`introLesson.videoUrl: ${parsedVideo.error}`);
+    }
+    if (
+      intro.startSec !== undefined &&
+      intro.endSec !== undefined &&
+      intro.endSec <= intro.startSec
+    ) {
+      errors.push(
+        `introLesson: endSec (${intro.endSec}) must be greater than startSec (${intro.startSec}).`
+      );
+    }
+    return;
+  }
+
   if (intro.type !== "AI_STORYBOARD") return;
 
   const beatIds = new Set<string>();

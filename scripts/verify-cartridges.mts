@@ -6,6 +6,7 @@ import {
   parseCartridge,
   TutorCartridge,
 } from "../src/lib/cartridge/schema";
+import { parseIntroVideoUrl } from "../src/lib/cartridge/videoUrl";
 import {
   evaluateKey2Deterministic,
   evaluateReferee,
@@ -716,6 +717,96 @@ test("Phase 7A: Rejects invalid introLesson bounds, duplicate beat IDs, bad math
     })
   );
   assert.equal(badSpotlightRes.success, false);
+});
+
+// ---------------------------------------------------------------------------
+// 6. Phase 7B: Stage 0 HUMAN_VIDEO (YouTube Embedding + Clip Validation)
+// ---------------------------------------------------------------------------
+test("Phase 7B: HUMAN_VIDEO parses YouTube URLs (watch, youtu.be, shorts) and rejects unsafe URLs/clips", () => {
+  const stageOne = {
+    id: "s-1",
+    stageNumber: 1,
+    tabLabel: "Boss",
+    title: "1. Practice",
+    subtitle: "Check",
+    primitive: "BOSS_ERROR_WHITEBOARD",
+    theme: {
+      badgeEmoji: "🎬",
+      badgeLabel: "Studio",
+      accentColor: "indigo",
+      itemSingular: "claim",
+      itemPlural: "claims",
+    },
+    config: { flawedEquation: "1 = 2", fixedEquation: "1 = 1" },
+    referee: {
+      requiresBoardGoal: false,
+      boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+    },
+    playbook: makeDefaultPlaybook(),
+  };
+
+  for (const ytUrl of [
+    "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "https://youtu.be/dQw4w9WgXcQ?t=45",
+    "https://www.youtube.com/shorts/dQw4w9WgXcQ",
+    "https://example.com/lessons/fractions.mp4",
+  ]) {
+    const res = parseCartridge(
+      makeBaseCartridge([stageOne], {
+        type: "HUMAN_VIDEO",
+        title: "Watch Fraction Intro",
+        estimatedSeconds: 90,
+        visualPack: "space-station",
+        videoUrl: ytUrl,
+        startSec: 15,
+        endSec: 105,
+        coachPrompt: "Watch this quick clip, then tap Start Practice!",
+        keyTakeaways: ["Denominators count total equal parts"],
+      })
+    );
+    assert.equal(res.success, true, `${ytUrl} failed: ${res.success ? "" : res.errors.join("; ")}`);
+  }
+
+  // Normalization checks
+  const ytParsed = parseIntroVideoUrl("https://youtu.be/dQw4w9WgXcQ?t=1m30s", {
+    captionsOn: true,
+  });
+  assert.equal(ytParsed.ok, true);
+  if (ytParsed.ok && ytParsed.value.kind === "YOUTUBE") {
+    assert.ok(ytParsed.value.embedUrl.startsWith("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"));
+    assert.ok(ytParsed.value.embedUrl.includes("start=90"));
+    assert.ok(ytParsed.value.embedUrl.includes("cc_load_policy=1"));
+  }
+
+  // Invalid clip bounds (endSec <= startSec)
+  const badClipRes = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "HUMAN_VIDEO",
+      title: "Bad Clip",
+      estimatedSeconds: 60,
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      startSec: 90,
+      endSec: 45,
+    })
+  );
+  assert.equal(badClipRes.success, false);
+
+  // Reject unsafe javascript: or unallowlisted domains
+  for (const badUrl of [
+    "javascript:alert(1)",
+    "https://evil-iframe.example.com/embed/123",
+    "https://www.youtube.com/watch?v=too_short",
+  ]) {
+    const badRes = parseCartridge(
+      makeBaseCartridge([stageOne], {
+        type: "HUMAN_VIDEO",
+        title: "Bad URL",
+        estimatedSeconds: 60,
+        videoUrl: badUrl,
+      })
+    );
+    assert.equal(badRes.success, false, `Expected failure for ${badUrl}`);
+  }
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

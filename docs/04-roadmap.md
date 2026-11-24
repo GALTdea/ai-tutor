@@ -167,7 +167,16 @@
   - [x] **Choreographed 8 Templates & De-duplicated Controls (`src/components/scenes/ConceptStoryboardScene.tsx`):** Removed duplicate `Prev` / `Play-Pause` / `Start Practice` buttons from the theater card (kept Speed + `Replay Beat` alongside `TutorDock` navigation), updated muted auto-reveal to `4.2s`, and refactored all 8 templates for continuous `0.0 → 0.90` staged choreography (active focus rings, animated SVG tree connectors, kinetic Bezier hop dots, continuous X/Y coordinate walk with step counters, and radar spotlight pulses).
   - [x] **Show, Don't Tell Authoring Upgrade (`builderPrompt.ts`, `docs/05`):** Updated authoring rules to enforce 1 micro-action per beat (`15–28` words, `6–8` beats, `...` / `—` pauses) and forbid `CONCEPT_CALLOUT` whenever a spatial/numeric/diagram template applies.
 
-#### Phase 7B: Human Video Intro Mode (`HUMAN_VIDEO`)
+#### Phase 7B: Human Video Intro Mode (`HUMAN_VIDEO` — YouTube & Safe Video Clips) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-23)
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
 - **Deliverables:**
-  - [ ] Extend `IntroLessonSchema` with `"HUMAN_VIDEO"` (1–5 minute YouTube embed or in-browser Excalidraw whiteboard recording) plugging into the Stage 0 slot.
+  - [x] **YouTube URL Parser & `HUMAN_VIDEO` Schema (`src/lib/cartridge/videoUrl.ts`, `src/lib/cartridge/schema.ts`):** Added `HumanVideoIntroSchema` to `IntroLessonSchema` (`estimatedSeconds: 15..300`, optional `startSec`/`endSec` clip bounds, `coachPrompt`, `keyTakeaways[]`), normalizing `watch?v=`, `youtu.be/`, `shorts/`, and `embed/` links to `youtube-nocookie.com/embed/<id>` while rejecting unsafe URLs and invalid clip bounds.
+  - [x] **Video Theater & Silent Coach Wiring (`src/components/scenes/HumanVideoScene.tsx`, `src/app/page.tsx`, `src/components/TutorDock.tsx`):** Rendered 16:9 privacy-enhanced YouTube embed (with `cc_load_policy=1` when `Voice Silenced` is checked, fallback `"Open clip on YouTube ↗"` link, and Key Takeaways), kept Coach Mia's TTS silent during video playback, and simplified `TutorDock` to the adaptive `Start Practice →` / `Back to Stage N →` exit button.
+  - [x] **Prompt, Docs & Consolidated Tests (`builderPrompt.ts`, `docs/02`, `docs/05`, `scripts/verify-cartridges.mts`):** Documented `HUMAN_VIDEO` and added YouTube/clip verification assertions to `npm run test:cartridges`.
+
+#### Phase 7C: Stage 0 Interactive Q&A ("Pause & Ask Coach") & Video Chapters
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
+- **Deliverables:**
+  - [ ] Enable student questions during `AI_STORYBOARD` and `HUMAN_VIDEO` via `introContext` in `/api/tutor` (pausing playback cleanly until resumed).
+  - [ ] Add optional YouTube `chapters?: [{ label, timeSec }]` jump pills and an optional end-of-video comprehension check (`MasteryCheck`).

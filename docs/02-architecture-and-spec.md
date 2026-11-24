@@ -208,8 +208,9 @@ To give creators visual freedom without risking unreadable hex color contrast or
 
 ## 5. Stage 0: Concept Theater (`introLesson`, Optional "I Do" Foundation)
 
-Modules may optionally include a top-level `introLesson` discriminated union (`type: "AI_STORYBOARD"` in Phase 7A; extensible to `"HUMAN_VIDEO"` in Phase 7B):
-- **Pacing & Budget:** `estimatedSeconds` (`30..300`, 1–3 minute sweet spot) across `3..15` beats (`durationSec: 6..30`, TTS-safe `narration` up to 500 chars / ~25–45 words).
+Modules may optionally include a top-level `introLesson` discriminated union (`type: "AI_STORYBOARD"` in Phase 7A; `type: "HUMAN_VIDEO"` in Phase 7B):
+- **`AI_STORYBOARD` Pacing & Budget:** `estimatedSeconds` (`30..300`, 1–3 minute sweet spot) across `3..15` beats (`durationSec: 6..30`, TTS-safe `narration` up to 500 chars / ~15–28 words).
+- **`HUMAN_VIDEO` (YouTube & Safe Video Clips):** Accepts validated YouTube URLs (normalized via `parseIntroVideoUrl()` to `youtube-nocookie.com/embed/<id>` with optional `startSec`/`endSec` clip bounds and `cc_load_policy=1` when `Voice Silenced` is on) or direct `.mp4`/`.webm` links, plus optional `coachPrompt` and `keyTakeaways[]`. Coach Mia stays silent during video playback.
 - **8 Data-Driven Visual Templates (`ConceptStoryboardScene.tsx`):** `CONCEPT_CALLOUT`, `COMPARE_CARDS` (`neutral` | `myth-vs-fact`), `FRACTION_SLICE_DEMO` (`bar` | `circle`), `TREE_SPLIT_DEMO` (`FACTOR_TREE` | `CONCEPT_TREE`), `NUMBER_LINE_DEMO`, `COORDINATE_WALK`, `TIMELINE_STEP_DEMO`, and `DIAGRAM_SPOTLIGHT` (reusing `HOTSPOT_TEMPLATES`).
 - **Host View & Audio State Machine (`src/app/page.tsx` & `TutorDock.tsx`):**
   - Uses `activeView: "INTRO" | "STAGE"` toggled via the `0 Intro` stepper pill, preserving `stageNumber`, `primitiveState`, `messages`, circuit-breaker refs, `stageSpeechRef`, and `stageCoachNoteRef` across mid-exercise review.
