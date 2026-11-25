@@ -132,10 +132,12 @@ export const MasteryCheckSchema = z.discriminatedUnion("type", [
   }),
   z.object({
     type: z.literal("MULTIPLE_CHOICE"),
+    question: z.string().min(1).optional(),
     options: z.array(MasteryCheckOptionSchema).min(2).max(4),
   }),
   z.object({
     type: z.literal("SHORT_INPUT"),
+    question: z.string().min(1).optional(),
     placeholder: z.string().optional(),
     acceptedValues: z.array(z.string().min(1)).min(1),
     numericEquivalent: z.number().optional(),
@@ -930,6 +932,7 @@ export interface IntroTurnContext {
   beatHeadline?: string;
   beatNarration?: string;
   visualSummary?: string;
+  currentTimeSec?: number;
   activeChapterLabel?: string;
   keyTakeaways?: string[];
   coachPrompt?: string;

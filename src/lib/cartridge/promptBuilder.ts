@@ -238,6 +238,11 @@ export function buildIntroSystemPrompt(
 ): string {
   const firstStageNum = cartridge.stages[0]?.stageNumber ?? 1;
   const studentBlock = buildStudentContextBlock(studentContext);
+  const formatSec = (s: number) => {
+    const m = Math.floor(s / 60);
+    const r = Math.floor(s % 60);
+    return `${m}:${String(r).padStart(2, "0")}`;
+  };
   const modeDetails =
     introContext.mode === "AI_STORYBOARD"
       ? [
@@ -253,8 +258,11 @@ export function buildIntroSystemPrompt(
           .join("\n")
       : [
           `- Video Lesson Title: "${introContext.title}"`,
+          introContext.currentTimeSec !== undefined
+            ? `- Paused Video Timestamp: ${formatSec(introContext.currentTimeSec)} (${Math.floor(introContext.currentTimeSec)}s)`
+            : "",
           introContext.activeChapterLabel
-            ? `- Current Chapter Selected: "${introContext.activeChapterLabel}"`
+            ? `- Current Chapter: "${introContext.activeChapterLabel}"`
             : "",
           introContext.keyTakeaways && introContext.keyTakeaways.length > 0
             ? `- Key Takeaways Listed: ${introContext.keyTakeaways.join(" | ")}`

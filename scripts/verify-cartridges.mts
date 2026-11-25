@@ -6,7 +6,7 @@ import {
   parseCartridge,
   TutorCartridge,
 } from "../src/lib/cartridge/schema";
-import { parseIntroVideoUrl } from "../src/lib/cartridge/videoUrl";
+import { cleanChapterLabel, parseIntroVideoUrl } from "../src/lib/cartridge/videoUrl";
 import {
   evaluateComprehensionCheck,
   evaluateKey2Deterministic,
@@ -920,6 +920,73 @@ test("Phase 7C: HUMAN_VIDEO chapters, comprehensionCheck, and buildIntroSystemPr
   const fallback = evaluateIntroScriptedFallback(c, introCtx);
   assert.ok(fallback.speech.includes("Start at zero"));
   assert.equal(fallback.visualAction, "NONE");
+});
+
+test("Phase 7C.5: comprehensionCheck.question, cleanChapterLabel, and video currentTimeSec prompt grounding", () => {
+  const stageOne = {
+    id: "s-1",
+    stageNumber: 1,
+    tabLabel: "Boss",
+    title: "1. Practice",
+    subtitle: "Check",
+    primitive: "BOSS_ERROR_WHITEBOARD",
+    theme: {
+      badgeEmoji: "🎬",
+      badgeLabel: "Studio",
+      accentColor: "indigo",
+      itemSingular: "claim",
+      itemPlural: "claims",
+    },
+    config: { flawedEquation: "1 = 2", fixedEquation: "1 = 1" },
+    referee: {
+      requiresBoardGoal: false,
+      boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+    },
+    playbook: makeDefaultPlaybook(),
+  };
+
+  const parsed = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "HUMAN_VIDEO",
+      title: "Coordinate Grid Video",
+      estimatedSeconds: 120,
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      chapters: [{ label: "0:00 · The Origin (0, 0)", timeSec: 0 }],
+      comprehensionCheck: {
+        type: "MULTIPLE_CHOICE",
+        question: "How do you plot (4, 1)?",
+        options: [
+          { id: "a", label: "4 right, then 1 up", isCorrect: true },
+          { id: "b", label: "4 up, then 1 right", isCorrect: false },
+        ],
+      },
+    })
+  );
+  assert.equal(parsed.success, true, parsed.success ? "" : parsed.errors.join("; "));
+  const c = (parsed as { success: true; data: TutorCartridge }).data;
+
+  if (
+    c.introLesson?.type === "HUMAN_VIDEO" &&
+    c.introLesson.comprehensionCheck?.type === "MULTIPLE_CHOICE"
+  ) {
+    assert.equal(
+      c.introLesson.comprehensionCheck.question,
+      "How do you plot (4, 1)?"
+    );
+  }
+
+  assert.equal(cleanChapterLabel("0:00 · The Origin (0, 0)"), "The Origin (0, 0)");
+  assert.equal(cleanChapterLabel("1:25 - Plotting Points"), "Plotting Points");
+
+  const videoPrompt = buildIntroSystemPrompt(c, {
+    mode: "HUMAN_VIDEO",
+    title: "Coordinate Grid Video",
+    currentTimeSec: 52,
+    activeChapterLabel: "The Origin (0, 0)",
+    keyTakeaways: ["Walk X first, then Y"],
+  });
+  assert.ok(videoPrompt.includes("0:52 (52s)"));
+  assert.ok(videoPrompt.includes("The Origin (0, 0)"));
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

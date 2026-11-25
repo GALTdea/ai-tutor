@@ -53,6 +53,7 @@ interface TutorDockProps {
   onIntroNext?: () => void;
   onIntroTogglePlay?: () => void;
   onIntroExit?: () => void;
+  onIntroInteractionStart?: () => void;
 }
 
 export function TutorDock({
@@ -89,6 +90,7 @@ export function TutorDock({
   onIntroNext,
   onIntroTogglePlay,
   onIntroExit,
+  onIntroInteractionStart,
 }: TutorDockProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
@@ -232,37 +234,65 @@ export function TutorDock({
 
             {/* Diagnostic Multiple-Choice Pills (Key 2 OR HUMAN_VIDEO comprehensionCheck) */}
             {showMultipleChoice && activeMcOptions.length > 0 && (
-              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {activeMcOptions.map((opt, idx) => {
-                  const alreadyTried = activeTriedIds.includes(opt.id);
-                  const letter = String.fromCharCode(65 + idx);
-                  return (
-                    <button
-                      key={opt.id}
-                      type="button"
-                      disabled={alreadyTried || thinking}
-                      onClick={() => activeOnSelectOption?.(opt.id)}
-                      className={`flex items-center gap-2.5 rounded-2xl border-2 px-4 py-3 text-left text-sm font-black transition-all ${
-                        alreadyTried
-                          ? "border-rose-200 bg-rose-50/70 text-rose-400 line-through opacity-65 cursor-not-allowed"
-                          : "border-indigo-200 bg-indigo-50/70 text-slate-800 hover:border-indigo-400 hover:bg-indigo-100/80 active:scale-[0.98] cursor-pointer shadow-sm"
-                      }`}
-                    >
-                      <span
-                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
+              <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3">
+                {showIntroMultipleChoice &&
+                  introComprehensionCheck?.type === "MULTIPLE_CHOICE" && (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                        Quick Check
+                      </span>
+                      {introComprehensionCheck.question && (
+                        <p className="text-sm md:text-base font-black text-slate-800">
+                          {introComprehensionCheck.question}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  {activeMcOptions.map((opt, idx) => {
+                    const alreadyTried = activeTriedIds.includes(opt.id);
+                    const letter = String.fromCharCode(65 + idx);
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        disabled={alreadyTried || thinking}
+                        onClick={() => activeOnSelectOption?.(opt.id)}
+                        className={`flex items-center gap-2.5 rounded-2xl border-2 px-4 py-3 text-left text-sm font-black transition-all ${
                           alreadyTried
-                            ? "bg-rose-200 text-rose-700"
-                            : "bg-indigo-600 text-white"
+                            ? "border-rose-200 bg-rose-50/70 text-rose-400 line-through opacity-65 cursor-not-allowed"
+                            : "border-indigo-200 bg-indigo-50/70 text-slate-800 hover:border-indigo-400 hover:bg-indigo-100/80 active:scale-[0.98] cursor-pointer shadow-sm"
                         }`}
                       >
-                        {letter}
-                      </span>
-                      <span className="leading-snug">{opt.label}</span>
-                    </button>
-                  );
-                })}
+                        <span
+                          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
+                            alreadyTried
+                              ? "bg-rose-200 text-rose-700"
+                              : "bg-indigo-600 text-white"
+                          }`}
+                        >
+                          {letter}
+                        </span>
+                        <span className="leading-snug">{opt.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             )}
+
+            {showIntroShortInput &&
+              introComprehensionCheck?.type === "SHORT_INPUT" &&
+              introComprehensionCheck.question && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                    Quick Check
+                  </span>
+                  <p className="text-sm md:text-base font-black text-slate-800">
+                    {introComprehensionCheck.question}
+                  </p>
+                </div>
+              )}
 
             {isIntroView && introKind === "HUMAN_VIDEO" && introCheckPassed && (
               <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
@@ -278,6 +308,9 @@ export function TutorDock({
               <input
                 autoFocus={typing || showShortInput}
                 value={text}
+                onFocus={() => {
+                  if (isIntroView) onIntroInteractionStart?.();
+                }}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={
                   showIntroShortInput &&
@@ -445,7 +478,10 @@ export function TutorDock({
 
             {!showInlineKeyboard && (
               <button
-                onClick={() => setTyping(true)}
+                onClick={() => {
+                  if (isIntroView) onIntroInteractionStart?.();
+                  setTyping(true);
+                }}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
               >
                 <Keyboard className="h-4 w-4" />{" "}

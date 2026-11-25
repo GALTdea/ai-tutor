@@ -38,7 +38,10 @@ import {
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { ConceptStoryboardScene } from "@/components/scenes/ConceptStoryboardScene";
-import { HumanVideoScene } from "@/components/scenes/HumanVideoScene";
+import {
+  HumanVideoHandle,
+  HumanVideoScene,
+} from "@/components/scenes/HumanVideoScene";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
@@ -268,6 +271,7 @@ export default function Home() {
   const introPlaybackRateRef = useRef<0.75 | 0.95 | 1>(introPlaybackRate);
   const introMessagesRef = useRef(introMessages);
   const activeChapterLabelRef = useRef<string | undefined>(activeChapterLabel);
+  const humanVideoRef = useRef<HumanVideoHandle | null>(null);
   const audioObjectUrlRef = useRef<string | null>(null);
   const isBrowserSpeechPausedRef = useRef(false);
   const browserSpeechStartedAtRef = useRef(0);
@@ -868,15 +872,7 @@ export default function Home() {
     }
 
     try {
-      if (
-        activeViewRef.current === "INTRO" &&
-        activeCartridgeRef.current.introLesson?.type === "AI_STORYBOARD" &&
-        !isIntroPausedRef.current
-      ) {
-        handleIntroTogglePlay();
-      } else {
-        abortInFlightRequestsAndAudio();
-      }
+      pauseActiveIntroPlayback();
 
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
@@ -1338,6 +1334,22 @@ export default function Home() {
     applyKey2DeterministicOutcome(currentStage, outcome, transcript);
   };
 
+  const pauseActiveIntroPlayback = () => {
+    if (activeViewRef.current !== "INTRO") {
+      abortInFlightRequestsAndAudio();
+      return;
+    }
+    const intro = activeCartridgeRef.current.introLesson;
+    if (intro?.type === "AI_STORYBOARD" && !isIntroPausedRef.current) {
+      handleIntroTogglePlay();
+    } else {
+      abortInFlightRequestsAndAudio();
+    }
+    if (intro?.type === "HUMAN_VIDEO") {
+      humanVideoRef.current?.pauseVideo();
+    }
+  };
+
   const buildActiveIntroContext = (): IntroTurnContext | null => {
     const intro = activeCartridgeRef.current.introLesson;
     if (!intro) return null;
@@ -1357,10 +1369,26 @@ export default function Home() {
         visualSummary: serializeIntroBeatVisual(beat.visual),
       };
     }
+    const currentTimeSec = humanVideoRef.current?.getCurrentTimeSec();
+    let resolvedChapter = activeChapterLabelRef.current;
+    if (
+      currentTimeSec !== undefined &&
+      intro.chapters &&
+      intro.chapters.length > 0
+    ) {
+      let best: { label: string; timeSec: number } | undefined;
+      for (const ch of intro.chapters) {
+        if (ch.timeSec <= currentTimeSec + 0.5) {
+          if (!best || ch.timeSec >= best.timeSec) best = ch;
+        }
+      }
+      if (best) resolvedChapter = best.label;
+    }
     return {
       mode: "HUMAN_VIDEO",
       title: intro.title,
-      activeChapterLabel: activeChapterLabelRef.current,
+      currentTimeSec,
+      activeChapterLabel: resolvedChapter,
       keyTakeaways: intro.keyTakeaways,
       coachPrompt: intro.coachPrompt,
     };
@@ -1370,15 +1398,8 @@ export default function Home() {
     const introCtx = buildActiveIntroContext();
     if (!introCtx) return;
 
-    // Pause storyboard cleanly without advancing or snapping progress to 100%
-    if (
-      activeCartridgeRef.current.introLesson?.type === "AI_STORYBOARD" &&
-      !isIntroPausedRef.current
-    ) {
-      handleIntroTogglePlay();
-    } else {
-      abortInFlightRequestsAndAudio();
-    }
+    // Pause storyboard or YouTube player cleanly without resetting progress
+    pauseActiveIntroPlayback();
 
     const controller = new AbortController();
     tutorAbortRef.current = controller;
@@ -2156,14 +2177,21 @@ export default function Home() {
               className="w-full flex justify-center"
             >
               <HumanVideoScene
+                ref={humanVideoRef}
                 intro={activeCartridge.introLesson}
                 fallbackVisualPack={activeCartridge.stages[0]?.theme.visualPack}
                 muted={isVoiceMuted}
+                exitLabel={
+                  hasStartedPracticeRef.current
+                    ? `Back to Stage ${stageNumber} →`
+                    : "Start Practice →"
+                }
                 activeChapterLabel={activeChapterLabel}
                 onSelectChapter={(ch) => {
                   setActiveChapterLabel(ch.label);
                   activeChapterLabelRef.current = ch.label;
                 }}
+                onExitIntro={() => exitIntroToStage()}
               />
             </motion.div>
           ) : (
@@ -2263,6 +2291,7 @@ export default function Home() {
           onIntroNext={handleIntroNext}
           onIntroTogglePlay={handleIntroTogglePlay}
           onIntroExit={() => exitIntroToStage()}
+          onIntroInteractionStart={pauseActiveIntroPlayback}
         />
 
         {/* Quiet Coach Pill, Voice Engine & LLM Engine badge */}

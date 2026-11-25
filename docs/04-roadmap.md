@@ -183,3 +183,10 @@
   - [x] **Video Chapters & Comprehension Check Schema (`src/lib/cartridge/schema.ts`, `src/lib/cartridge/videoUrl.ts`):** Added `chapters[]` (validated within clip `[startSec, endSec)`) and optional `comprehensionCheck` to `HumanVideoIntroSchema`.
   - [x] **Pause & Ask Coach UI (`src/app/page.tsx`, `src/components/TutorDock.tsx`, `src/components/scenes/HumanVideoScene.tsx`):** Re-enabled Mic & `"Ask Coach"` input during Stage 0 (auto-pausing `AI_STORYBOARD` in-place, storing `introMessages` separately from Stage 1, rendering clickable YouTube chapter jump pills, and displaying non-blocking `comprehensionCheck` pills/input).
   - [x] **Prompt, Docs & Verification (`builderPrompt.ts`, `docs/02`, `docs/05`, `scripts/verify-cartridges.mts`):** Synced authoring docs and added Phase 7C schema/prompt/comprehension checks to `npm run test:cartridges`.
+
+#### Phase 7C.5: `YT.Player` Theater Upgrade, End-Screen Shield & Quick-Check Header ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-24)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
+- **Deliverables:**
+  - [x] **Official `YT.Player` Integration & End-Screen Distraction Shield (`src/components/scenes/HumanVideoScene.tsx`):** Switched YouTube playback to `YT.Player` (`youtube-nocookie.com`) with ~250ms timestamp polling, automatic End-Screen Shield at `endSec` / `ENDED` (`Replay Clip` + `Start Practice →`), `↺ 10s` rewind & `0.85x / 1x / 1.25x` speed bar, embed-error fallback, and `cleanChapterLabel()` duplicate-timestamp stripping.
+  - [x] **Comprehension Question Header & Auto-Pause Timestamp Context (`src/lib/cartridge/schema.ts`, `src/components/TutorDock.tsx`, `src/lib/cartridge/promptBuilder.ts`, `src/app/page.tsx`):** Added optional `question` to `MasteryCheckSchema` rendered directly above A/B/C pills / input, and wired `HumanVideoHandle.pauseVideo()` + `currentTimeSec` into `IntroTurnContext` whenever the student taps Mic or `"Ask Coach"`.

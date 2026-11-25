@@ -423,6 +423,7 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
   "chapters": [{ "label": "Core Concept", "timeSec": 15 }, { "label": "Worked Example", "timeSec": 55 }],
   "comprehensionCheck": {
     "type": "MULTIPLE_CHOICE",
+    "question": "Which step comes first when plotting (4, 2)?",
     "options": [
       { "id": "a", "label": "Correct takeaway", "isCorrect": true },
       { "id": "b", "label": "Common mix-up", "isCorrect": false }

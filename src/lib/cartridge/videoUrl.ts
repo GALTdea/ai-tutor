@@ -173,3 +173,14 @@ export function parseIntroVideoUrl(
       "videoUrl must be a YouTube link (youtube.com / youtu.be) or a direct .mp4 / .webm URL.",
   };
 }
+
+/**
+ * Strips redundant leading timestamp prefixes (e.g. "0:00 · ", "1:25 - ")
+ * from chapter labels since the UI renders the formatted timestamp badge separately.
+ */
+export function cleanChapterLabel(label: string): string {
+  const stripped = label
+    .replace(/^\d{1,2}:\d{2}(?::\d{2})?\s*[·\-–—:]?\s*/, "")
+    .trim();
+  return stripped || label.trim();
+}
