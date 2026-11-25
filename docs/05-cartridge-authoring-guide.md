@@ -421,6 +421,17 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
   "coachPrompt": "Watch this short video, then click Start Practice when you're ready!",
   "keyTakeaways": ["Key idea 1", "Key idea 2"],
   "chapters": [{ "label": "Core Concept", "timeSec": 15 }, { "label": "Worked Example", "timeSec": 55 }],
+  "checkpoints": [
+    {
+      "id": "cp-1",
+      "timeSec": 40,
+      "question": "Pause & Predict: Which coordinate axis do we walk across first?",
+      "options": [
+        { "id": "a", "label": "X-axis (horizontal)", "isCorrect": true },
+        { "id": "b", "label": "Y-axis (vertical)", "isCorrect": false }
+      ]
+    }
+  ],
   "comprehensionCheck": {
     "type": "MULTIPLE_CHOICE",
     "question": "Which step comes first when plotting (4, 2)?",

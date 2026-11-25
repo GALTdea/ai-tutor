@@ -54,6 +54,8 @@ interface TutorDockProps {
   onIntroTogglePlay?: () => void;
   onIntroExit?: () => void;
   onIntroInteractionStart?: () => void;
+  videoPeekSec?: number;
+  onOpenVideoPeek?: (sec: number) => void;
 }
 
 export function TutorDock({
@@ -91,6 +93,8 @@ export function TutorDock({
   onIntroTogglePlay,
   onIntroExit,
   onIntroInteractionStart,
+  videoPeekSec,
+  onOpenVideoPeek,
 }: TutorDockProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
@@ -452,6 +456,19 @@ export function TutorDock({
                     <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
                     Help / Hint
                   </button>
+                  {videoPeekSec !== undefined && onOpenVideoPeek && (
+                    <button
+                      type="button"
+                      onClick={() => onOpenVideoPeek(videoPeekSec)}
+                      className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors"
+                    >
+                      <Play className="h-3.5 w-3.5 fill-current text-rose-600" />
+                      <span>
+                        Peek at {Math.floor(videoPeekSec / 60)}:
+                        {String(videoPeekSec % 60).padStart(2, "0")}
+                      </span>
+                    </button>
+                  )}
                 </>
               )
             )}

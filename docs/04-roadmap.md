@@ -190,3 +190,16 @@
 - **Deliverables:**
   - [x] **Official `YT.Player` Integration & End-Screen Distraction Shield (`src/components/scenes/HumanVideoScene.tsx`):** Switched YouTube playback to `YT.Player` (`youtube-nocookie.com`) with ~250ms timestamp polling, automatic End-Screen Shield at `endSec` / `ENDED` (`Replay Clip` + `Start Practice →`), `↺ 10s` rewind & `0.85x / 1x / 1.25x` speed bar, embed-error fallback, and `cleanChapterLabel()` duplicate-timestamp stripping.
   - [x] **Comprehension Question Header & Auto-Pause Timestamp Context (`src/lib/cartridge/schema.ts`, `src/components/TutorDock.tsx`, `src/lib/cartridge/promptBuilder.ts`, `src/app/page.tsx`):** Added optional `question` to `MasteryCheckSchema` rendered directly above A/B/C pills / input, and wired `HumanVideoHandle.pauseVideo()` + `currentTimeSec` into `IntroTurnContext` whenever the student taps Mic or `"Ask Coach"`.
+
+---
+
+### Phase 8: Interactive Video Learning Loop ("Pause & Predict" + Practice Video Peek)
+
+#### Phase 8A: Mid-Video Checkpoints & Stage 1+ Floating "Video Peek" PiP ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-24)
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
+- **Deliverables:**
+  - [x] **Schema & Time-Bound Validation (`src/lib/cartridge/schema.ts`):** Added `checkpoints[]` (`VideoCheckpointSchema`, max 3 per `HUMAN_VIDEO`) and optional `videoPeekSec` on `StagePlaybookSchema` and `TrapCardSchema`, validated inside `[startSec ?? 0, endSec)`.
+  - [x] **Mid-Video "Pause & Predict" Checkpoints (`src/components/scenes/HumanVideoScene.tsx`):** Auto-pauses playback once per checkpoint when crossing `checkpoint.timeSec`, shows instant prediction feedback, and resumes playback smoothly on `Continue Video ▶`.
+  - [x] **Stage 1+ Floating "Video Peek" PiP (`src/components/VideoPeekPip.tsx`, `src/components/TutorDock.tsx`, `src/app/page.tsx`):** Surfacing a **`▶ Peek at M:SS`** pill in `TutorDock` on hints, traps, and 3-Strike scaffolds that opens a compact 25-second floating PiP player without resetting board progress.
+  - [x] **Prompt, Docs & Verification (`builderPrompt.ts`, `docs/02`, `docs/05`, `scripts/verify-cartridges.mts`):** Synced authoring docs and added Phase 8A checkpoint and `videoPeekSec` assertions to `npm run test:cartridges`.

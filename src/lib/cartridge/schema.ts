@@ -113,6 +113,7 @@ export const TrapCardSchema = z.object({
   trap: z.string().min(1),
   teacherMove: z.string().min(1),
   visualAction: VisualActionTypeSchema.default("NONE"),
+  videoPeekSec: z.number().int().min(0).max(36000).optional(),
 });
 
 export type TrapCard = z.infer<typeof TrapCardSchema>;
@@ -171,6 +172,8 @@ export const StagePlaybookSchema = z.object({
   masteryCoachNote: z.string().min(1).default("Stage Mastered!"),
   /** Plain-English misconceptions & Socratic moves */
   trapCards: z.array(TrapCardSchema).default([]),
+  /** Optional timestamp (in seconds) inside a HUMAN_VIDEO intro to peek at on hints */
+  videoPeekSec: z.number().int().min(0).max(36000).optional(),
   /** Optional lightweight offline keywords for No-API-Key fallback */
   expectedKeywords: z.array(z.string().min(1)).optional(),
 });
@@ -908,6 +911,15 @@ export const VideoChapterSchema = z.object({
 
 export type VideoChapter = z.infer<typeof VideoChapterSchema>;
 
+export const VideoCheckpointSchema = z.object({
+  id: z.string().min(1),
+  timeSec: z.number().int().min(0).max(36000),
+  question: z.string().min(1),
+  options: z.array(MasteryCheckOptionSchema).min(2).max(4),
+});
+
+export type VideoCheckpoint = z.infer<typeof VideoCheckpointSchema>;
+
 export const HumanVideoIntroSchema = z.object({
   type: z.literal("HUMAN_VIDEO"),
   title: z.string().min(1),
@@ -919,6 +931,7 @@ export const HumanVideoIntroSchema = z.object({
   coachPrompt: z.string().max(300).optional(),
   keyTakeaways: z.array(z.string().min(1)).max(4).optional(),
   chapters: z.array(VideoChapterSchema).max(8).optional(),
+  checkpoints: z.array(VideoCheckpointSchema).max(3).optional(),
   comprehensionCheck: MasteryCheckSchema.optional(),
 });
 
@@ -1204,6 +1217,48 @@ export function isPrimeNumber(n: number): boolean {
   return true;
 }
 
+function validateMultipleChoiceOptions(
+  options: MasteryCheckOption[],
+  prefix: string,
+  errors: string[],
+  trapIds?: Set<string>
+): void {
+  const optIds = new Set<string>();
+  if (!options.some((o) => o.isCorrect)) {
+    errors.push(
+      `${prefix}: MULTIPLE_CHOICE must include at least one option with isCorrect=true.`
+    );
+  }
+  for (const opt of options) {
+    if (optIds.has(opt.id)) {
+      errors.push(`${prefix}: duplicate option id "${opt.id}".`);
+    }
+    optIds.add(opt.id);
+    if (trapIds && opt.trapId && !trapIds.has(opt.trapId)) {
+      errors.push(
+        `${prefix}: option "${opt.id}" references unknown trapId "${opt.trapId}".`
+      );
+    }
+  }
+}
+
+function validateVideoTimeBound(
+  sec: number,
+  intro: HumanVideoIntro,
+  label: string,
+  errors: string[]
+): void {
+  const minStart = intro.startSec ?? 0;
+  if (sec < minStart) {
+    errors.push(`${label} (${sec}s) is before clip startSec (${minStart}s).`);
+  }
+  if (intro.endSec !== undefined && sec >= intro.endSec) {
+    errors.push(
+      `${label} (${sec}s) must be less than clip endSec (${intro.endSec}s).`
+    );
+  }
+}
+
 function validateIntroLesson(
   intro: IntroLesson,
   errors: string[]
@@ -1226,35 +1281,33 @@ function validateIntroLesson(
       );
     }
     if (intro.chapters) {
-      const minStart = intro.startSec ?? 0;
       intro.chapters.forEach((ch, idx) => {
-        if (ch.timeSec < minStart) {
-          errors.push(
-            `introLesson.chapters[${idx}] (${ch.label}): timeSec (${ch.timeSec}) is before clip startSec (${minStart}).`
-          );
+        validateVideoTimeBound(
+          ch.timeSec,
+          intro,
+          `introLesson.chapters[${idx}] (${ch.label}) timeSec`,
+          errors
+        );
+      });
+    }
+    if (intro.checkpoints) {
+      const cpIds = new Set<string>();
+      intro.checkpoints.forEach((cp, idx) => {
+        const cpPrefix = `introLesson.checkpoints[${idx}] (${cp.id})`;
+        if (cpIds.has(cp.id)) {
+          errors.push(`${cpPrefix}: duplicate checkpoint id "${cp.id}".`);
         }
-        if (intro.endSec !== undefined && ch.timeSec >= intro.endSec) {
-          errors.push(
-            `introLesson.chapters[${idx}] (${ch.label}): timeSec (${ch.timeSec}) must be less than clip endSec (${intro.endSec}).`
-          );
-        }
+        cpIds.add(cp.id);
+        validateVideoTimeBound(cp.timeSec, intro, `${cpPrefix} timeSec`, errors);
+        validateMultipleChoiceOptions(cp.options, cpPrefix, errors);
       });
     }
     if (intro.comprehensionCheck?.type === "MULTIPLE_CHOICE") {
-      const optIds = new Set<string>();
-      if (!intro.comprehensionCheck.options.some((o) => o.isCorrect)) {
-        errors.push(
-          `introLesson.comprehensionCheck: MULTIPLE_CHOICE must include at least one option with isCorrect=true.`
-        );
-      }
-      for (const opt of intro.comprehensionCheck.options) {
-        if (optIds.has(opt.id)) {
-          errors.push(
-            `introLesson.comprehensionCheck: duplicate option id "${opt.id}".`
-          );
-        }
-        optIds.add(opt.id);
-      }
+      validateMultipleChoiceOptions(
+        intro.comprehensionCheck.options,
+        "introLesson.comprehensionCheck",
+        errors
+      );
     }
     return;
   }
@@ -1703,32 +1756,42 @@ function validateCartridgeMath(cartridge: TutorCartridge): string[] {
     }
 
     // Key 2 deterministic masteryCheck validation
+    const trapIds = new Set(
+      stage.playbook.trapCards
+        .map((t) => t.id)
+        .filter((id): id is string => Boolean(id))
+    );
     const masteryCheck = stage.playbook.masteryCheck;
     if (masteryCheck.type === "MULTIPLE_CHOICE") {
-      const optionIds = new Set<string>();
-      const trapIds = new Set(
-        stage.playbook.trapCards
-          .map((t) => t.id)
-          .filter((id): id is string => Boolean(id))
+      validateMultipleChoiceOptions(
+        masteryCheck.options,
+        `${prefix}: playbook.masteryCheck`,
+        errors,
+        trapIds
       );
-      if (!masteryCheck.options.some((opt) => opt.isCorrect)) {
-        errors.push(
-          `${prefix}: playbook.masteryCheck (MULTIPLE_CHOICE) must include at least one option with isCorrect=true.`
+    }
+
+    // Video Peek timestamp validation against HUMAN_VIDEO intro clip bounds
+    if (cartridge.introLesson?.type === "HUMAN_VIDEO") {
+      const humanIntro = cartridge.introLesson;
+      if (stage.playbook.videoPeekSec !== undefined) {
+        validateVideoTimeBound(
+          stage.playbook.videoPeekSec,
+          humanIntro,
+          `${prefix}: playbook.videoPeekSec`,
+          errors
         );
       }
-      for (const opt of masteryCheck.options) {
-        if (optionIds.has(opt.id)) {
-          errors.push(
-            `${prefix}: playbook.masteryCheck contains duplicate option id "${opt.id}".`
+      stage.playbook.trapCards.forEach((tc, tIdx) => {
+        if (tc.videoPeekSec !== undefined) {
+          validateVideoTimeBound(
+            tc.videoPeekSec,
+            humanIntro,
+            `${prefix}: playbook.trapCards[${tIdx}].videoPeekSec`,
+            errors
           );
         }
-        optionIds.add(opt.id);
-        if (opt.trapId && !trapIds.has(opt.trapId)) {
-          errors.push(
-            `${prefix}: playbook.masteryCheck option "${opt.id}" references unknown trapId "${opt.trapId}".`
-          );
-        }
-      }
+      });
     }
   });
 

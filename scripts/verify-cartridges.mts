@@ -989,4 +989,155 @@ test("Phase 7C.5: comprehensionCheck.question, cleanChapterLabel, and video curr
   assert.ok(videoPrompt.includes("The Origin (0, 0)"));
 });
 
+// ---------------------------------------------------------------------------
+// 8. Phase 8A: Mid-Video Checkpoints & Stage 1+ Video Peek Bounds
+// ---------------------------------------------------------------------------
+test("Phase 8A: HUMAN_VIDEO checkpoints and stage videoPeekSec bounds validate cleanly", () => {
+  const makeStage = (playbookExtra: Record<string, unknown> = {}) => ({
+    id: "s-1",
+    stageNumber: 1,
+    tabLabel: "Boss",
+    title: "1. Practice",
+    subtitle: "Check",
+    primitive: "BOSS_ERROR_WHITEBOARD",
+    theme: {
+      badgeEmoji: "🎬",
+      badgeLabel: "Studio",
+      accentColor: "indigo",
+      itemSingular: "claim",
+      itemPlural: "claims",
+    },
+    config: { flawedEquation: "1 = 2", fixedEquation: "1 = 1" },
+    referee: {
+      requiresBoardGoal: false,
+      boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+    },
+    playbook: makeDefaultPlaybook(playbookExtra),
+  });
+
+  const validRes = parseCartridge(
+    makeBaseCartridge(
+      [
+        makeStage({
+          videoPeekSec: 45,
+          trapCards: [
+            {
+              id: "trap-1",
+              trap: "Swapped X and Y",
+              teacherMove: "Remember to walk across X first.",
+              visualAction: "NONE",
+              videoPeekSec: 75,
+            },
+          ],
+        }),
+      ],
+      {
+        type: "HUMAN_VIDEO",
+        title: "Interactive Video Lesson",
+        estimatedSeconds: 120,
+        videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        startSec: 15,
+        endSec: 135,
+        checkpoints: [
+          {
+            id: "cp-1",
+            timeSec: 50,
+            question: "Which axis comes first?",
+            options: [
+              { id: "a", label: "X-axis", isCorrect: true },
+              { id: "b", label: "Y-axis", isCorrect: false },
+            ],
+          },
+        ],
+      }
+    )
+  );
+  assert.equal(validRes.success, true, validRes.success ? "" : validRes.errors.join("; "));
+
+  // Out-of-bounds checkpoint rejected
+  const badCpRes = parseCartridge(
+    makeBaseCartridge([makeStage()], {
+      type: "HUMAN_VIDEO",
+      title: "Bad Checkpoint",
+      estimatedSeconds: 90,
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      startSec: 20,
+      endSec: 100,
+      checkpoints: [
+        {
+          id: "cp-1",
+          timeSec: 110,
+          question: "Past endSec?",
+          options: [
+            { id: "a", label: "Yes", isCorrect: true },
+            { id: "b", label: "No", isCorrect: false },
+          ],
+        },
+      ],
+    })
+  );
+  assert.equal(badCpRes.success, false);
+
+  // Duplicate checkpoint ID rejected
+  const dupCpRes = parseCartridge(
+    makeBaseCartridge([makeStage()], {
+      type: "HUMAN_VIDEO",
+      title: "Dup Checkpoint",
+      estimatedSeconds: 90,
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      startSec: 10,
+      endSec: 120,
+      checkpoints: [
+        {
+          id: "cp-1",
+          timeSec: 30,
+          question: "Q1?",
+          options: [
+            { id: "a", label: "A", isCorrect: true },
+            { id: "b", label: "B", isCorrect: false },
+          ],
+        },
+        {
+          id: "cp-1",
+          timeSec: 60,
+          question: "Q2?",
+          options: [
+            { id: "a", label: "A", isCorrect: true },
+            { id: "b", label: "B", isCorrect: false },
+          ],
+        },
+      ],
+    })
+  );
+  assert.equal(dupCpRes.success, false);
+
+  // Out-of-bounds trapCard videoPeekSec rejected
+  const badPeekRes = parseCartridge(
+    makeBaseCartridge(
+      [
+        makeStage({
+          trapCards: [
+            {
+              id: "trap-1",
+              trap: "Mistake",
+              teacherMove: "Hint",
+              visualAction: "NONE",
+              videoPeekSec: 200,
+            },
+          ],
+        }),
+      ],
+      {
+        type: "HUMAN_VIDEO",
+        title: "Bad Peek",
+        estimatedSeconds: 90,
+        videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        startSec: 10,
+        endSec: 120,
+      }
+    )
+  );
+  assert.equal(badPeekRes.success, false);
+});
+
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

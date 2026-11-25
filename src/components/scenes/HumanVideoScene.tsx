@@ -11,6 +11,7 @@ import React, {
 import {
   HumanVideoIntro,
   VideoChapter,
+  VideoCheckpoint,
   VisualPack,
 } from "@/lib/cartridge/schema";
 import {
@@ -187,6 +188,11 @@ export const HumanVideoScene = forwardRef<
   const [playbackRate, setPlaybackRate] = useState<0.85 | 1 | 1.25>(1);
   const [currentTimeSec, setCurrentTimeSec] = useState<number>(clipStartSec);
   const [showEndShield, setShowEndShield] = useState(false);
+  const [activeCheckpoint, setActiveCheckpoint] =
+    useState<VideoCheckpoint | null>(null);
+  const [checkpointChoiceId, setCheckpointChoiceId] = useState<string | null>(
+    null
+  );
   const [embedFallback, setEmbedFallback] = useState(false);
   const [ytErrorCode, setYtErrorCode] = useState<number | null>(null);
   const [fallbackStartSec, setFallbackStartSec] = useState<number | undefined>(
@@ -200,9 +206,12 @@ export const HumanVideoScene = forwardRef<
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const currentTimeRef = useRef<number>(clipStartSec);
   const playbackRateRef = useRef<0.85 | 1 | 1.25>(1);
+  const triggeredCheckpointIdsRef = useRef<Set<string>>(new Set());
+  const activeCheckpointRef = useRef<VideoCheckpoint | null>(null);
 
   currentTimeRef.current = currentTimeSec;
   playbackRateRef.current = playbackRate;
+  activeCheckpointRef.current = activeCheckpoint;
 
   useImperativeHandle(ref, () => ({
     pauseVideo: () => {
@@ -233,6 +242,32 @@ export const HumanVideoScene = forwardRef<
     },
   }));
 
+  const checkProgressSideEffects = (
+    t: number,
+    pauseFn: () => void
+  ) => {
+    setCurrentTimeSec(t);
+    if (intro.endSec !== undefined && t >= intro.endSec - 0.35) {
+      pauseFn();
+      setShowEndShield(true);
+      return;
+    }
+    if (activeCheckpointRef.current || !intro.checkpoints?.length) return;
+    for (const cp of intro.checkpoints) {
+      if (
+        !triggeredCheckpointIdsRef.current.has(cp.id) &&
+        t >= cp.timeSec &&
+        t <= cp.timeSec + 2.5
+      ) {
+        triggeredCheckpointIdsRef.current.add(cp.id);
+        pauseFn();
+        setCheckpointChoiceId(null);
+        setActiveCheckpoint(cp);
+        break;
+      }
+    }
+  };
+
   // Initialize YT.Player safely inside isolated wrapper div
   useEffect(() => {
     if (!parsed.ok || parsed.value.kind !== "YOUTUBE") return;
@@ -240,6 +275,9 @@ export const HumanVideoScene = forwardRef<
     let cancelled = false;
     let pollTimer: number | null = null;
 
+    triggeredCheckpointIdsRef.current.clear();
+    setActiveCheckpoint(null);
+    setCheckpointChoiceId(null);
     setShowEndShield(false);
     setYtErrorCode(null);
     setEmbedFallback(false);
@@ -305,11 +343,7 @@ export const HumanVideoScene = forwardRef<
           try {
             const t = ytPlayerRef.current.getCurrentTime();
             if (!Number.isFinite(t)) return;
-            setCurrentTimeSec(t);
-            if (intro.endSec !== undefined && t >= intro.endSec - 0.35) {
-              ytPlayerRef.current.pauseVideo();
-              setShowEndShield(true);
-            }
+            checkProgressSideEffects(t, () => ytPlayerRef.current?.pauseVideo());
           } catch {
             // ignore transient polling error
           }
@@ -377,6 +411,9 @@ export const HumanVideoScene = forwardRef<
   };
 
   const handleReplayClip = () => {
+    triggeredCheckpointIdsRef.current.clear();
+    setActiveCheckpoint(null);
+    setCheckpointChoiceId(null);
     setShowEndShield(false);
     setCurrentTimeSec(clipStartSec);
     if (ytPlayerRef.current && ytReadyRef.current) {
@@ -393,7 +430,19 @@ export const HumanVideoScene = forwardRef<
     setFallbackSeekNonce((n) => n + 1);
   };
 
+  const handleResumeAfterCheckpoint = () => {
+    setActiveCheckpoint(null);
+    setCheckpointChoiceId(null);
+    if (ytPlayerRef.current && ytReadyRef.current) {
+      ytPlayerRef.current.playVideo();
+    } else if (videoRef.current) {
+      void videoRef.current.play();
+    }
+  };
+
   const handleChapterClick = (ch: VideoChapter) => {
+    setActiveCheckpoint(null);
+    setCheckpointChoiceId(null);
     setShowEndShield(false);
     setCurrentTimeSec(ch.timeSec);
     onSelectChapter?.(ch);
@@ -437,6 +486,88 @@ export const HumanVideoScene = forwardRef<
 
   const clipLabel = formatClipRange(intro.startSec, intro.endSec);
   const speedOptions: (0.85 | 1 | 1.25)[] = [0.85, 1, 1.25];
+
+  const renderCheckpointOverlay = () => {
+    if (!activeCheckpoint) return null;
+    const chosenOpt = activeCheckpoint.options.find(
+      (o) => o.id === checkpointChoiceId
+    );
+    return (
+      <div className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/92 p-4 sm:p-6 text-white backdrop-blur-sm overflow-y-auto">
+        <div className="w-full max-w-lg space-y-3 rounded-2xl border border-indigo-400/40 bg-slate-900/95 p-4 sm:p-5 shadow-xl">
+          <div className="flex items-center justify-between gap-2">
+            <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+              Pause &amp; Predict · {formatTimestamp(activeCheckpoint.timeSec)}
+            </span>
+            {!chosenOpt && (
+              <button
+                type="button"
+                onClick={handleResumeAfterCheckpoint}
+                className="text-[11px] font-bold text-slate-400 hover:text-white cursor-pointer"
+              >
+                Skip →
+              </button>
+            )}
+          </div>
+
+          <h4 className="text-sm sm:text-base font-black leading-snug text-white">
+            {activeCheckpoint.question}
+          </h4>
+
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            {activeCheckpoint.options.map((opt, idx) => {
+              const isSelected = checkpointChoiceId === opt.id;
+              const letter = String.fromCharCode(65 + idx);
+              const showResult = Boolean(chosenOpt);
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={showResult}
+                  onClick={() => setCheckpointChoiceId(opt.id)}
+                  className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs font-black transition-all ${
+                    showResult
+                      ? opt.isCorrect
+                        ? "border-emerald-400 bg-emerald-950/90 text-emerald-200"
+                        : isSelected
+                          ? "border-amber-400 bg-amber-950/80 text-amber-200"
+                          : "border-slate-700 bg-slate-800/50 text-slate-400 opacity-70"
+                      : "border-slate-700 bg-slate-800 text-slate-100 hover:border-indigo-400 hover:bg-slate-700 cursor-pointer"
+                  }`}
+                >
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-lg bg-indigo-600 text-[11px] font-black text-white">
+                    {letter}
+                  </span>
+                  <span className="leading-snug">{opt.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {chosenOpt && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <span
+                className={`text-xs font-black ${
+                  chosenOpt.isCorrect ? "text-emerald-300" : "text-amber-300"
+                }`}
+              >
+                {chosenOpt.isCorrect
+                  ? "Nice prediction! Watch how it plays out."
+                  : "Good guess — watch what happens next!"}
+              </span>
+              <button
+                type="button"
+                onClick={handleResumeAfterCheckpoint}
+                className="tactile-btn-emerald rounded-xl px-4 py-1.5 text-xs font-black text-white cursor-pointer"
+              >
+                Continue Video ▶
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="w-full max-w-5xl space-y-4">
@@ -490,6 +621,9 @@ export const HumanVideoScene = forwardRef<
               ) : (
                 <div ref={ytHostRef} className="h-full w-full" />
               )}
+
+              {/* Pause & Predict Mid-Video Checkpoint Overlay */}
+              {renderCheckpointOverlay()}
 
               {/* End-Screen Distraction Shield at endSec / ENDED */}
               {showEndShield && (
@@ -600,16 +734,13 @@ export const HumanVideoScene = forwardRef<
                 controls
                 playsInline
                 onTimeUpdate={(e) => {
-                  const t = e.currentTarget.currentTime;
-                  setCurrentTimeSec(t);
-                  if (intro.endSec !== undefined && t >= intro.endSec) {
-                    e.currentTarget.pause();
-                    setShowEndShield(true);
-                  }
+                  const vid = e.currentTarget;
+                  checkProgressSideEffects(vid.currentTime, () => vid.pause());
                 }}
                 onEnded={() => setShowEndShield(true)}
                 className="h-full w-full"
               />
+              {renderCheckpointOverlay()}
               {showEndShield && (
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-slate-950/90 p-6 text-center text-white">
                   <CheckCircle2 className="h-10 w-10 text-emerald-400" />

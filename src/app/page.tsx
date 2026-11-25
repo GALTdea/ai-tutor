@@ -42,6 +42,7 @@ import {
   HumanVideoHandle,
   HumanVideoScene,
 } from "@/components/scenes/HumanVideoScene";
+import { VideoPeekPip } from "@/components/VideoPeekPip";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
@@ -198,6 +199,10 @@ export default function Home() {
   >(undefined);
   const [introCheckPassed, setIntroCheckPassed] = useState(false);
   const [triedIntroOptionIds, setTriedIntroOptionIds] = useState<string[]>([]);
+  const [activeVideoPeekSec, setActiveVideoPeekSec] = useState<
+    number | undefined
+  >(undefined);
+  const [isVideoPeekOpen, setIsVideoPeekOpen] = useState(false);
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
@@ -971,6 +976,8 @@ export default function Home() {
       pendingActionsRef.current = [];
       setHasCheckedBoard(false);
       setTriedOptionIds([]);
+      setActiveVideoPeekSec(undefined);
+      setIsVideoPeekOpen(false);
       setStageNumber(nextStageObj.stageNumber);
       setPrimitiveState(freshNextState);
 
@@ -1123,6 +1130,15 @@ export default function Home() {
     boardSolvedTriggeredRef.current = false;
   };
 
+  const maybeSetVideoPeek = (peekSec?: number) => {
+    if (
+      activeCartridgeRef.current.introLesson?.type === "HUMAN_VIDEO" &&
+      peekSec !== undefined
+    ) {
+      setActiveVideoPeekSec(peekSec);
+    }
+  };
+
   /**
    * Shared Strike & 3-Strike Scaffold handler used by both Key 1 (Check My Work)
    * and deterministic Key 2 attempts (MULTIPLE_CHOICE / SHORT_INPUT) so
@@ -1138,6 +1154,10 @@ export default function Home() {
         currentStage
       );
       setProfiles(updatedProfiles);
+      maybeSetVideoPeek(
+        currentStage.playbook.trapCards[0]?.videoPeekSec ??
+          currentStage.playbook.videoPeekSec
+      );
 
       const scaffold = currentStage.referee.strikeScaffoldAction;
       if (scaffold !== "NONE") {
@@ -1235,6 +1255,14 @@ export default function Home() {
         return;
       }
     } else {
+      if (latestReferee.activeMisconception) {
+        const matchingTrap = currentStage.playbook.trapCards.find(
+          (t) => t.id === latestReferee.activeMisconception?.id
+        );
+        maybeSetVideoPeek(
+          matchingTrap?.videoPeekSec ?? currentStage.playbook.videoPeekSec
+        );
+      }
       const hitThreeStrikes = recordStrikeAndCheckThreeStrikes(currentStage);
       if (hitThreeStrikes) {
         breakerEvent = "THREE_STRIKES";
@@ -1256,6 +1284,7 @@ export default function Home() {
    */
   const handleRequestHelp = () => {
     const currentStage = activeStageRef.current;
+    maybeSetVideoPeek(currentStage.playbook.videoPeekSec);
     const currentBoard = primitiveStateRef.current;
     const queuedActions = pendingActionsRef.current.splice(0);
     const boardSummary = serializeStageStateForAI(currentStage, currentBoard);
@@ -1296,6 +1325,14 @@ export default function Home() {
       );
     } else {
       key2MissCountRef.current += 1;
+      const matchedTrap = outcome.triggeredTrapId
+        ? currentStage.playbook.trapCards.find(
+            (t) => t.id === outcome.triggeredTrapId
+          )
+        : undefined;
+      maybeSetVideoPeek(
+        matchedTrap?.videoPeekSec ?? currentStage.playbook.videoPeekSec
+      );
       recordStrikeAndCheckThreeStrikes(currentStage);
       deliverDeterministicTurn(
         {
@@ -1586,6 +1623,8 @@ export default function Home() {
     activeChapterLabelRef.current = undefined;
     setIntroCheckPassed(false);
     setTriedIntroOptionIds([]);
+    setActiveVideoPeekSec(undefined);
+    setIsVideoPeekOpen(false);
     setJustCompletedModule(false);
     setIsIntroPaused(false);
     isIntroPausedRef.current = false;
@@ -1727,6 +1766,8 @@ export default function Home() {
     activeChapterLabelRef.current = undefined;
     setIntroCheckPassed(false);
     setTriedIntroOptionIds([]);
+    setActiveVideoPeekSec(undefined);
+    setIsVideoPeekOpen(false);
     setJustCompletedModule(false);
     abortInFlightRequestsAndAudio();
 
@@ -1767,6 +1808,7 @@ export default function Home() {
     activeChapterLabelRef.current = undefined;
     setIntroCheckPassed(false);
     setTriedIntroOptionIds([]);
+    setIsVideoPeekOpen(false);
     activeViewRef.current = "INTRO";
     setActiveView("INTRO");
     if (cartridge.introLesson.type === "HUMAN_VIDEO") {
@@ -2292,6 +2334,12 @@ export default function Home() {
           onIntroTogglePlay={handleIntroTogglePlay}
           onIntroExit={() => exitIntroToStage()}
           onIntroInteractionStart={pauseActiveIntroPlayback}
+          videoPeekSec={activeVideoPeekSec}
+          onOpenVideoPeek={(sec) => {
+            abortInFlightRequestsAndAudio();
+            setActiveVideoPeekSec(sec);
+            setIsVideoPeekOpen(true);
+          }}
         />
 
         {/* Quiet Coach Pill, Voice Engine & LLM Engine badge */}
@@ -2306,6 +2354,18 @@ export default function Home() {
           </div>
         </div>
       </footer>
+
+      {isVideoPeekOpen &&
+        activeVideoPeekSec !== undefined &&
+        activeView === "STAGE" &&
+        activeCartridge.introLesson?.type === "HUMAN_VIDEO" && (
+          <VideoPeekPip
+            intro={activeCartridge.introLesson}
+            peekSec={activeVideoPeekSec}
+            muted={isVoiceMuted}
+            onClose={() => setIsVideoPeekOpen(false)}
+          />
+        )}
 
       {/* Module Library Modal */}
       <ModuleLibraryModal
