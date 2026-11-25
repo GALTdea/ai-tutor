@@ -419,7 +419,15 @@ Output ONLY a valid JSON object matching this exact structure (no markdown comme
   "startSec": 15,
   "endSec": 105,
   "coachPrompt": "Watch this short video, then click Start Practice when you're ready!",
-  "keyTakeaways": ["Key idea 1", "Key idea 2"]
+  "keyTakeaways": ["Key idea 1", "Key idea 2"],
+  "chapters": [{ "label": "Core Concept", "timeSec": 15 }, { "label": "Worked Example", "timeSec": 55 }],
+  "comprehensionCheck": {
+    "type": "MULTIPLE_CHOICE",
+    "options": [
+      { "id": "a", "label": "Correct takeaway", "isCorrect": true },
+      { "id": "b", "label": "Common mix-up", "isCorrect": false }
+    ]
+  }
 }
 ```
 

@@ -8,11 +8,17 @@ import {
 } from "../src/lib/cartridge/schema";
 import { parseIntroVideoUrl } from "../src/lib/cartridge/videoUrl";
 import {
+  evaluateComprehensionCheck,
   evaluateKey2Deterministic,
   evaluateReferee,
+  serializeIntroBeatVisual,
   serializeStageStateForAI,
 } from "../src/lib/cartridge/referee";
-import { evaluateDataDrivenScriptedTurn } from "../src/lib/cartridge/scriptedFallback";
+import { buildIntroSystemPrompt } from "../src/lib/cartridge/promptBuilder";
+import {
+  evaluateDataDrivenScriptedTurn,
+  evaluateIntroScriptedFallback,
+} from "../src/lib/cartridge/scriptedFallback";
 
 const ROOT = process.cwd();
 
@@ -807,6 +813,113 @@ test("Phase 7B: HUMAN_VIDEO parses YouTube URLs (watch, youtu.be, shorts) and re
     );
     assert.equal(badRes.success, false, `Expected failure for ${badUrl}`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 7. Phase 7C: Stage 0 Interactive Q&A, Video Chapters & Comprehension Check
+// ---------------------------------------------------------------------------
+test("Phase 7C: HUMAN_VIDEO chapters, comprehensionCheck, and buildIntroSystemPrompt grounding", () => {
+  const stageOne = {
+    id: "s-1",
+    stageNumber: 1,
+    tabLabel: "Boss",
+    title: "1. Practice",
+    subtitle: "Check",
+    primitive: "BOSS_ERROR_WHITEBOARD",
+    theme: {
+      badgeEmoji: "🎬",
+      badgeLabel: "Studio",
+      accentColor: "indigo",
+      itemSingular: "claim",
+      itemPlural: "claims",
+    },
+    config: { flawedEquation: "1 = 2", fixedEquation: "1 = 1" },
+    referee: {
+      requiresBoardGoal: false,
+      boardGoal: { type: "ERROR_WHITEBOARD_FIXED", requirePieceSliced: false },
+    },
+    playbook: makeDefaultPlaybook(),
+  };
+
+  const parsed = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "HUMAN_VIDEO",
+      title: "Coordinate Grid Video",
+      estimatedSeconds: 120,
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      startSec: 10,
+      endSec: 130,
+      chapters: [
+        { label: "X-Axis First", timeSec: 15 },
+        { label: "Y-Axis Second", timeSec: 65 },
+      ],
+      comprehensionCheck: {
+        type: "MULTIPLE_CHOICE",
+        options: [
+          { id: "a", label: "Walk across X before climbing Y", isCorrect: true },
+          { id: "b", label: "Climb Y before walking X", isCorrect: false },
+        ],
+      },
+    })
+  );
+  assert.equal(parsed.success, true, parsed.success ? "" : parsed.errors.join("; "));
+  const c = (parsed as { success: true; data: TutorCartridge }).data;
+
+  // Out-of-bounds chapter rejected
+  const badChapRes = parseCartridge(
+    makeBaseCartridge([stageOne], {
+      type: "HUMAN_VIDEO",
+      title: "Bad Chapter",
+      estimatedSeconds: 90,
+      videoUrl: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      startSec: 20,
+      endSec: 100,
+      chapters: [{ label: "Too Early", timeSec: 10 }],
+    })
+  );
+  assert.equal(badChapRes.success, false);
+
+  // Comprehension check evaluator
+  if (c.introLesson?.type === "HUMAN_VIDEO" && c.introLesson.comprehensionCheck) {
+    const wrong = evaluateComprehensionCheck(c.introLesson.comprehensionCheck, {
+      optionId: "b",
+    });
+    assert.equal(wrong.handled, true);
+    assert.equal(wrong.passed, false);
+
+    const right = evaluateComprehensionCheck(c.introLesson.comprehensionCheck, {
+      optionId: "a",
+    });
+    assert.equal(right.handled, true);
+    assert.equal(right.passed, true);
+  }
+
+  // Stage 0 Q&A visual serialization + prompt builder + offline fallback
+  const visualDesc = serializeIntroBeatVisual({
+    type: "COORDINATE_WALK",
+    maxGrid: 5,
+    point: { x: 2, y: 3, label: "(2, 3)" },
+    xStepLabel: "Over X",
+    yStepLabel: "Up Y",
+  });
+  assert.ok(visualDesc.includes("(2, 3)"));
+
+  const introCtx = {
+    mode: "AI_STORYBOARD" as const,
+    title: "Coordinate Grid Intro",
+    beatIndex: 1,
+    totalBeats: 5,
+    beatHeadline: "Walk Across X First",
+    beatNarration: "Start at zero and walk two steps right.",
+    visualSummary: visualDesc,
+  };
+  const prompt = buildIntroSystemPrompt(c, introCtx);
+  assert.ok(prompt.includes("Walk Across X First"));
+  assert.ok(prompt.includes("STAGE 0"));
+
+  const fallback = evaluateIntroScriptedFallback(c, introCtx);
+  assert.ok(fallback.speech.includes("Start at zero"));
+  assert.equal(fallback.visualAction, "NONE");
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

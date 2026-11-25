@@ -178,7 +178,7 @@ Option A ("AI_STORYBOARD", 3-15 beats, ideally 6-8):
 - "TIMELINE_STEP_DEMO": { "type": "TIMELINE_STEP_DEMO", "steps": [{ "id": "s1", "badge": "Step 1", "title": "...", "detail": "...", "emoji?": "..." }] }
 - "DIAGRAM_SPOTLIGHT": { "type": "DIAGRAM_SPOTLIGHT", "templateId": "coordinate-quadrant"|"us-colonies-regions"|"plant-cell", "spotlights": [{ "anchorId": "<from allowlist below>", "label": "...", "detail?": "...", "emoji?": "..." }] }
 Option B ("HUMAN_VIDEO" — YouTube clip or .mp4/.webm):
-- { "type": "HUMAN_VIDEO", "title": "...", "estimatedSeconds": 90, "visualPack?": "default", "videoUrl": "https://www.youtube.com/watch?v=...", "startSec?": 15, "endSec?": 105, "coachPrompt?": "...", "keyTakeaways?": ["..."] }
+- { "type": "HUMAN_VIDEO", "title": "...", "estimatedSeconds": 90, "visualPack?": "default", "videoUrl": "https://www.youtube.com/watch?v=...", "startSec?": 15, "endSec?": 105, "coachPrompt?": "...", "keyTakeaways?": ["..."], "chapters?": [{ "label": "Part 1", "timeSec": 15 }], "comprehensionCheck?": { "type": "MULTIPLE_CHOICE", "options": [{ "id": "a", "label": "...", "isCorrect": true }, { "id": "b", "label": "...", "isCorrect": false }] } }
 
 ### COMPACT PRIMITIVE CONFIG & REFEREE MENU
 (accentColor: "amber" | "indigo" | "emerald" | "rose" | "violet" | "sky"; visualPack: "default" | "space-station" | "alchemist-lab" | "bakery-kitchen" | "ancient-atlas" | "nature-field" | "cyber-circuit" | "dojo-arena" | "ocean-reef")

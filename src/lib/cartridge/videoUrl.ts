@@ -48,7 +48,12 @@ export function parseYouTubeTimeParam(raw: string | null): number | undefined {
  */
 export function parseIntroVideoUrl(
   rawUrl: string,
-  options?: { startSec?: number; endSec?: number; captionsOn?: boolean }
+  options?: {
+    startSec?: number;
+    endSec?: number;
+    captionsOn?: boolean;
+    autoplay?: boolean;
+  }
 ):
   | { ok: true; value: ParsedIntroVideo }
   | { ok: false; error: string } {
@@ -132,6 +137,9 @@ export function parseIntroVideoUrl(
     }
     if (options?.captionsOn) {
       embedParams.set("cc_load_policy", "1");
+    }
+    if (options?.autoplay) {
+      embedParams.set("autoplay", "1");
     }
 
     const watchUrl =

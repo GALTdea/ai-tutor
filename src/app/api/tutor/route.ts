@@ -1,16 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getBuiltInCartridge } from "@/cartridges";
-import { buildCartridgeSystemPrompt } from "@/lib/cartridge/promptBuilder";
+import {
+  buildCartridgeSystemPrompt,
+  buildIntroSystemPrompt,
+} from "@/lib/cartridge/promptBuilder";
 import { evaluateReferee, RefereeResult } from "@/lib/cartridge/referee";
 import {
   CircuitBreakerEvent,
+  IntroTurnContext,
   parseCartridge,
   PrimitiveBoardState,
   StageSpec,
   TutorCartridge,
   TutorTurnResponse,
 } from "@/lib/cartridge/schema";
-import { evaluateDataDrivenScriptedTurn } from "@/lib/cartridge/scriptedFallback";
+import {
+  evaluateDataDrivenScriptedTurn,
+  evaluateIntroScriptedFallback,
+} from "@/lib/cartridge/scriptedFallback";
 import { StudentContextCardSchema } from "@/lib/profile/profileStore";
 
 interface TutorRequestPayload {
@@ -19,6 +26,7 @@ interface TutorRequestPayload {
   cartridgeId?: string;
   stageNumber?: number;
   primitiveState?: PrimitiveBoardState;
+  introContext?: IntroTurnContext;
   circuitBreakerEvent?: CircuitBreakerEvent;
   consecutiveErrors?: number;
   attemptCount?: number;
@@ -28,15 +36,7 @@ interface TutorRequestPayload {
   openaiKey?: string;
 }
 
-function resolveTurnContext(body: TutorRequestPayload): {
-  cartridge: TutorCartridge;
-  stage: StageSpec;
-  primitiveState: PrimitiveBoardState;
-} {
-  if (!body.primitiveState || !body.stageNumber) {
-    throw new Error("Request must provide primitiveState and stageNumber.");
-  }
-
+function resolveCartridge(body: TutorRequestPayload): TutorCartridge {
   let cartridge: TutorCartridge | undefined;
   if (body.cartridge) {
     const parsed = parseCartridge(body.cartridge);
@@ -51,6 +51,19 @@ function resolveTurnContext(body: TutorRequestPayload): {
   if (!cartridge) {
     throw new Error("Missing or unknown cartridge.");
   }
+  return cartridge;
+}
+
+function resolveTurnContext(body: TutorRequestPayload): {
+  cartridge: TutorCartridge;
+  stage: StageSpec;
+  primitiveState: PrimitiveBoardState;
+} {
+  if (!body.primitiveState || !body.stageNumber) {
+    throw new Error("Request must provide primitiveState and stageNumber.");
+  }
+
+  const cartridge = resolveCartridge(body);
 
   const stage =
     cartridge.stages.find((s) => s.stageNumber === body.stageNumber) ||
@@ -109,19 +122,52 @@ export async function POST(req: NextRequest) {
     const studentContext =
       parsedStudent && parsedStudent.success ? parsedStudent.data : undefined;
 
-    const { cartridge, stage, primitiveState } = resolveTurnContext(body);
+    const isIntroTurn = Boolean(body.introContext);
+    const cartridge = isIntroTurn
+      ? resolveCartridge(body)
+      : resolveTurnContext(body).cartridge;
+    const stage = isIntroTurn
+      ? cartridge.stages[0]
+      : resolveTurnContext(body).stage;
+    const primitiveState = isIntroTurn
+      ? undefined
+      : resolveTurnContext(body).primitiveState;
+
     const lastUserMessage =
       messages[messages.length - 1]?.content?.toLowerCase() || "";
-    const refereeResult = evaluateReferee(stage, primitiveState, lastUserMessage);
-    const systemPrompt = buildCartridgeSystemPrompt(
-      cartridge,
-      stage,
-      primitiveState,
-      refereeResult,
-      circuitBreakerEvent,
-      consecutiveErrors,
-      studentContext
-    );
+    const refereeResult = primitiveState
+      ? evaluateReferee(stage, primitiveState, lastUserMessage)
+      : {
+          boardGoalReached: false,
+          requiresBoardGoal: false,
+          activeMisconception: null,
+          bonusNudge: null,
+          isAsymmetricSolved: false,
+          statusLabel: "Stage 0 Concept Lesson",
+        };
+    const systemPrompt = body.introContext
+      ? buildIntroSystemPrompt(cartridge, body.introContext, studentContext)
+      : buildCartridgeSystemPrompt(
+          cartridge,
+          stage,
+          primitiveState!,
+          refereeResult,
+          circuitBreakerEvent,
+          consecutiveErrors,
+          studentContext
+        );
+
+    const clampTurnOutput = (parsed: TutorTurnResponse): TutorTurnResponse => {
+      if (isIntroTurn) {
+        return {
+          ...parsed,
+          stage: stage.stageNumber,
+          visualAction: "NONE",
+          celebrate: false,
+        };
+      }
+      return enforceTwoKeyStageGate(parsed, stage, refereeResult);
+    };
 
     const activeGeminiKey =
       geminiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
@@ -198,7 +244,7 @@ export async function POST(req: NextRequest) {
             const rawText =
               data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
             const parsed = JSON.parse(rawText) as TutorTurnResponse;
-            const gated = enforceTwoKeyStageGate(parsed, stage, refereeResult);
+            const gated = clampTurnOutput(parsed);
             return NextResponse.json({
               ...gated,
               refereeStatus: refereeResult.statusLabel,
@@ -239,7 +285,7 @@ export async function POST(req: NextRequest) {
         const data = await res.json();
         const rawText = data?.choices?.[0]?.message?.content || "{}";
         const parsed = JSON.parse(rawText) as TutorTurnResponse;
-        const gated = enforceTwoKeyStageGate(parsed, stage, refereeResult);
+        const gated = clampTurnOutput(parsed);
         return NextResponse.json({
           ...gated,
           refereeStatus: refereeResult.statusLabel,
@@ -251,15 +297,17 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Lightweight Deterministic Playbook Fallback (no API key needed)
-    const fallback = evaluateDataDrivenScriptedTurn(
-      cartridge,
-      stage,
-      primitiveState,
-      refereeResult,
-      lastUserMessage,
-      circuitBreakerEvent,
-      attemptCount
-    );
+    const fallback = body.introContext
+      ? evaluateIntroScriptedFallback(cartridge, body.introContext)
+      : evaluateDataDrivenScriptedTurn(
+          cartridge,
+          stage,
+          primitiveState!,
+          refereeResult,
+          lastUserMessage,
+          circuitBreakerEvent,
+          attemptCount
+        );
 
     return NextResponse.json({
       ...fallback,

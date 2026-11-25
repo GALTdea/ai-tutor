@@ -175,8 +175,11 @@
   - [x] **Video Theater & Silent Coach Wiring (`src/components/scenes/HumanVideoScene.tsx`, `src/app/page.tsx`, `src/components/TutorDock.tsx`):** Rendered 16:9 privacy-enhanced YouTube embed (with `cc_load_policy=1` when `Voice Silenced` is checked, fallback `"Open clip on YouTube ↗"` link, and Key Takeaways), kept Coach Mia's TTS silent during video playback, and simplified `TutorDock` to the adaptive `Start Practice →` / `Back to Stage N →` exit button.
   - [x] **Prompt, Docs & Consolidated Tests (`builderPrompt.ts`, `docs/02`, `docs/05`, `scripts/verify-cartridges.mts`):** Documented `HUMAN_VIDEO` and added YouTube/clip verification assertions to `npm run test:cartridges`.
 
-#### Phase 7C: Stage 0 Interactive Q&A ("Pause & Ask Coach") & Video Chapters
+#### Phase 7C: Stage 0 Interactive Q&A ("Pause & Ask Coach") & Video Chapters ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-23)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)**
 - **Deliverables:**
-  - [ ] Enable student questions during `AI_STORYBOARD` and `HUMAN_VIDEO` via `introContext` in `/api/tutor` (pausing playback cleanly until resumed).
-  - [ ] Add optional YouTube `chapters?: [{ label, timeSec }]` jump pills and an optional end-of-video comprehension check (`MasteryCheck`).
+  - [x] **Stage 0 Q&A Prompt & API Support (`src/lib/cartridge/promptBuilder.ts`, `src/lib/cartridge/referee.ts`, `src/lib/cartridge/scriptedFallback.ts`, `src/app/api/tutor/route.ts`):** Added `IntroTurnContext`, `serializeIntroBeatVisual()`, `buildIntroSystemPrompt()`, `evaluateIntroScriptedFallback()`, and `evaluateComprehensionCheck()`, allowing `/api/tutor` to answer Stage 0 questions without Stage 1's `primitiveState` or spoilers.
+  - [x] **Video Chapters & Comprehension Check Schema (`src/lib/cartridge/schema.ts`, `src/lib/cartridge/videoUrl.ts`):** Added `chapters[]` (validated within clip `[startSec, endSec)`) and optional `comprehensionCheck` to `HumanVideoIntroSchema`.
+  - [x] **Pause & Ask Coach UI (`src/app/page.tsx`, `src/components/TutorDock.tsx`, `src/components/scenes/HumanVideoScene.tsx`):** Re-enabled Mic & `"Ask Coach"` input during Stage 0 (auto-pausing `AI_STORYBOARD` in-place, storing `introMessages` separately from Stage 1, rendering clickable YouTube chapter jump pills, and displaying non-blocking `comprehensionCheck` pills/input).
+  - [x] **Prompt, Docs & Verification (`builderPrompt.ts`, `docs/02`, `docs/05`, `scripts/verify-cartridges.mts`):** Synced authoring docs and added Phase 7C schema/prompt/comprehension checks to `npm run test:cartridges`.

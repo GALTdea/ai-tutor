@@ -1,6 +1,7 @@
 import { RefereeResult } from "./referee";
 import {
   CircuitBreakerEvent,
+  IntroTurnContext,
   PrimitiveBoardState,
   StageSpec,
   TutorCartridge,
@@ -138,5 +139,29 @@ export function evaluateDataDrivenScriptedTurn(
     stage: stage.stageNumber,
     visualAction: "NONE",
     coachNote: playbook.coachNote,
+  };
+}
+
+/**
+ * Offline / No-API-Key fallback for Stage 0 ("Pause & Ask Coach") questions.
+ */
+export function evaluateIntroScriptedFallback(
+  cartridge: TutorCartridge,
+  introContext: IntroTurnContext
+): TutorTurnResponse {
+  const firstStage = cartridge.stages[0]?.stageNumber ?? 1;
+  const snippet =
+    introContext.mode === "AI_STORYBOARD"
+      ? introContext.beatNarration || introContext.visualSummary
+      : introContext.keyTakeaways?.[0] || introContext.coachPrompt;
+
+  return {
+    speech: snippet
+      ? `Great question! Here is the key idea for this part: ${snippet} Whenever you're ready, tap Resume or Start Practice!`
+      : `Great question! Think about our main idea—${cartridge.vibe.themeAnchor}—and tap Resume or Start Practice when you're ready!`,
+    stage: firstStage,
+    visualAction: "NONE",
+    celebrate: false,
+    coachNote: "Stage 0 Concept Helper",
   };
 }

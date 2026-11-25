@@ -5,6 +5,7 @@ import { BUILT_IN_CARTRIDGES } from "@/cartridges";
 import {
   CircuitBreakerEvent,
   createInitialPrimitiveState,
+  IntroTurnContext,
   PrimitiveBoardState,
   StageSpec,
   TutorCartridge,
@@ -12,8 +13,10 @@ import {
   VisualActionType,
 } from "@/lib/cartridge/schema";
 import {
+  evaluateComprehensionCheck,
   evaluateKey2Deterministic,
   evaluateReferee,
+  serializeIntroBeatVisual,
   serializeStageStateForAI,
 } from "@/lib/cartridge/referee";
 import { loadCustomCartridges } from "@/lib/cartridge/libraryStore";
@@ -184,6 +187,14 @@ export default function Home() {
   const [introPlaybackRate, setIntroPlaybackRate] = useState<0.75 | 0.95 | 1>(
     0.95
   );
+  const [introMessages, setIntroMessages] = useState<
+    { role: "user" | "assistant"; content: string }[]
+  >([]);
+  const [activeChapterLabel, setActiveChapterLabel] = useState<
+    string | undefined
+  >(undefined);
+  const [introCheckPassed, setIntroCheckPassed] = useState(false);
+  const [triedIntroOptionIds, setTriedIntroOptionIds] = useState<string[]>([]);
 
   const activeProfile = useMemo(
     () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
@@ -255,6 +266,8 @@ export default function Home() {
   const introBeatIndexRef = useRef(introBeatIndex);
   const isIntroPausedRef = useRef(isIntroPaused);
   const introPlaybackRateRef = useRef<0.75 | 0.95 | 1>(introPlaybackRate);
+  const introMessagesRef = useRef(introMessages);
+  const activeChapterLabelRef = useRef<string | undefined>(activeChapterLabel);
   const audioObjectUrlRef = useRef<string | null>(null);
   const isBrowserSpeechPausedRef = useRef(false);
   const browserSpeechStartedAtRef = useRef(0);
@@ -300,6 +313,8 @@ export default function Home() {
   activeViewRef.current = activeView;
   introBeatIndexRef.current = introBeatIndex;
   isIntroPausedRef.current = isIntroPaused;
+  introMessagesRef.current = introMessages;
+  activeChapterLabelRef.current = activeChapterLabel;
 
   // Load saved keys, mute preference, profiles, and custom cartridges on mount
   useEffect(() => {
@@ -853,7 +868,15 @@ export default function Home() {
     }
 
     try {
-      abortInFlightRequestsAndAudio();
+      if (
+        activeViewRef.current === "INTRO" &&
+        activeCartridgeRef.current.introLesson?.type === "AI_STORYBOARD" &&
+        !isIntroPausedRef.current
+      ) {
+        handleIntroTogglePlay();
+      } else {
+        abortInFlightRequestsAndAudio();
+      }
 
       const recognition = new SpeechRecognition();
       recognition.continuous = false;
@@ -1315,7 +1338,168 @@ export default function Home() {
     applyKey2DeterministicOutcome(currentStage, outcome, transcript);
   };
 
+  const buildActiveIntroContext = (): IntroTurnContext | null => {
+    const intro = activeCartridgeRef.current.introLesson;
+    if (!intro) return null;
+    if (intro.type === "AI_STORYBOARD") {
+      const idx = Math.max(
+        0,
+        Math.min(introBeatIndexRef.current, intro.beats.length - 1)
+      );
+      const beat = intro.beats[idx];
+      return {
+        mode: "AI_STORYBOARD",
+        title: intro.title,
+        beatIndex: idx,
+        totalBeats: intro.beats.length,
+        beatHeadline: beat.headline,
+        beatNarration: beat.narration,
+        visualSummary: serializeIntroBeatVisual(beat.visual),
+      };
+    }
+    return {
+      mode: "HUMAN_VIDEO",
+      title: intro.title,
+      activeChapterLabel: activeChapterLabelRef.current,
+      keyTakeaways: intro.keyTakeaways,
+      coachPrompt: intro.coachPrompt,
+    };
+  };
+
+  const sendIntroQuestion = async (inputText: string) => {
+    const introCtx = buildActiveIntroContext();
+    if (!introCtx) return;
+
+    // Pause storyboard cleanly without advancing or snapping progress to 100%
+    if (
+      activeCartridgeRef.current.introLesson?.type === "AI_STORYBOARD" &&
+      !isIntroPausedRef.current
+    ) {
+      handleIntroTogglePlay();
+    } else {
+      abortInFlightRequestsAndAudio();
+    }
+
+    const controller = new AbortController();
+    tutorAbortRef.current = controller;
+
+    const cartridge = activeCartridgeRef.current;
+    const { geminiKey: gKey, openaiKey: oKey } = keysRef.current;
+
+    const nextIntroMsgs = [
+      ...introMessagesRef.current,
+      { role: "user" as const, content: inputText },
+    ];
+    introMessagesRef.current = nextIntroMsgs;
+    setIntroMessages(nextIntroMsgs);
+    setIsLoadingTutor(true);
+
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: nextIntroMsgs,
+          cartridge,
+          introContext: introCtx,
+          studentContext: studentContextRef.current,
+          geminiKey: gKey,
+          openaiKey: oKey,
+          provider: gKey ? "gemini" : oKey ? "openai" : "gemini",
+        }),
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (res.ok) {
+        const data: TutorTurnResponse & { usedProvider?: string } =
+          await res.json();
+        if (controller.signal.aborted) return;
+
+        setCurrentSpeech(data.speech);
+        setCoachNote(data.coachNote || "Stage 0 Q&A");
+        if (data.usedProvider) setProviderUsed(data.usedProvider);
+
+        const updated = [
+          ...nextIntroMsgs,
+          { role: "assistant" as const, content: data.speech },
+        ];
+        introMessagesRef.current = updated;
+        setIntroMessages(updated);
+
+        // Speak reply without auto-advancing beats; student stays paused until Resume/Next
+        speakText(data.speech, {
+          playbackRate: introPlaybackRateRef.current,
+        });
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.error(err);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLoadingTutor(false);
+      }
+    }
+  };
+
+  const handleSelectIntroOption = (optionId: string) => {
+    const intro = activeCartridgeRef.current.introLesson;
+    if (
+      !intro ||
+      intro.type !== "HUMAN_VIDEO" ||
+      !intro.comprehensionCheck
+    ) {
+      return;
+    }
+
+    abortInFlightRequestsAndAudio();
+    const res = evaluateComprehensionCheck(intro.comprehensionCheck, {
+      optionId,
+    });
+    if (!res.handled) return;
+
+    if (res.passed) {
+      setIntroCheckPassed(true);
+    } else {
+      setTriedIntroOptionIds((prev) =>
+        prev.includes(optionId) ? prev : [...prev, optionId]
+      );
+    }
+
+    setCurrentSpeech(res.speech);
+    setCoachNote(res.coachNote);
+    setProviderUsed("0ms Quick Check");
+    speakText(res.speech);
+  };
+
   const handleImmediateStudentInput = (inputText: string) => {
+    if (activeViewRef.current === "INTRO") {
+      const intro = activeCartridgeRef.current.introLesson;
+      if (
+        intro?.type === "HUMAN_VIDEO" &&
+        intro.comprehensionCheck &&
+        !introCheckPassed &&
+        intro.comprehensionCheck.type !== "OPEN_SOCRATIC"
+      ) {
+        const outcome = evaluateComprehensionCheck(intro.comprehensionCheck, {
+          text: inputText,
+        });
+        if (outcome.handled) {
+          abortInFlightRequestsAndAudio();
+          if (outcome.passed) setIntroCheckPassed(true);
+          setCurrentSpeech(outcome.speech);
+          setCoachNote(outcome.coachNote);
+          setProviderUsed("0ms Quick Check");
+          speakText(outcome.speech);
+          return;
+        }
+      }
+      void sendIntroQuestion(inputText);
+      return;
+    }
+
     const currentStage = activeStageRef.current;
     const currentBoard = primitiveStateRef.current;
     const latestReferee = evaluateReferee(currentStage, currentBoard);
@@ -1375,6 +1559,12 @@ export default function Home() {
     }
     setHasCheckedBoard(false);
     setTriedOptionIds([]);
+    setIntroMessages([]);
+    introMessagesRef.current = [];
+    setActiveChapterLabel(undefined);
+    activeChapterLabelRef.current = undefined;
+    setIntroCheckPassed(false);
+    setTriedIntroOptionIds([]);
     setJustCompletedModule(false);
     setIsIntroPaused(false);
     isIntroPausedRef.current = false;
@@ -1510,6 +1700,12 @@ export default function Home() {
     moduleHadThreeStrikesRef.current = false;
     setHasCheckedBoard(false);
     setTriedOptionIds([]);
+    setIntroMessages([]);
+    introMessagesRef.current = [];
+    setActiveChapterLabel(undefined);
+    activeChapterLabelRef.current = undefined;
+    setIntroCheckPassed(false);
+    setTriedIntroOptionIds([]);
     setJustCompletedModule(false);
     abortInFlightRequestsAndAudio();
 
@@ -1544,6 +1740,12 @@ export default function Home() {
       stageSpeechRef.current = currentSpeech;
       stageCoachNoteRef.current = coachNote;
     }
+    setIntroMessages([]);
+    introMessagesRef.current = [];
+    setActiveChapterLabel(undefined);
+    activeChapterLabelRef.current = undefined;
+    setIntroCheckPassed(false);
+    setTriedIntroOptionIds([]);
     activeViewRef.current = "INTRO";
     setActiveView("INTRO");
     if (cartridge.introLesson.type === "HUMAN_VIDEO") {
@@ -1957,6 +2159,11 @@ export default function Home() {
                 intro={activeCartridge.introLesson}
                 fallbackVisualPack={activeCartridge.stages[0]?.theme.visualPack}
                 muted={isVoiceMuted}
+                activeChapterLabel={activeChapterLabel}
+                onSelectChapter={(ch) => {
+                  setActiveChapterLabel(ch.label);
+                  activeChapterLabelRef.current = ch.label;
+                }}
               />
             </motion.div>
           ) : (
@@ -2032,6 +2239,14 @@ export default function Home() {
           }}
           isIntroView={activeView === "INTRO"}
           introKind={activeCartridge.introLesson?.type}
+          introComprehensionCheck={
+            activeCartridge.introLesson?.type === "HUMAN_VIDEO"
+              ? activeCartridge.introLesson.comprehensionCheck
+              : undefined
+          }
+          introCheckPassed={introCheckPassed}
+          triedIntroOptionIds={triedIntroOptionIds}
+          onSelectIntroOption={handleSelectIntroOption}
           isIntroPaused={isIntroPaused}
           isAutoplayBlocked={isAutoplayBlocked}
           canGoPrevBeat={introBeatIndex > 0}

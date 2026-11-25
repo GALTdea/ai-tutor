@@ -8,7 +8,9 @@ import {
   FractionBarStage,
   HotspotCanvasBoardState,
   HotspotCanvasStage,
+  IntroBeatVisual,
   isPrimeNumber,
+  MasteryCheck,
   NodeTreeBoardState,
   NodeTreeBuilderStage,
   PrimitiveBoardState,
@@ -1158,4 +1160,121 @@ export function evaluateKey2Deterministic(
     coachNote: fallbackTrap ? "Diagnostic Hint" : "Try Again",
     triggeredTrapId: fallbackTrap?.id,
   };
+}
+
+/**
+ * Deterministic evaluator for optional Stage 0 HUMAN_VIDEO comprehension checks.
+ */
+export function evaluateComprehensionCheck(
+  check: MasteryCheck,
+  input: { optionId?: string; text?: string }
+): { handled: boolean; passed: boolean; speech: string; coachNote: string } {
+  if (check.type === "OPEN_SOCRATIC") {
+    return { handled: false, passed: false, speech: "", coachNote: "" };
+  }
+
+  if (check.type === "MULTIPLE_CHOICE") {
+    const byId = input.optionId
+      ? check.options.find((o) => o.id === input.optionId)
+      : undefined;
+    const normalizedText = input.text ? normalizeShortAnswer(input.text) : "";
+    const chosen =
+      byId ??
+      (normalizedText
+        ? check.options.find(
+            (o) => normalizeShortAnswer(o.label) === normalizedText
+          )
+        : undefined);
+
+    if (!input.optionId && !chosen) {
+      return { handled: false, passed: false, speech: "", coachNote: "" };
+    }
+
+    if (chosen?.isCorrect) {
+      return {
+        handled: true,
+        passed: true,
+        speech: "Spot on! You caught the big idea—click Start Practice whenever you're ready!",
+        coachNote: "Quick Check Passed!",
+      };
+    }
+
+    return {
+      handled: true,
+      passed: false,
+      speech: "Not quite that one—re-check the video takeaways or try another choice!",
+      coachNote: "Try Another Choice",
+    };
+  }
+
+  // SHORT_INPUT
+  const rawText = (input.text ?? "").trim();
+  const normalized = normalizeShortAnswer(rawText);
+  if (!normalized || rawText.includes("?") || normalized.split(/\s+/).length > 3) {
+    return { handled: false, passed: false, speech: "", coachNote: "" };
+  }
+
+  const matchesAccepted = check.acceptedValues.some(
+    (v) => normalizeShortAnswer(v) === normalized
+  );
+  const parsedNumeric = parseNumericFractionOrDecimal(rawText);
+  const matchesNumeric =
+    check.numericEquivalent !== undefined &&
+    parsedNumeric !== null &&
+    Math.abs(parsedNumeric - check.numericEquivalent) <= LINE_TOLERANCE;
+
+  if (matchesAccepted || matchesNumeric) {
+    return {
+      handled: true,
+      passed: true,
+      speech: "Nice job! You've got the main idea—click Start Practice whenever you're ready!",
+      coachNote: "Quick Check Passed!",
+    };
+  }
+
+  return {
+    handled: !check.escalateToLLMOnMiss,
+    passed: false,
+    speech: "Hmm, check the video example again—or ask me a question if you want a hint!",
+    coachNote: "Try Again",
+  };
+}
+
+/**
+ * Summarizes an AI_STORYBOARD beat's visual template into plain English so
+ * Coach Mia can answer Stage 0 questions with exact visual grounding.
+ */
+export function serializeIntroBeatVisual(visual: IntroBeatVisual): string {
+  switch (visual.type) {
+    case "CONCEPT_CALLOUT":
+      return `Concept card "${visual.heroText}" with callouts: ${visual.callouts
+        .map((c) => `${c.title} (${c.detail})`)
+        .join("; ")}.`;
+    case "COMPARE_CARDS":
+      return `Comparison (${visual.variant}): "${visual.left.title}: ${visual.left.heroValue}" vs "${visual.right.title}: ${visual.right.heroValue}"${
+        visual.takeaway ? `. Takeaway: ${visual.takeaway}` : ""
+      }.`;
+    case "FRACTION_SLICE_DEMO":
+      return `Fraction ${visual.shape} demo showing ${visual.models
+        .map((m) => `${m.label} (${m.numerator}/${m.denominator})`)
+        .join(", ")}${visual.equalityNote ? `. Note: ${visual.equalityNote}` : ""}.`;
+    case "TREE_SPLIT_DEMO":
+      return `${visual.mode} starting from "${visual.rootLabel}" with nodes: ${visual.nodes
+        .map((n) => n.label)
+        .join(", ")}.`;
+    case "NUMBER_LINE_DEMO":
+      return `Number line from ${visual.min} to ${visual.max} (step ${visual.step}), markers: ${visual.markers
+        .map((m) => `${m.label} at ${m.value}`)
+        .join(", ")}.`;
+    case "COORDINATE_WALK":
+      return `Coordinate grid (0..${visual.maxGrid}) walking ${visual.point.x} across X then ${visual.point.y} up Y to ${visual.point.label}.`;
+    case "TIMELINE_STEP_DEMO":
+      return `Step sequence: ${visual.steps
+        .map((s) => `${s.badge}: ${s.title} (${s.detail})`)
+        .join(" -> ")}.`;
+    case "DIAGRAM_SPOTLIGHT":
+      return `Diagram "${visual.templateId}" spotlighting: ${visual.spotlights
+        .map((s) => `${s.label}${s.detail ? ` (${s.detail})` : ""}`)
+        .join("; ")}.`;
+  }
 }

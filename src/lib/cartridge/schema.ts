@@ -899,6 +899,13 @@ export const AiStoryboardIntroSchema = z.object({
 
 export type AiStoryboardIntro = z.infer<typeof AiStoryboardIntroSchema>;
 
+export const VideoChapterSchema = z.object({
+  label: z.string().min(1),
+  timeSec: z.number().int().min(0).max(36000),
+});
+
+export type VideoChapter = z.infer<typeof VideoChapterSchema>;
+
 export const HumanVideoIntroSchema = z.object({
   type: z.literal("HUMAN_VIDEO"),
   title: z.string().min(1),
@@ -909,9 +916,24 @@ export const HumanVideoIntroSchema = z.object({
   endSec: z.number().int().min(1).max(36000).optional(),
   coachPrompt: z.string().max(300).optional(),
   keyTakeaways: z.array(z.string().min(1)).max(4).optional(),
+  chapters: z.array(VideoChapterSchema).max(8).optional(),
+  comprehensionCheck: MasteryCheckSchema.optional(),
 });
 
 export type HumanVideoIntro = z.infer<typeof HumanVideoIntroSchema>;
+
+export interface IntroTurnContext {
+  mode: "AI_STORYBOARD" | "HUMAN_VIDEO";
+  title: string;
+  beatIndex?: number;
+  totalBeats?: number;
+  beatHeadline?: string;
+  beatNarration?: string;
+  visualSummary?: string;
+  activeChapterLabel?: string;
+  keyTakeaways?: string[];
+  coachPrompt?: string;
+}
 
 export const IntroLessonSchema = z.discriminatedUnion("type", [
   AiStoryboardIntroSchema,
@@ -1199,6 +1221,37 @@ function validateIntroLesson(
       errors.push(
         `introLesson: endSec (${intro.endSec}) must be greater than startSec (${intro.startSec}).`
       );
+    }
+    if (intro.chapters) {
+      const minStart = intro.startSec ?? 0;
+      intro.chapters.forEach((ch, idx) => {
+        if (ch.timeSec < minStart) {
+          errors.push(
+            `introLesson.chapters[${idx}] (${ch.label}): timeSec (${ch.timeSec}) is before clip startSec (${minStart}).`
+          );
+        }
+        if (intro.endSec !== undefined && ch.timeSec >= intro.endSec) {
+          errors.push(
+            `introLesson.chapters[${idx}] (${ch.label}): timeSec (${ch.timeSec}) must be less than clip endSec (${intro.endSec}).`
+          );
+        }
+      });
+    }
+    if (intro.comprehensionCheck?.type === "MULTIPLE_CHOICE") {
+      const optIds = new Set<string>();
+      if (!intro.comprehensionCheck.options.some((o) => o.isCorrect)) {
+        errors.push(
+          `introLesson.comprehensionCheck: MULTIPLE_CHOICE must include at least one option with isCorrect=true.`
+        );
+      }
+      for (const opt of intro.comprehensionCheck.options) {
+        if (optIds.has(opt.id)) {
+          errors.push(
+            `introLesson.comprehensionCheck: duplicate option id "${opt.id}".`
+          );
+        }
+        optIds.add(opt.id);
+      }
     }
     return;
   }

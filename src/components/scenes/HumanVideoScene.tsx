@@ -1,15 +1,21 @@
 "use client";
 
-import React from "react";
-import { HumanVideoIntro, VisualPack } from "@/lib/cartridge/schema";
+import React, { useRef, useState } from "react";
+import {
+  HumanVideoIntro,
+  VideoChapter,
+  VisualPack,
+} from "@/lib/cartridge/schema";
 import { parseIntroVideoUrl } from "@/lib/cartridge/videoUrl";
 import { resolveVisualPack } from "@/components/visualPacks";
-import { Clock, ExternalLink, Film, Sparkles } from "lucide-react";
+import { Bookmark, Clock, ExternalLink, Film, Sparkles } from "lucide-react";
 
 export interface HumanVideoSceneProps {
   intro: HumanVideoIntro;
   fallbackVisualPack?: VisualPack;
   muted: boolean;
+  activeChapterLabel?: string;
+  onSelectChapter?: (chapter: VideoChapter) => void;
 }
 
 function formatDurationLabel(seconds: number): string {
@@ -19,37 +25,59 @@ function formatDurationLabel(seconds: number): string {
   return secs === 0 ? `~${mins} min` : `~${mins}m ${secs}s`;
 }
 
+function formatTimestamp(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const r = sec % 60;
+  return `${m}:${String(r).padStart(2, "0")}`;
+}
+
 function formatClipRange(startSec?: number, endSec?: number): string | null {
   if (startSec === undefined && endSec === undefined) return null;
-  const fmt = (s: number) => {
-    const m = Math.floor(s / 60);
-    const r = s % 60;
-    return `${m}:${String(r).padStart(2, "0")}`;
-  };
   if (startSec !== undefined && endSec !== undefined) {
-    return `Clip ${fmt(startSec)} – ${fmt(endSec)}`;
+    return `Clip ${formatTimestamp(startSec)} – ${formatTimestamp(endSec)}`;
   }
   if (startSec !== undefined) {
-    return `Starts at ${fmt(startSec)}`;
+    return `Starts at ${formatTimestamp(startSec)}`;
   }
-  return `Ends at ${fmt(endSec!)}`;
+  return `Ends at ${formatTimestamp(endSec!)}`;
 }
 
 export function HumanVideoScene({
   intro,
   fallbackVisualPack,
   muted,
+  activeChapterLabel,
+  onSelectChapter,
 }: HumanVideoSceneProps) {
+  const [chapterStartSec, setChapterStartSec] = useState<number | undefined>(
+    undefined
+  );
+  const [seekNonce, setSeekNonce] = useState(0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
   const pack = resolveVisualPack({
     visualPack: intro.visualPack ?? fallbackVisualPack ?? "default",
   });
+  const effectiveStart = chapterStartSec ?? intro.startSec;
   const parsed = parseIntroVideoUrl(intro.videoUrl, {
-    startSec: intro.startSec,
+    startSec: effectiveStart,
     endSec: intro.endSec,
     captionsOn: muted,
+    autoplay: seekNonce > 0,
   });
 
   const clipLabel = formatClipRange(intro.startSec, intro.endSec);
+
+  const handleChapterClick = (ch: VideoChapter) => {
+    onSelectChapter?.(ch);
+    if (parsed.ok && parsed.value.kind === "DIRECT_VIDEO" && videoRef.current) {
+      videoRef.current.currentTime = ch.timeSec;
+      void videoRef.current.play();
+      return;
+    }
+    setChapterStartSec(ch.timeSec);
+    setSeekNonce((n) => n + 1);
+  };
 
   return (
     <div className="w-full max-w-5xl space-y-4">
@@ -91,7 +119,7 @@ export function HumanVideoScene({
           <div className="space-y-2.5">
             <div className="relative mx-auto w-full max-w-3xl aspect-video overflow-hidden rounded-2xl border-2 border-slate-900/20 bg-black shadow-lg">
               <iframe
-                key={parsed.value.embedUrl}
+                key={`${parsed.value.embedUrl}-${seekNonce}`}
                 src={parsed.value.embedUrl}
                 title={intro.title}
                 className="h-full w-full"
@@ -104,8 +132,8 @@ export function HumanVideoScene({
             <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-2 text-xs font-bold">
               <span className={pack.subtextClass}>
                 {muted
-                  ? "Voice Silenced active — YouTube closed captions requested when available."
-                  : "Watch the clip, then tap Start Practice below when you're ready!"}
+                  ? "Voice Silenced active — closed captions requested. Type below anytime to ask Coach Mia!"
+                  : "Tip: Pause the video before tapping the mic (or type below) to ask Coach Mia a question!"}
               </span>
               <a
                 href={parsed.value.watchUrl}
@@ -119,13 +147,57 @@ export function HumanVideoScene({
             </div>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-3xl aspect-video overflow-hidden rounded-2xl border-2 border-slate-900/20 bg-black shadow-lg">
-            <video
-              src={parsed.value.srcUrl}
-              controls
-              playsInline
-              className="h-full w-full"
-            />
+          <div className="space-y-2.5">
+            <div className="mx-auto w-full max-w-3xl aspect-video overflow-hidden rounded-2xl border-2 border-slate-900/20 bg-black shadow-lg">
+              <video
+                ref={videoRef}
+                src={parsed.value.srcUrl}
+                controls
+                playsInline
+                className="h-full w-full"
+              />
+            </div>
+            <p className={`mx-auto max-w-3xl text-xs font-bold ${pack.subtextClass}`}>
+              Tip: Pause the video anytime to ask Coach Mia a question below!
+            </p>
+          </div>
+        )}
+
+        {/* Optional Chapter Jump Pills */}
+        {intro.chapters && intro.chapters.length > 0 && (
+          <div className="mx-auto max-w-3xl space-y-2">
+            <div className={`flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider ${pack.subtextClass}`}>
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>Jump to Chapter</span>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {intro.chapters.map((ch, idx) => {
+                const isSelected = activeChapterLabel === ch.label;
+                return (
+                  <button
+                    key={`${ch.timeSec}-${idx}`}
+                    type="button"
+                    onClick={() => handleChapterClick(ch)}
+                    className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-black transition-all cursor-pointer ${
+                      isSelected
+                        ? "border-indigo-400 bg-indigo-600 text-white shadow-sm"
+                        : "border-slate-300/80 bg-white text-slate-800 hover:bg-slate-50"
+                    }`}
+                  >
+                    <span
+                      className={`rounded-md px-1.5 py-0.5 text-[10px] font-mono ${
+                        isSelected
+                          ? "bg-indigo-500 text-white"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {formatTimestamp(ch.timeSec)}
+                    </span>
+                    <span>{ch.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 

@@ -1,6 +1,7 @@
 import { RefereeResult, serializeStageStateForAI } from "./referee";
 import {
   CircuitBreakerEvent,
+  IntroTurnContext,
   PrimitiveBoardState,
   StageSpec,
   TutorCartridge,
@@ -223,5 +224,68 @@ OUTPUT FORMAT (Respond ONLY with valid JSON):
   "visualAction": ${allowedActions.map((a) => `"${a}"`).join(" | ")},
   "celebrate": boolean,
   "coachNote": "Short 3-6 word label of your coaching move"
+}`;
+}
+
+/**
+ * Builds a focused Just-in-Time system prompt when the student pauses Stage 0
+ * (AI_STORYBOARD or HUMAN_VIDEO) to ask Coach Mia a question.
+ */
+export function buildIntroSystemPrompt(
+  cartridge: TutorCartridge,
+  introContext: IntroTurnContext,
+  studentContext?: StudentContextCard
+): string {
+  const firstStageNum = cartridge.stages[0]?.stageNumber ?? 1;
+  const studentBlock = buildStudentContextBlock(studentContext);
+  const modeDetails =
+    introContext.mode === "AI_STORYBOARD"
+      ? [
+          `- Concept Beat ${(introContext.beatIndex ?? 0) + 1} of ${introContext.totalBeats ?? 1}: "${introContext.beatHeadline ?? introContext.title}"`,
+          introContext.beatNarration
+            ? `- Beat Narration on Screen: "${introContext.beatNarration}"`
+            : "",
+          introContext.visualSummary
+            ? `- Visual Diagram Shown: ${introContext.visualSummary}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
+      : [
+          `- Video Lesson Title: "${introContext.title}"`,
+          introContext.activeChapterLabel
+            ? `- Current Chapter Selected: "${introContext.activeChapterLabel}"`
+            : "",
+          introContext.keyTakeaways && introContext.keyTakeaways.length > 0
+            ? `- Key Takeaways Listed: ${introContext.keyTakeaways.join(" | ")}`
+            : "",
+          introContext.coachPrompt
+            ? `- Video Prompt: "${introContext.coachPrompt}"`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+  return `You are ${cartridge.tutorPersona.name}, a warm Socratic 1-on-1 tutor running "${cartridge.manifest.title}" (${cartridge.manifest.gradeLevel} — ${cartridge.manifest.subject}).
+Persona Base: ${cartridge.tutorPersona.systemInstructions}
+${studentBlock}
+STAGE 0 ("I DO" CONCEPT LESSON Q&A):
+The student paused the Stage 0 concept lesson to ask you a question before starting practice.
+- Core Metaphor / Theme Anchor: "${cartridge.vibe.themeAnchor}"
+- Rubber Band Rule: If she asks an off-topic tangent, validate her curiosity in one short sentence and connect back to "${introContext.title}".
+- Answer clearly and warmly in 1–2 short, age-appropriate sentences grounded strictly in what she is seeing right now.
+- Do NOT spoil or jump ahead to Stage 1's practice puzzles. Invite her to click Resume, Next Beat, or Start Practice when she's ready.
+- VOICE TTS FORMAT: Write "one-half" or "1/2", NEVER raw LaTeX backslashes like \\frac{1}{2}.
+
+WHAT IS CURRENTLY ON SCREEN:
+${modeDetails}
+
+OUTPUT FORMAT (Respond ONLY with valid JSON):
+{
+  "speech": "1-2 warm, clear sentences answering her question (no LaTeX backslashes)",
+  "stage": ${firstStageNum},
+  "visualAction": "NONE",
+  "celebrate": false,
+  "coachNote": "Stage 0 Q&A"
 }`;
 }

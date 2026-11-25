@@ -16,6 +16,7 @@ import {
   ChevronRight,
   Play,
   Pause,
+  CheckCircle2,
 } from "lucide-react";
 
 interface TutorDockProps {
@@ -39,6 +40,10 @@ interface TutorDockProps {
   onReplay: () => void;
   isIntroView?: boolean;
   introKind?: "AI_STORYBOARD" | "HUMAN_VIDEO";
+  introComprehensionCheck?: MasteryCheck;
+  introCheckPassed?: boolean;
+  triedIntroOptionIds?: string[];
+  onSelectIntroOption?: (optionId: string) => void;
   isIntroPaused?: boolean;
   isAutoplayBlocked?: boolean;
   canGoPrevBeat?: boolean;
@@ -71,6 +76,10 @@ export function TutorDock({
   onReplay,
   isIntroView = false,
   introKind = "AI_STORYBOARD",
+  introComprehensionCheck,
+  introCheckPassed = false,
+  triedIntroOptionIds = [],
+  onSelectIntroOption,
   isIntroPaused = false,
   isAutoplayBlocked = false,
   canGoPrevBeat = false,
@@ -84,14 +93,39 @@ export function TutorDock({
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
 
+  const showIntroMultipleChoice =
+    isIntroView &&
+    introKind === "HUMAN_VIDEO" &&
+    !introCheckPassed &&
+    introComprehensionCheck?.type === "MULTIPLE_CHOICE";
+  const showIntroShortInput =
+    isIntroView &&
+    introKind === "HUMAN_VIDEO" &&
+    !introCheckPassed &&
+    introComprehensionCheck?.type === "SHORT_INPUT";
+
   const showMultipleChoice =
-    !isIntroView && key2Ready && masteryCheck.type === "MULTIPLE_CHOICE";
+    (!isIntroView && key2Ready && masteryCheck.type === "MULTIPLE_CHOICE") ||
+    showIntroMultipleChoice;
+  const activeMcOptions = showIntroMultipleChoice
+    ? introComprehensionCheck?.type === "MULTIPLE_CHOICE"
+      ? introComprehensionCheck.options
+      : []
+    : masteryCheck.type === "MULTIPLE_CHOICE"
+      ? masteryCheck.options
+      : [];
+  const activeTriedIds = showIntroMultipleChoice
+    ? triedIntroOptionIds
+    : triedOptionIds;
+  const activeOnSelectOption = showIntroMultipleChoice
+    ? onSelectIntroOption
+    : onSelectOption;
+
   const showShortInput =
-    !isIntroView && key2Ready && masteryCheck.type === "SHORT_INPUT";
-  const showInlineKeyboard =
-    !isIntroView && (typing || muted || showShortInput);
-  const hideLargeMic =
-    isIntroView || showMultipleChoice || showShortInput || muted;
+    (!isIntroView && key2Ready && masteryCheck.type === "SHORT_INPUT") ||
+    showIntroShortInput;
+  const showInlineKeyboard = typing || muted || showShortInput;
+  const hideLargeMic = showMultipleChoice || showShortInput || muted;
 
   const words = speech.split(/\s+/).filter(Boolean);
   const revealed = speaking
@@ -196,18 +230,18 @@ export function TutorDock({
               </button>
             )}
 
-            {/* Diagnostic Multiple-Choice Pills (Key 2 when board goal is satisfied) */}
-            {showMultipleChoice && masteryCheck.type === "MULTIPLE_CHOICE" && (
+            {/* Diagnostic Multiple-Choice Pills (Key 2 OR HUMAN_VIDEO comprehensionCheck) */}
+            {showMultipleChoice && activeMcOptions.length > 0 && (
               <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {masteryCheck.options.map((opt, idx) => {
-                  const alreadyTried = triedOptionIds.includes(opt.id);
+                {activeMcOptions.map((opt, idx) => {
+                  const alreadyTried = activeTriedIds.includes(opt.id);
                   const letter = String.fromCharCode(65 + idx);
                   return (
                     <button
                       key={opt.id}
                       type="button"
                       disabled={alreadyTried || thinking}
-                      onClick={() => onSelectOption?.(opt.id)}
+                      onClick={() => activeOnSelectOption?.(opt.id)}
                       className={`flex items-center gap-2.5 rounded-2xl border-2 px-4 py-3 text-left text-sm font-black transition-all ${
                         alreadyTried
                           ? "border-rose-200 bg-rose-50/70 text-rose-400 line-through opacity-65 cursor-not-allowed"
@@ -229,6 +263,13 @@ export function TutorDock({
                 })}
               </div>
             )}
+
+            {isIntroView && introKind === "HUMAN_VIDEO" && introCheckPassed && (
+              <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Quick Check Complete — Ready for Practice!</span>
+              </div>
+            )}
           </div>
 
           {/* Inline Keyboard Input (prominent when SHORT_INPUT, Voice Silenced, or Type Instead is active) */}
@@ -239,9 +280,16 @@ export function TutorDock({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 placeholder={
-                  showShortInput && masteryCheck.type === "SHORT_INPUT"
-                    ? masteryCheck.placeholder || "Type your answer (e.g. 4/4 or 1)..."
-                    : "Type your answer or ask “why?”"
+                  showIntroShortInput &&
+                  introComprehensionCheck?.type === "SHORT_INPUT"
+                    ? introComprehensionCheck.placeholder ||
+                      "Type your quick-check answer or ask a question..."
+                    : showShortInput && masteryCheck.type === "SHORT_INPUT"
+                      ? masteryCheck.placeholder ||
+                        "Type your answer (e.g. 4/4 or 1)..."
+                      : isIntroView
+                        ? "Ask Coach Mia a question about this lesson..."
+                        : "Type your answer or ask “why?”"
                 }
                 className="flex-1 rounded-2xl border-2 border-indigo-200 bg-white px-4 py-2.5 text-sm md:text-base font-semibold text-slate-800 shadow-sm outline-none placeholder:text-slate-300 focus:border-indigo-500"
               />
@@ -395,16 +443,17 @@ export function TutorDock({
               )}
             </label>
 
-            {!isIntroView && !showInlineKeyboard && (
+            {!showInlineKeyboard && (
               <button
                 onClick={() => setTyping(true)}
                 className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
               >
-                <Keyboard className="h-4 w-4" /> Type instead
+                <Keyboard className="h-4 w-4" />{" "}
+                {isIntroView ? "Ask Coach" : "Type instead"}
               </button>
             )}
 
-            {!isIntroView && showMultipleChoice && !showInlineKeyboard && (
+            {showMultipleChoice && !showInlineKeyboard && (
               <button
                 type="button"
                 onClick={onMic}
