@@ -1,9 +1,9 @@
-import { TutorCartridge } from "./schema";
 import {
   ChildProfile,
   getModuleLearningStatus,
   ModuleLearningBadge,
 } from "@/lib/profile/profileStore";
+import { ResolvedModuleSummary } from "./trackRepository";
 
 const CURRICULUM_STORAGE_KEY = "wondermath_curriculum_overrides_v1";
 
@@ -14,9 +14,8 @@ export interface CurriculumOverride {
   skills: string[];
 }
 
-export interface OrganizedCartridge {
-  cartridge: TutorCartridge;
-  isCustom: boolean;
+export interface OrganizedModuleItem {
+  module: ResolvedModuleSummary;
   chapter: string;
   order: number;
   skills: string[];
@@ -25,7 +24,7 @@ export interface OrganizedCartridge {
 
 export interface ChapterGroup {
   chapter: string;
-  items: OrganizedCartridge[];
+  items: OrganizedModuleItem[];
   masteredCount: number;
   totalCount: number;
 }
@@ -73,27 +72,21 @@ export function clearCurriculumOverride(
   return next;
 }
 
-export function resolveCartridgeCurriculum(
-  cartridge: TutorCartridge,
+export function resolveModuleCurriculum(
+  mod: ResolvedModuleSummary,
   overrides: Record<string, CurriculumOverride>,
-  isCustom: boolean,
   profile?: ChildProfile
-): OrganizedCartridge {
-  const override = overrides[cartridge.manifest.id];
-  const chapter =
-    override?.chapter ||
-    cartridge.manifest.chapter ||
-    "General Lessons";
-  const order = override?.order ?? cartridge.manifest.order ?? 99;
-  const skills = override?.skills || cartridge.manifest.skills || [];
+): OrganizedModuleItem {
+  const override = overrides[mod.id];
+  const chapter = override?.chapter || mod.chapter || "General Lessons";
+  const order = override?.order ?? mod.order ?? 99;
+  const skills = override?.skills || mod.skills || [];
   const badge = getModuleLearningStatus(profile, {
-    ...cartridge,
-    manifest: { ...cartridge.manifest, skills },
+    manifest: { id: mod.id, skills },
   });
 
   return {
-    cartridge,
-    isCustom,
+    module: mod,
     chapter,
     order,
     skills,
@@ -106,22 +99,16 @@ function extractChapterSortRank(chapterName: string): number {
   return match ? Number(match[0]) : 999;
 }
 
-export function groupCartridgesByChapter(
-  builtInCartridges: TutorCartridge[],
-  customCartridges: TutorCartridge[],
+export function groupModulesByChapter(
+  modules: ResolvedModuleSummary[],
   overrides: Record<string, CurriculumOverride>,
   profile?: ChildProfile
 ): ChapterGroup[] {
-  const all: OrganizedCartridge[] = [
-    ...builtInCartridges.map((c) =>
-      resolveCartridgeCurriculum(c, overrides, false, profile)
-    ),
-    ...customCartridges.map((c) =>
-      resolveCartridgeCurriculum(c, overrides, true, profile)
-    ),
-  ];
+  const all: OrganizedModuleItem[] = modules.map((m) =>
+    resolveModuleCurriculum(m, overrides, profile)
+  );
 
-  const byChapter = new Map<string, OrganizedCartridge[]>();
+  const byChapter = new Map<string, OrganizedModuleItem[]>();
   for (const item of all) {
     const list = byChapter.get(item.chapter) || [];
     list.push(item);
@@ -132,9 +119,7 @@ export function groupCartridgesByChapter(
   for (const [chapter, items] of byChapter.entries()) {
     items.sort((a, b) => {
       if (a.order !== b.order) return a.order - b.order;
-      return a.cartridge.manifest.title.localeCompare(
-        b.cartridge.manifest.title
-      );
+      return a.module.title.localeCompare(b.module.title);
     });
     const masteredCount = items.filter((i) => i.badge === "mastered").length;
     groups.push({
@@ -156,26 +141,20 @@ export function groupCartridgesByChapter(
 }
 
 /**
- * Recommends the next best module for the active daughter:
+ * Recommends the next best module for the active learner:
  * 1) Any module marked "review" (matching an active 3-strike deficit)
  * 2) Otherwise, the next "in_progress" or "new" module in sequential Chapter/Order order
  */
-export function getNextRecommendedCartridge(
-  builtInCartridges: TutorCartridge[],
-  customCartridges: TutorCartridge[],
+export function getNextRecommendedModule(
+  modules: ResolvedModuleSummary[],
   overrides: Record<string, CurriculumOverride>,
   profile?: ChildProfile,
-  excludeCartridgeId?: string
-): { item: OrganizedCartridge; reason: "review" | "next_in_chapter" } | null {
-  const groups = groupCartridgesByChapter(
-    builtInCartridges,
-    customCartridges,
-    overrides,
-    profile
-  );
+  excludeModuleId?: string
+): { item: OrganizedModuleItem; reason: "review" | "next_in_chapter" } | null {
+  const groups = groupModulesByChapter(modules, overrides, profile);
   const flat = groups
     .flatMap((g) => g.items)
-    .filter((i) => i.cartridge.manifest.id !== excludeCartridgeId);
+    .filter((i) => i.module.id !== excludeModuleId);
 
   const reviewItem = flat.find((i) => i.badge === "review");
   if (reviewItem) {
@@ -193,15 +172,10 @@ export function getNextRecommendedCartridge(
 }
 
 export function getSuggestedNextPlacement(
-  builtInCartridges: TutorCartridge[],
-  customCartridges: TutorCartridge[],
+  modules: ResolvedModuleSummary[],
   overrides: Record<string, CurriculumOverride>
 ): { chapter: string; order: number } {
-  const groups = groupCartridgesByChapter(
-    builtInCartridges,
-    customCartridges,
-    overrides
-  );
+  const groups = groupModulesByChapter(modules, overrides);
   if (groups.length === 0) {
     return { chapter: "Chapter 1: Fraction Foundations", order: 1 };
   }

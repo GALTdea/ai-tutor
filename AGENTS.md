@@ -23,9 +23,10 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 
 ## 2. Core Architectural Laws (Non-Negotiable)
 
-1. **Host Console vs. Cartridge Separation:**
+1. **Host Console vs. Cartridge & Track Separation:**
    - The Host Runtime (`src/app/page.tsx`, `/api/tutor`, `/api/voice`, `TutorDock`) must remain **100% lesson- and subject-agnostic**.
    - Lesson-specific content, stages, initial board states, referee goals, and the **Director's Playbook** live strictly inside **Pure-JSON Cartridges (`.tutor.json`)**.
+   - Multi-module learning bundles (**Tracks**) are pure-JSON manifests that compose `.tutor.json` modules by ID from a shared module pool and attach printable PDF links (`/content/...` or `https://...`).
 2. **100% Pure JSON Cartridges (Zero Executable Code & Zero Raw CSS/SVG Strings):**
    - Cartridges must never contain executable TypeScript/JavaScript functions, raw hex/CSS color strings, or raw inline SVG markup.
    - State-to-English serialization (`serializeStageStateForAI`) and board validation (`evaluateReferee`) live inside trusted **Tier-1 React Primitives** and the local **Deterministic Referee Engine**.
@@ -45,9 +46,10 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 6. **Voice Control & Audio Abort:**
    - The student/parent can **Mute / Silence Voice** at any time via a persistent UI toggle (entering quiet Read-Along mode).
    - Any in-flight `/api/tutor` or TTS playback must be aborted immediately when the student speaks or triggers a new turn.
-7. **No In-Browser AI Customization UI in MVP:**
-   - Do **not** build an in-browser AI module editor/customizer in MVP.
-   - Parents and educators create or customize `.tutor.json` modules externally (using ChatGPT, Claude, Gemini, or Antigravity with [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md)) and organize them inside the app's Module Library & Curriculum Organizer.
+7. **Sole-Creator Launch Catalog (`public/content/` + `TrackCatalogRepository`) & No In-Browser Creator Studio in MVP:**
+   - Do **not** build an in-browser AI module/track creator studio, auth, or live admin PDF upload UI in MVP; the project author is the sole creator of launch Tracks, modules, and PDFs.
+   - Published launch Tracks, shared `.tutor.json` modules, and Track `.pdf` files live as static repo/CDN assets in `public/content/` behind a `TrackCatalogRepository` interface (lazy-loaded and build-verified).
+   - Browser `localStorage` is reserved strictly for **per-user state** (profiles, progress, mute preference) and a **Local Draft Sandbox** merged into `TrackCatalogRepository` so `.tutor.json` drafts generated externally (using [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md)) can be playtested locally before committing them to `public/content/`.
 
 ---
 

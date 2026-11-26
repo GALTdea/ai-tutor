@@ -17,6 +17,7 @@ import {
   Play,
   Pause,
   CheckCircle2,
+  SkipForward,
 } from "lucide-react";
 
 interface TutorDockProps {
@@ -56,6 +57,8 @@ interface TutorDockProps {
   onIntroInteractionStart?: () => void;
   videoPeekSec?: number;
   onOpenVideoPeek?: (sec: number) => void;
+  showSkipButton?: boolean;
+  onSkipStage?: () => void;
 }
 
 export function TutorDock({
@@ -95,6 +98,8 @@ export function TutorDock({
   onIntroInteractionStart,
   videoPeekSec,
   onOpenVideoPeek,
+  showSkipButton = false,
+  onSkipStage,
 }: TutorDockProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
@@ -146,20 +151,65 @@ export function TutorDock({
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4">
-      <div className="flex items-end gap-3 md:gap-5">
-        <TutorAvatar
-          speaking={speaking && !muted}
-          thinking={thinking}
-          listening={listening}
-        />
+    <div className="w-full">
+      <div className="flex flex-col gap-3 rounded-[28px] border-2 border-[#E7E2D8] bg-[#FCFBF8]/95 p-4 md:p-5 shadow-sm">
+        {/* Coach Mia Header Row */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <TutorAvatar
+              speaking={speaking && !muted}
+              thinking={thinking}
+              listening={listening}
+            />
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-black text-slate-800">
+                  Coach Mia
+                </span>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
+                    listening
+                      ? "bg-rose-100 text-rose-700"
+                      : thinking
+                        ? "bg-amber-100 text-amber-800"
+                        : speaking && !muted
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-indigo-100 text-indigo-700"
+                  }`}
+                >
+                  {listening
+                    ? "Listening"
+                    : thinking
+                      ? "Thinking"
+                      : speaking && !muted
+                        ? "Speaking"
+                        : isIntroView
+                          ? "Lesson Guide"
+                          : "Socratic Coach"}
+                </span>
+              </div>
+              <p className="text-[11px] font-semibold text-slate-400">
+                {isIntroView
+                  ? "Ask a question anytime"
+                  : "Check work, ask for a hint, or explain why"}
+              </p>
+            </div>
+          </div>
+
+          {!muted && !(isIntroView && introKind === "HUMAN_VIDEO") && (
+            <button
+              onClick={onReplay}
+              title="Say it again"
+              className="rounded-xl border border-slate-200 bg-white p-2 text-slate-400 hover:bg-slate-50 hover:text-slate-700 cursor-pointer"
+            >
+              <RotateCcw className="h-4 w-4" />
+            </button>
+          )}
+        </div>
 
         {/* Speech bubble */}
-        <div className="relative flex-1 min-w-0">
-          <div className="relative rounded-[28px] bg-white px-5 py-4 pr-12 md:px-7 md:py-5 md:pr-14 tactile-card">
-            {/* Bubble tail */}
-            <div className="absolute -left-[11px] bottom-6 h-5 w-5 rotate-45 border-b-2 border-l-2 border-[#E7E2D8] bg-white" />
-
+        <div className="relative w-full min-w-0">
+          <div className="relative rounded-[24px] bg-white px-5 py-4 tactile-card">
             <AnimatePresence mode="wait">
               {listening ? (
                 <motion.div
@@ -167,12 +217,12 @@ export function TutorDock({
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="min-h-[56px]"
+                  className="min-h-[52px]"
                 >
                   <div className="text-xs font-black uppercase tracking-widest text-rose-500">
                     I&apos;m listening…
                   </div>
-                  <p className="mt-1 text-lg md:text-xl font-bold text-slate-700">
+                  <p className="mt-1 text-base md:text-lg font-bold text-slate-700">
                     {interim || (
                       <span className="text-slate-300">
                         Say your answer out loud!
@@ -186,12 +236,12 @@ export function TutorDock({
                   initial={{ opacity: 0 }}
                   animate={{ opacity: 1 }}
                   exit={{ opacity: 0 }}
-                  className="flex min-h-[56px] items-center gap-2"
+                  className="flex min-h-[52px] items-center gap-2"
                 >
                   {[0, 1, 2].map((i) => (
                     <motion.span
                       key={i}
-                      className="h-3 w-3 rounded-full bg-amber-400"
+                      className="h-2.5 w-2.5 rounded-full bg-amber-400"
                       animate={{ y: [0, -8, 0] }}
                       transition={{
                         repeat: Infinity,
@@ -210,7 +260,7 @@ export function TutorDock({
                   initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0 }}
-                  className="min-h-[56px] text-lg md:text-[22px] font-bold leading-snug text-slate-800"
+                  className="min-h-[52px] text-base md:text-[17px] font-bold leading-snug text-slate-800"
                 >
                   {words.map((w, i) => (
                     <span
@@ -225,16 +275,6 @@ export function TutorDock({
                 </motion.p>
               )}
             </AnimatePresence>
-
-            {!muted && !(isIntroView && introKind === "HUMAN_VIDEO") && (
-              <button
-                onClick={onReplay}
-                title="Say it again"
-                className="absolute right-3 top-3 rounded-full p-2 text-slate-300 hover:bg-slate-100 hover:text-slate-600 cursor-pointer"
-              >
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            )}
 
             {/* Diagnostic Multiple-Choice Pills (Key 2 OR HUMAN_VIDEO comprehensionCheck) */}
             {showMultipleChoice && activeMcOptions.length > 0 && (
@@ -356,7 +396,7 @@ export function TutorDock({
           )}
 
           {/* Action Bar: Stage 0 Intro Playback OR Check My Work + Help/Hint + Silence Voice */}
-          <div className="mt-3 flex flex-wrap items-center gap-2.5 pl-2">
+          <div className="mt-3 flex flex-wrap items-center gap-2">
             {isIntroView ? (
               introKind === "HUMAN_VIDEO" ? (
                 <button
@@ -442,9 +482,9 @@ export function TutorDock({
                     type="button"
                     onClick={onCheckBoard}
                     disabled={thinking}
-                    className="flex items-center gap-1.5 rounded-xl bg-indigo-50 border border-indigo-200 px-3 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer transition-colors"
+                    className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer transition-colors"
                   >
-                    <Sparkles className="h-3.5 w-3.5 text-indigo-500" />
+                    <Sparkles className="h-3.5 w-3.5" />
                     Check My Work
                   </button>
                   <button
@@ -467,6 +507,18 @@ export function TutorDock({
                         Peek at {Math.floor(videoPeekSec / 60)}:
                         {String(videoPeekSec % 60).padStart(2, "0")}
                       </span>
+                    </button>
+                  )}
+                  {showSkipButton && onSkipStage && (
+                    <button
+                      type="button"
+                      onClick={onSkipStage}
+                      disabled={thinking}
+                      title="Skip this challenge for now"
+                      className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-50 cursor-pointer transition-colors"
+                    >
+                      <span>Skip</span>
+                      <SkipForward className="h-3 w-3" />
                     </button>
                   )}
                 </>
@@ -526,11 +578,11 @@ export function TutorDock({
 
         {/* Large Push-to-Talk Mic (shown in OPEN_SOCRATIC mode when voice is active) */}
         {!hideLargeMic && (
-          <div className="flex flex-col items-center gap-2 pb-9">
+          <div className="flex flex-col items-center gap-1.5 pt-1">
             <motion.button
               onClick={onMic}
               whileTap={{ scale: 0.92 }}
-              className={`relative flex h-20 w-20 items-center justify-center rounded-full text-white cursor-pointer ${
+              className={`relative flex h-16 w-16 items-center justify-center rounded-full text-white cursor-pointer ${
                 listening
                   ? "bg-rose-500 shadow-[0_6px_0_#BE123C]"
                   : "tactile-btn-primary"
@@ -545,12 +597,12 @@ export function TutorDock({
                 />
               )}
               {listening ? (
-                <div className="relative flex h-8 items-center gap-1">
+                <div className="relative flex h-7 items-center gap-1">
                   {[0, 1, 2, 3, 4].map((i) => (
                     <motion.span
                       key={i}
                       className="w-1.5 rounded-full bg-white"
-                      animate={{ height: [8, 28, 10, 22, 8] }}
+                      animate={{ height: [8, 24, 10, 20, 8] }}
                       transition={{
                         repeat: Infinity,
                         duration: 0.9,
@@ -560,10 +612,10 @@ export function TutorDock({
                   ))}
                 </div>
               ) : (
-                <Mic className="relative h-9 w-9" />
+                <Mic className="relative h-7 w-7" />
               )}
             </motion.button>
-            <span className="text-xs font-black uppercase tracking-wider text-slate-400">
+            <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
               {listening ? "Tap to stop" : "Tap to talk"}
             </span>
           </div>
@@ -583,7 +635,7 @@ function TutorAvatar({
   listening: boolean;
 }) {
   return (
-    <div className="relative mb-9 shrink-0">
+    <div className="relative shrink-0">
       {speaking && (
         <motion.span
           className="absolute inset-0 rounded-full bg-amber-300"
@@ -597,10 +649,10 @@ function TutorAvatar({
             ? { rotate: [0, -8, 8, 0] }
             : listening
             ? { scale: [1, 1.05, 1] }
-            : { y: [0, -4, 0] }
+            : { y: [0, -3, 0] }
         }
         transition={{ repeat: Infinity, duration: thinking ? 1.2 : 2.6 }}
-        className="relative flex h-16 w-16 md:h-20 md:w-20 items-center justify-center rounded-full"
+        className="relative flex h-12 w-12 md:h-14 md:w-14 items-center justify-center rounded-full"
         style={{
           background:
             "radial-gradient(circle at 35% 30%, #FFE29A, #FBBF24 55%, #F59E0B)",

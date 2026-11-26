@@ -1,0 +1,355 @@
+import { BUILT_IN_CARTRIDGES } from "@/cartridges";
+import { parseCartridge, TutorCartridge } from "./schema";
+import { loadCustomCartridges } from "./libraryStore";
+import {
+  CatalogModuleSummary,
+  parseTrackCatalogIndex,
+  TrackCatalogIndex,
+  TrackSpec,
+} from "./trackSchema";
+import {
+  ChildProfile,
+  getModuleLearningStatus,
+  getNextUncompletedModuleId,
+  ModuleLearningBadge,
+} from "@/lib/profile/profileStore";
+
+export type ModuleSourceKind = "local_draft" | "published" | "ssr_default";
+
+export interface ResolvedModuleSummary {
+  id: string;
+  title: string;
+  subtitle: string;
+  description: string;
+  icon: string;
+  gradeLevel: string;
+  subject: string;
+  chapter: string;
+  order: number;
+  skills: string[];
+  path?: string;
+  source: ModuleSourceKind;
+  isLocalDraft: boolean;
+  hasPublishedVersion: boolean;
+  cartridge?: TutorCartridge;
+}
+
+export interface TrackStepProgress {
+  moduleId: string;
+  title: string;
+  icon: string;
+  completed: boolean;
+  badge: ModuleLearningBadge;
+  isLocalDraft: boolean;
+}
+
+export interface TrackProgressSummary {
+  track: TrackSpec;
+  steps: TrackStepProgress[];
+  completedCount: number;
+  totalCount: number;
+  nextModuleId: string | null;
+  nextStepIndex: number;
+  isTrackCompleted: boolean;
+}
+
+export interface TrackCatalogRepository {
+  loadCatalog(forceRefresh?: boolean): Promise<TrackCatalogIndex>;
+  listTracks(): Promise<TrackSpec[]>;
+  getTrack(trackId: string): Promise<TrackSpec | null>;
+  listModuleSummaries(draftsOverride?: TutorCartridge[]): Promise<ResolvedModuleSummary[]>;
+  getModule(
+    moduleId: string,
+    draftsOverride?: TutorCartridge[]
+  ): Promise<TutorCartridge | null>;
+  getCachedModule(moduleId: string): TutorCartridge | null;
+}
+
+function cartridgeToSummary(
+  cartridge: TutorCartridge,
+  source: ModuleSourceKind,
+  hasPublishedVersion: boolean,
+  path?: string
+): ResolvedModuleSummary {
+  return {
+    id: cartridge.manifest.id,
+    title: cartridge.manifest.title,
+    subtitle: cartridge.manifest.subtitle,
+    description: cartridge.manifest.description,
+    icon: cartridge.manifest.icon,
+    gradeLevel: cartridge.manifest.gradeLevel,
+    subject: cartridge.manifest.subject,
+    chapter: cartridge.manifest.chapter || "General Lessons",
+    order: cartridge.manifest.order ?? 99,
+    skills: cartridge.manifest.skills || [],
+    path,
+    source,
+    isLocalDraft: source === "local_draft",
+    hasPublishedVersion,
+    cartridge,
+  };
+}
+
+function catalogSummaryToResolved(
+  summary: CatalogModuleSummary,
+  cachedCartridge?: TutorCartridge
+): ResolvedModuleSummary {
+  return {
+    id: summary.id,
+    title: summary.title,
+    subtitle: summary.subtitle,
+    description: summary.description,
+    icon: summary.icon,
+    gradeLevel: summary.gradeLevel,
+    subject: summary.subject,
+    chapter: summary.chapter || "General Lessons",
+    order: summary.order ?? 99,
+    skills: summary.skills || [],
+    path: summary.path,
+    source: "published",
+    isLocalDraft: false,
+    hasPublishedVersion: true,
+    cartridge: cachedCartridge,
+  };
+}
+
+function createFallbackCatalog(): TrackCatalogIndex {
+  return {
+    schemaVersion: "1.0",
+    updatedAt: new Date(0).toISOString(),
+    tracks: [],
+    moduleSummaries: BUILT_IN_CARTRIDGES.map((c) => ({
+      id: c.manifest.id,
+      title: c.manifest.title,
+      subtitle: c.manifest.subtitle,
+      description: c.manifest.description,
+      icon: c.manifest.icon,
+      gradeLevel: c.manifest.gradeLevel,
+      subject: c.manifest.subject,
+      chapter: c.manifest.chapter || "General Lessons",
+      order: c.manifest.order ?? 1,
+      skills: c.manifest.skills || [],
+      path: `/content/modules/${c.manifest.id}.tutor.json`,
+    })),
+  };
+}
+
+/**
+ * Pure merge helper used by both StaticPublicTrackCatalogRepository and tests.
+ * Priority order per module ID:
+ *   Local Draft Sandbox (localStorage) > Published Catalog (public/content) > SSR Defaults
+ */
+export function mergeCatalogAndDraftModules(
+  catalog: TrackCatalogIndex,
+  drafts: TutorCartridge[],
+  ssrBuiltIns: TutorCartridge[] = BUILT_IN_CARTRIDGES,
+  cachedModules?: Map<string, TutorCartridge>
+): ResolvedModuleSummary[] {
+  const byId = new Map<string, ResolvedModuleSummary>();
+  const publishedIds = new Set<string>();
+
+  for (const ssr of ssrBuiltIns) {
+    publishedIds.add(ssr.manifest.id);
+    byId.set(
+      ssr.manifest.id,
+      cartridgeToSummary(ssr, "ssr_default", true)
+    );
+  }
+
+  for (const summary of catalog.moduleSummaries) {
+    publishedIds.add(summary.id);
+    const cached = cachedModules?.get(summary.id) ?? byId.get(summary.id)?.cartridge;
+    byId.set(summary.id, catalogSummaryToResolved(summary, cached));
+  }
+
+  for (const draft of drafts) {
+    const id = draft.manifest.id;
+    byId.set(
+      id,
+      cartridgeToSummary(
+        draft,
+        "local_draft",
+        publishedIds.has(id),
+        byId.get(id)?.path
+      )
+    );
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Pure resolution helper for a single module ID when drafts, SSR defaults,
+ * and an optional fetched/cached module are available.
+ */
+export function resolveModulePriority(
+  moduleId: string,
+  drafts: TutorCartridge[],
+  ssrBuiltIns: TutorCartridge[] = BUILT_IN_CARTRIDGES,
+  fetchedOrCached?: TutorCartridge | null
+): TutorCartridge | null {
+  const draft = drafts.find((d) => d.manifest.id === moduleId);
+  if (draft) return draft;
+  if (fetchedOrCached && fetchedOrCached.manifest.id === moduleId) {
+    return fetchedOrCached;
+  }
+  return ssrBuiltIns.find((b) => b.manifest.id === moduleId) ?? null;
+}
+
+export function computeTrackProgress(
+  track: TrackSpec,
+  summaries: ResolvedModuleSummary[],
+  profile?: ChildProfile
+): TrackProgressSummary {
+  const summaryMap = new Map(summaries.map((s) => [s.id, s]));
+  const steps: TrackStepProgress[] = track.moduleIds.map((moduleId) => {
+    const summary = summaryMap.get(moduleId);
+    const completed = Boolean(profile?.moduleProgress[moduleId]?.completed);
+    const badge = getModuleLearningStatus(profile, {
+      manifest: {
+        id: moduleId,
+        skills: summary?.skills || [],
+      },
+    });
+    return {
+      moduleId,
+      title: summary?.title || moduleId,
+      icon: summary?.icon || "🧩",
+      completed,
+      badge,
+      isLocalDraft: Boolean(summary?.isLocalDraft),
+    };
+  });
+
+  const resume = getNextUncompletedModuleId(track, profile);
+
+  return {
+    track,
+    steps,
+    completedCount: resume.completedCount,
+    totalCount: steps.length,
+    nextModuleId: resume.moduleId ?? null,
+    nextStepIndex: resume.stepIndex,
+    isTrackCompleted: resume.isComplete,
+  };
+}
+
+class StaticPublicTrackCatalogRepository implements TrackCatalogRepository {
+  private catalogCache: TrackCatalogIndex | null = null;
+  private catalogInflight: Promise<TrackCatalogIndex> | null = null;
+  private moduleCache = new Map<string, TutorCartridge>();
+
+  async loadCatalog(forceRefresh = false): Promise<TrackCatalogIndex> {
+    if (!forceRefresh && this.catalogCache) {
+      return this.catalogCache;
+    }
+    if (!forceRefresh && this.catalogInflight) {
+      return this.catalogInflight;
+    }
+    if (typeof window === "undefined") {
+      return createFallbackCatalog();
+    }
+
+    const req = (async () => {
+      try {
+        const res = await fetch("/content/catalog.json", {
+          cache: forceRefresh ? "no-cache" : "default",
+        });
+        if (!res.ok) {
+          const fallback = createFallbackCatalog();
+          this.catalogCache = fallback;
+          return fallback;
+        }
+        const json = await res.json();
+        const parsed = parseTrackCatalogIndex(json);
+        if (!parsed.success) {
+          console.warn("Invalid /content/catalog.json:", parsed.errors);
+          const fallback = createFallbackCatalog();
+          this.catalogCache = fallback;
+          return fallback;
+        }
+        this.catalogCache = parsed.data;
+        return parsed.data;
+      } catch (err) {
+        console.warn("Failed to load /content/catalog.json:", err);
+        const fallback = createFallbackCatalog();
+        this.catalogCache = fallback;
+        return fallback;
+      } finally {
+        this.catalogInflight = null;
+      }
+    })();
+
+    this.catalogInflight = req;
+    return req;
+  }
+
+  async listTracks(): Promise<TrackSpec[]> {
+    const catalog = await this.loadCatalog();
+    return catalog.tracks;
+  }
+
+  async getTrack(trackId: string): Promise<TrackSpec | null> {
+    const tracks = await this.listTracks();
+    return tracks.find((t) => t.manifest.id === trackId) ?? null;
+  }
+
+  async listModuleSummaries(
+    draftsOverride?: TutorCartridge[]
+  ): Promise<ResolvedModuleSummary[]> {
+    const catalog = await this.loadCatalog();
+    const drafts = draftsOverride ?? loadCustomCartridges();
+    return mergeCatalogAndDraftModules(
+      catalog,
+      drafts,
+      BUILT_IN_CARTRIDGES,
+      this.moduleCache
+    );
+  }
+
+  getCachedModule(moduleId: string): TutorCartridge | null {
+    return resolveModulePriority(
+      moduleId,
+      loadCustomCartridges(),
+      BUILT_IN_CARTRIDGES,
+      this.moduleCache.get(moduleId) ?? null
+    );
+  }
+
+  async getModule(
+    moduleId: string,
+    draftsOverride?: TutorCartridge[]
+  ): Promise<TutorCartridge | null> {
+    const drafts = draftsOverride ?? loadCustomCartridges();
+    const draft = drafts.find((d) => d.manifest.id === moduleId);
+    if (draft) return draft;
+
+    const cached = this.moduleCache.get(moduleId);
+    if (cached) return cached;
+
+    if (typeof window !== "undefined") {
+      const catalog = await this.loadCatalog();
+      const summary = catalog.moduleSummaries.find((m) => m.id === moduleId);
+      const url = summary?.path || `/content/modules/${moduleId}.tutor.json`;
+      try {
+        const res = await fetch(url);
+        if (res.ok) {
+          const json = await res.json();
+          const parsed = parseCartridge(json);
+          if (parsed.success) {
+            this.moduleCache.set(moduleId, parsed.data);
+            return parsed.data;
+          }
+          console.warn(`Invalid module "${moduleId}":`, parsed.errors);
+        }
+      } catch (err) {
+        console.warn(`Failed to fetch module "${moduleId}" from ${url}:`, err);
+      }
+    }
+
+    return BUILT_IN_CARTRIDGES.find((b) => b.manifest.id === moduleId) ?? null;
+  }
+}
+
+export const trackCatalogRepository: TrackCatalogRepository =
+  new StaticPublicTrackCatalogRepository();

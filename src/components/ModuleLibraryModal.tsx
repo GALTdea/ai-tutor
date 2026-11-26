@@ -14,17 +14,26 @@ import {
 import {
   clearCurriculumOverride,
   CurriculumOverride,
-  getNextRecommendedCartridge,
+  getNextRecommendedModule,
   getSuggestedNextPlacement,
-  groupCartridgesByChapter,
+  groupModulesByChapter,
   saveCurriculumOverride,
 } from "@/lib/cartridge/curriculumStore";
+import {
+  computeTrackProgress,
+  ResolvedModuleSummary,
+  trackCatalogRepository,
+} from "@/lib/cartridge/trackRepository";
+import { isLocalContentPdfUrl, TrackSpec } from "@/lib/cartridge/trackSchema";
 import { ChildProfile } from "@/lib/profile/profileStore";
 import {
   BookOpen,
   Check,
   Copy,
   Download,
+  ExternalLink,
+  FileText,
+  Layers,
   Play,
   Sparkles,
   Trash2,
@@ -40,38 +49,65 @@ import {
 interface ModuleLibraryModalProps {
   isOpen: boolean;
   onClose: () => void;
-  builtInCartridges: TutorCartridge[];
-  customCartridges: TutorCartridge[];
+  isAdminMode?: boolean;
+  initialTab?: "tracks" | "library" | "guide";
+  tracks: TrackSpec[];
+  activeTrackId: string | null;
+  moduleSummaries: ResolvedModuleSummary[];
   activeCartridgeId: string;
   activeProfile?: ChildProfile;
   curriculumOverrides: Record<string, CurriculumOverride>;
   onOverridesChange: (
     updated: Record<string, CurriculumOverride>
   ) => void;
-  onSelectCartridge: (cartridge: TutorCartridge) => void;
+  onSelectModule: (
+    moduleId: string,
+    trackId?: string | null,
+    options?: { smartResume?: boolean }
+  ) => Promise<void> | void;
   onCustomCartridgesChange: (updated: TutorCartridge[]) => void;
 }
+
+const PDF_CATEGORY_LABELS: Record<string, string> = {
+  "field-guide": "Field Guide",
+  worksheet: "Worksheet",
+  "answer-key": "Answer Key",
+  reference: "Reference",
+};
 
 export function ModuleLibraryModal({
   isOpen,
   onClose,
-  builtInCartridges,
-  customCartridges,
+  isAdminMode = false,
+  initialTab = "tracks",
+  tracks,
+  activeTrackId,
+  moduleSummaries,
   activeCartridgeId,
   activeProfile,
   curriculumOverrides,
   onOverridesChange,
-  onSelectCartridge,
+  onSelectModule,
   onCustomCartridgesChange,
 }: ModuleLibraryModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [activeTab, setActiveTab] = useState<"library" | "guide">("library");
+  const [activeTab, setActiveTab] = useState<"tracks" | "library" | "guide">(
+    initialTab
+  );
+  const effectiveTab = isAdminMode ? activeTab : "tracks";
+
+  React.useEffect(() => {
+    if (isOpen) {
+      setActiveTab(isAdminMode ? initialTab : "tracks");
+    }
+  }, [isOpen, isAdminMode, initialTab]);
   const [pasteMode, setPasteMode] = useState(false);
   const [rawJsonText, setRawJsonText] = useState("");
   const [importErrors, setImportErrors] = useState<string[]>([]);
   const [importSuccessMsg, setImportSuccessMsg] = useState<string | null>(null);
   const [copiedPrompt, setCopiedPrompt] = useState(false);
   const [copiedPersonalPrompt, setCopiedPersonalPrompt] = useState(false);
+  const [launchingModuleId, setLaunchingModuleId] = useState<string | null>(null);
 
   // Inline Chapter/Order/Skills organizer state
   const [editingCartridgeId, setEditingCartridgeId] = useState<string | null>(
@@ -83,23 +119,44 @@ export function ModuleLibraryModal({
 
   if (!isOpen) return null;
 
-  const chapterGroups = groupCartridgesByChapter(
-    builtInCartridges,
-    customCartridges,
+  const chapterGroups = groupModulesByChapter(
+    moduleSummaries,
     curriculumOverrides,
     activeProfile
   );
-  const nextRecommendation = getNextRecommendedCartridge(
-    builtInCartridges,
-    customCartridges,
+  const nextRecommendation = getNextRecommendedModule(
+    moduleSummaries,
     curriculumOverrides,
     activeProfile
   );
   const suggestedPlacement = getSuggestedNextPlacement(
-    builtInCartridges,
-    customCartridges,
+    moduleSummaries,
     curriculumOverrides
   );
+
+  const handleLaunchModule = async (
+    moduleId: string,
+    trackId: string | null = null,
+    options?: { smartResume?: boolean }
+  ) => {
+    setLaunchingModuleId(moduleId);
+    try {
+      await onSelectModule(moduleId, trackId, options);
+      onClose();
+    } finally {
+      setLaunchingModuleId(null);
+    }
+  };
+
+  const handleExportModule = async (mod: ResolvedModuleSummary) => {
+    const cartridge =
+      mod.cartridge ?? (await trackCatalogRepository.getModule(mod.id));
+    if (cartridge) {
+      downloadCartridgeFile(cartridge);
+    } else {
+      setImportErrors([`Could not load "${mod.title}" for export.`]);
+    }
+  };
 
   const handleInstallRaw = (rawText: string) => {
     setImportErrors([]);
@@ -114,11 +171,11 @@ export function ModuleLibraryModal({
     setRawJsonText("");
     setPasteMode(false);
     setImportSuccessMsg(
-      result.renamedFromId
-        ? `Installed "${result.cartridge.manifest.title}" (saved as "${result.cartridge.manifest.id}" to protect built-in "${result.renamedFromId}").`
-        : `Installed "${result.cartridge.manifest.title}"!`
+      result.overrodeBuiltInId
+        ? `Saved "${result.cartridge.manifest.title}" in Local Draft Sandbox (overriding "${result.overrodeBuiltInId}" locally).`
+        : `Saved "${result.cartridge.manifest.title}" to Local Draft Sandbox!`
     );
-    onSelectCartridge(result.cartridge);
+    void handleLaunchModule(result.cartridge.manifest.id, null);
   };
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -176,6 +233,8 @@ export function ModuleLibraryModal({
     }
   };
 
+  const localDraftCount = moduleSummaries.filter((m) => m.isLocalDraft).length;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 p-4 backdrop-blur-sm">
       <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-[28px] bg-white tactile-card">
@@ -187,10 +246,12 @@ export function ModuleLibraryModal({
             </div>
             <div>
               <h2 className="text-lg font-black text-slate-800">
-                Module Library &amp; Creator Kit
+                {isAdminMode ? "Tracks & Admin Module Library" : "Learning Tracks"}
               </h2>
               <p className="text-xs font-semibold text-slate-400">
-                Install, export, or design pure-JSON <code>.tutor.json</code> teaching modules
+                {isAdminMode
+                  ? "Browse Learning Tracks with printable PDFs or playtest .tutor.json drafts locally"
+                  : "Pick a Learning Track or jump into any step to practice or redo"}
               </p>
             </div>
           </div>
@@ -203,42 +264,310 @@ export function ModuleLibraryModal({
           </button>
         </div>
 
-        {/* Tab Bar */}
-        <div className="flex items-center gap-2 border-b border-[#E7E2D8] bg-[#FCFBF8] px-6 py-2.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab("library")}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-colors cursor-pointer ${
-              activeTab === "library"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-            }`}
-          >
-            <BookOpen className="h-3.5 w-3.5" />
-            Installed Modules ({builtInCartridges.length + customCartridges.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab("guide")}
-            className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-colors cursor-pointer ${
-              activeTab === "guide"
-                ? "bg-indigo-600 text-white shadow-sm"
-                : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
-            }`}
-          >
-            <Compass className="h-3.5 w-3.5" />
-            How to Create a Module
-          </button>
-        </div>
+        {/* Tab Bar (Kid mode shows clean Tracks header only; Admin mode reveals Sandbox & Guide) */}
+        {isAdminMode && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#E7E2D8] bg-[#FCFBF8] px-6 py-2.5">
+            <button
+              type="button"
+              onClick={() => setActiveTab("tracks")}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-colors cursor-pointer ${
+                effectiveTab === "tracks"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              }`}
+            >
+              <Layers className="h-3.5 w-3.5" />
+              Learning Tracks ({tracks.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("library")}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-colors cursor-pointer ${
+                effectiveTab === "library"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              Modules &amp; Draft Sandbox ({moduleSummaries.length})
+              {localDraftCount > 0 && (
+                <span className="rounded-full bg-amber-400/90 px-1.5 py-0.5 text-[10px] font-black text-amber-950">
+                  {localDraftCount} draft
+                </span>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("guide")}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-colors cursor-pointer ${
+                effectiveTab === "guide"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              }`}
+            >
+              <Compass className="h-3.5 w-3.5" />
+              How to Create a Module
+            </button>
+          </div>
+        )}
 
         {/* Scrollable Content */}
         <div className="flex-1 space-y-6 overflow-y-auto p-6">
-          {activeTab === "guide" ? (
+          {effectiveTab === "guide" ? (
             <CreatorCheatSheet
               copiedPrompt={copiedPrompt}
               onCopyPrompt={handleCopyPrompt}
               onGoToImport={() => setActiveTab("library")}
             />
+          ) : effectiveTab === "tracks" ? (
+            <div className="space-y-4">
+              {tracks.length === 0 ? (
+                <div className="rounded-2xl border-2 border-dashed border-[#E7E2D8] bg-[#FCFBF8] p-6 text-center text-sm font-bold text-slate-500">
+                  No published Tracks found yet.
+                </div>
+              ) : (
+                tracks.map((track) => {
+                  const progress = computeTrackProgress(
+                    track,
+                    moduleSummaries,
+                    activeProfile
+                  );
+                  const pct =
+                    progress.totalCount > 0
+                      ? Math.round(
+                          (progress.completedCount / progress.totalCount) * 100
+                        )
+                      : 0;
+                  const isCurrentTrack = activeTrackId === track.manifest.id;
+                  const hasStartedAny = progress.steps.some(
+                    (s) => s.completed || s.badge === "in_progress"
+                  );
+                  const primaryCtaLabel = progress.isTrackCompleted
+                    ? "Redo Track"
+                    : hasStartedAny || isCurrentTrack
+                      ? `Continue Step ${progress.nextStepIndex + 1} →`
+                      : "Start Track";
+
+                  return (
+                    <div
+                      key={track.manifest.id}
+                      className={`rounded-3xl border-2 p-5 space-y-4 transition-colors ${
+                        isCurrentTrack
+                          ? "border-indigo-400 bg-indigo-50/35"
+                          : "border-[#E7E2D8] bg-white"
+                      }`}
+                    >
+                      {/* Track Header */}
+                      <div className="flex flex-wrap items-start justify-between gap-4">
+                        <div className="flex items-start gap-4 flex-1 min-w-[240px]">
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-amber-100 to-amber-200 text-4xl shadow-sm">
+                            {track.manifest.icon}
+                          </div>
+                          <div className="space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="text-lg font-black text-slate-800">
+                                {track.manifest.title}
+                              </h3>
+                              <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase text-indigo-800">
+                                Skill Sprint
+                              </span>
+                              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
+                                {track.manifest.gradeLevel}
+                              </span>
+                              {track.manifest.estimatedMinutes && (
+                                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600">
+                                  ~{track.manifest.estimatedMinutes} min
+                                </span>
+                              )}
+                            </div>
+                            {track.manifest.subtitle && (
+                              <p className="text-xs font-bold text-indigo-700/80">
+                                {track.manifest.subtitle}
+                              </p>
+                            )}
+                            <p className="text-xs font-semibold text-slate-500 leading-relaxed">
+                              {track.manifest.description}
+                            </p>
+                          </div>
+                        </div>
+
+                        {progress.nextModuleId && (
+                          <button
+                            type="button"
+                            disabled={launchingModuleId !== null}
+                            onClick={() =>
+                              handleLaunchModule(
+                                progress.nextModuleId!,
+                                track.manifest.id,
+                                { smartResume: true }
+                              )
+                            }
+                            className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-5 py-3 text-xs font-black text-white disabled:opacity-50 cursor-pointer"
+                          >
+                            <Play className="h-3.5 w-3.5 fill-current" />
+                            {launchingModuleId === progress.nextModuleId
+                              ? "Loading..."
+                              : primaryCtaLabel}
+                          </button>
+                        )}
+                      </div>
+
+                      {/* Bold Track Progress Bar */}
+                      <div className="flex items-center gap-3">
+                        <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-200">
+                          <div
+                            className="h-full rounded-full bg-emerald-500 transition-all"
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="text-xs font-black text-slate-700 whitespace-nowrap">
+                          {progress.completedCount} / {progress.totalCount} Completed
+                        </span>
+                      </div>
+
+                      {/* Ordered Track Steps (full unwrapped titles, clickable for play or redo) */}
+                      <div className="space-y-2">
+                        <div className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                          Steps in This Track
+                        </div>
+                        <div className="grid gap-2">
+                          {progress.steps.map((step, idx) => {
+                            const isPlayingStep =
+                              isCurrentTrack &&
+                              step.moduleId === activeCartridgeId;
+                            return (
+                              <button
+                                key={step.moduleId}
+                                type="button"
+                                disabled={launchingModuleId !== null}
+                                onClick={() =>
+                                  handleLaunchModule(
+                                    step.moduleId,
+                                    track.manifest.id,
+                                    { smartResume: !step.completed }
+                                  )
+                                }
+                                className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 px-3.5 py-2.5 text-left transition-colors cursor-pointer ${
+                                  isPlayingStep
+                                    ? "border-indigo-400 bg-indigo-50"
+                                    : step.completed
+                                      ? "border-emerald-200 bg-emerald-50/40 hover:border-emerald-300"
+                                      : "border-[#E7E2D8] bg-[#FCFBF8] hover:border-indigo-300 hover:bg-white"
+                                }`}
+                              >
+                                <div className="flex items-center gap-3 min-w-0 flex-1">
+                                  <span
+                                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-black ${
+                                      step.completed
+                                        ? "bg-emerald-500 text-white"
+                                        : isPlayingStep
+                                          ? "bg-indigo-600 text-white"
+                                          : "bg-slate-200 text-slate-700"
+                                    }`}
+                                  >
+                                    {step.completed ? "✓" : idx + 1}
+                                  </span>
+                                  <span className="text-xl shrink-0">
+                                    {step.icon}
+                                  </span>
+                                  <div className="min-w-0 flex-1">
+                                    <div className="text-[10px] font-black uppercase text-slate-400">
+                                      Step {idx + 1}
+                                      {step.isLocalDraft ? " · Local Draft" : ""}
+                                    </div>
+                                    <div className="text-sm font-black text-slate-800 leading-snug">
+                                      {step.title}
+                                    </div>
+                                  </div>
+                                </div>
+                                <span
+                                  className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-black ${
+                                    step.completed
+                                      ? "bg-emerald-100 text-emerald-800"
+                                      : step.badge === "review"
+                                        ? "bg-rose-100 text-rose-700"
+                                        : step.badge === "in_progress"
+                                          ? "bg-sky-100 text-sky-800"
+                                          : "bg-slate-100 text-slate-600"
+                                  }`}
+                                >
+                                  {step.completed
+                                    ? "✓ Completed · Redo"
+                                    : step.badge === "review"
+                                      ? "🎯 Practice Needed"
+                                      : step.badge === "in_progress"
+                                        ? "⏳ Resume"
+                                        : "Start →"}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Printable PDF Attachments (Non-Destructive Links) */}
+                      {track.pdfs.length > 0 && (
+                        <div className="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5 space-y-2.5">
+                          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-900">
+                            <FileText className="h-3.5 w-3.5 text-amber-700" />
+                            Printable Track PDFs ({track.pdfs.length})
+                          </div>
+                          <div className="grid gap-2">
+                            {track.pdfs.map((pdf) => {
+                              const isLocal = isLocalContentPdfUrl(pdf.url);
+                              return (
+                                <div
+                                  key={pdf.id}
+                                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200/80 bg-white px-3 py-2"
+                                >
+                                  <div className="min-w-[200px] flex-1">
+                                    <div className="flex items-center gap-2">
+                                      <span className="text-xs font-black text-slate-800">
+                                        {pdf.title}
+                                      </span>
+                                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
+                                        {PDF_CATEGORY_LABELS[pdf.category] ||
+                                          "PDF"}
+                                      </span>
+                                    </div>
+                                    {pdf.description && (
+                                      <p className="text-[11px] font-semibold text-slate-500">
+                                        {pdf.description}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-1.5">
+                                    <a
+                                      href={pdf.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-[11px] font-black text-indigo-700 hover:bg-indigo-100"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      View PDF
+                                    </a>
+                                    <a
+                                      href={pdf.url}
+                                      download={isLocal ? "" : undefined}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-black text-slate-700 hover:bg-slate-50"
+                                    >
+                                      <Download className="h-3 w-3" />
+                                      Download
+                                    </a>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
+              )}
+            </div>
           ) : (
             <>
               {/* Creator Kit Banner */}
@@ -247,12 +576,13 @@ export function ModuleLibraryModal({
                   <div className="space-y-1 max-w-lg">
                     <h3 className="flex items-center gap-1.5 text-sm font-black text-indigo-950">
                       <Sparkles className="h-4 w-4 text-indigo-600" />
-                      Create or Customize a Module with External AI
+                      Local Draft Sandbox &amp; External AI Authoring
                     </h3>
                     <p className="text-xs font-semibold text-indigo-800/80 leading-relaxed">
-                      1. Copy our Builder Prompt (with built-in math guardrails) &rarr;
-                      2. Paste into Gemini, Claude, or ChatGPT &rarr;
-                      3. Import the <code>.tutor.json</code> file below!
+                      1. Copy our Builder Prompt &rarr; 2. Generate or edit{" "}
+                      <code>.tutor.json</code> externally &rarr; 3. Import below
+                      to playtest locally before committing to{" "}
+                      <code>public/content/</code>!
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -301,10 +631,11 @@ export function ModuleLibraryModal({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-black text-slate-800">
-                      Install a <code>.tutor.json</code> Cartridge
+                      Playtest a <code>.tutor.json</code> Draft
                     </h3>
                     <p className="text-xs font-semibold text-slate-400">
-                      Automatically validates schema &amp; puzzle math before saving locally.
+                      Validates schema &amp; puzzle math and saves to your
+                      browser&apos;s Local Draft Sandbox.
                     </p>
                   </div>
 
@@ -336,7 +667,7 @@ export function ModuleLibraryModal({
                       onClick={handleInstallSamplePizza}
                       className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-black text-amber-900 hover:bg-amber-100 cursor-pointer"
                     >
-                      🍕 Try Sample: Pizza Party
+                      🍕 Draft Test: Pizza Party
                     </button>
                   </div>
                 </div>
@@ -357,7 +688,7 @@ export function ModuleLibraryModal({
                         onClick={() => handleInstallRaw(rawJsonText)}
                         className="tactile-btn-primary rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-40 cursor-pointer"
                       >
-                        Validate &amp; Install
+                        Validate &amp; Save Draft
                       </button>
                     </div>
                   </div>
@@ -403,8 +734,8 @@ export function ModuleLibraryModal({
                         : `▶ Up Next in ${activeProfile.name}'s Curriculum`}
                     </div>
                     <div className="text-sm font-black text-slate-800">
-                      {nextRecommendation.item.cartridge.manifest.icon}{" "}
-                      {nextRecommendation.item.cartridge.manifest.title}
+                      {nextRecommendation.item.module.icon}{" "}
+                      {nextRecommendation.item.module.title}
                       <span className="ml-2 text-xs font-bold text-slate-500">
                         ({nextRecommendation.item.chapter} &bull; #
                         {nextRecommendation.item.order})
@@ -413,11 +744,11 @@ export function ModuleLibraryModal({
                   </div>
                   <button
                     type="button"
-                    onClick={() => {
-                      onSelectCartridge(nextRecommendation.item.cartridge);
-                      onClose();
-                    }}
-                    className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white cursor-pointer"
+                    disabled={launchingModuleId !== null}
+                    onClick={() =>
+                      handleLaunchModule(nextRecommendation.item.module.id, null)
+                    }
+                    className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer"
                   >
                     Start Lesson
                     <ArrowRight className="h-3.5 w-3.5" />
@@ -429,7 +760,7 @@ export function ModuleLibraryModal({
               <div className="space-y-5">
                 <h3 className="flex items-center gap-1.5 text-xs font-black uppercase tracking-wider text-slate-400">
                   <FolderKanban className="h-3.5 w-3.5" />
-                  Curriculum Chapters ({builtInCartridges.length + customCartridges.length} modules)
+                  Curriculum Chapters ({moduleSummaries.length} modules)
                 </h3>
 
                 {chapterGroups.map((group) => {
@@ -458,25 +789,16 @@ export function ModuleLibraryModal({
 
                       <div className="grid gap-3">
                         {group.items.map(
-                          ({
-                            cartridge,
-                            isCustom,
-                            chapter,
-                            order,
-                            skills,
-                            badge,
-                          }) => {
-                            const isActive =
-                              cartridge.manifest.id === activeCartridgeId;
-                            const isEditing =
-                              editingCartridgeId === cartridge.manifest.id;
+                          ({ module: mod, chapter, order, skills, badge }) => {
+                            const isActive = mod.id === activeCartridgeId;
+                            const isEditing = editingCartridgeId === mod.id;
                             const hasOverride = Boolean(
-                              curriculumOverrides[cartridge.manifest.id]
+                              curriculumOverrides[mod.id]
                             );
 
                             return (
                               <div
-                                key={cartridge.manifest.id}
+                                key={mod.id}
                                 className={`rounded-2xl border-2 p-4 transition-colors space-y-3 ${
                                   isActive
                                     ? "border-indigo-400 bg-indigo-50/40"
@@ -486,7 +808,7 @@ export function ModuleLibraryModal({
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <div className="flex items-start gap-3 min-w-[220px] flex-1">
                                     <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-amber-100 text-2xl">
-                                      {cartridge.manifest.icon}
+                                      {mod.icon}
                                     </div>
                                     <div className="space-y-1">
                                       <div className="flex flex-wrap items-center gap-2">
@@ -494,19 +816,28 @@ export function ModuleLibraryModal({
                                           #{order}
                                         </span>
                                         <h4 className="text-sm font-black text-slate-800">
-                                          {cartridge.manifest.title}
+                                          {mod.title}
                                         </h4>
-                                        <span
-                                          className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${
-                                            isCustom
-                                              ? "bg-emerald-100 text-emerald-800"
-                                              : "bg-slate-100 text-slate-600"
-                                          }`}
-                                        >
-                                          {isCustom ? "Installed" : "Built-in"}
-                                        </span>
+                                        {mod.isLocalDraft ? (
+                                          <span
+                                            title={
+                                              mod.hasPublishedVersion
+                                                ? "Local draft overrides the published version in this browser"
+                                                : "Saved only in this browser's Local Draft Sandbox"
+                                            }
+                                            className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black uppercase text-amber-950"
+                                          >
+                                            Local Draft
+                                          </span>
+                                        ) : (
+                                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black uppercase text-slate-600">
+                                            {mod.source === "published"
+                                              ? "Published"
+                                              : "Built-in"}
+                                          </span>
+                                        )}
                                         <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
-                                          {cartridge.manifest.gradeLevel}
+                                          {mod.gradeLevel}
                                         </span>
                                         {badge === "mastered" && (
                                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
@@ -525,7 +856,7 @@ export function ModuleLibraryModal({
                                         )}
                                       </div>
                                       <p className="text-xs font-semibold text-slate-500">
-                                        {cartridge.manifest.description}
+                                        {mod.description}
                                       </p>
                                       {skills.length > 0 && (
                                         <div className="flex flex-wrap gap-1 pt-0.5">
@@ -549,9 +880,7 @@ export function ModuleLibraryModal({
                                         if (isEditing) {
                                           setEditingCartridgeId(null);
                                         } else {
-                                          setEditingCartridgeId(
-                                            cartridge.manifest.id
-                                          );
+                                          setEditingCartridgeId(mod.id);
                                           setEditChapter(chapter);
                                           setEditOrder(String(order));
                                           setEditSkills(skills.join(", "));
@@ -569,9 +898,7 @@ export function ModuleLibraryModal({
                                     </button>
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        downloadCartridgeFile(cartridge)
-                                      }
+                                      onClick={() => handleExportModule(mod)}
                                       title="Export .tutor.json to remix externally"
                                       className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-black text-slate-600 hover:bg-slate-50 cursor-pointer"
                                     >
@@ -579,17 +906,19 @@ export function ModuleLibraryModal({
                                       Export
                                     </button>
 
-                                    {isCustom && (
+                                    {mod.isLocalDraft && (
                                       <button
                                         type="button"
                                         onClick={() => {
                                           const updated =
-                                            uninstallCustomCartridge(
-                                              cartridge.manifest.id
-                                            );
+                                            uninstallCustomCartridge(mod.id);
                                           onCustomCartridgesChange(updated);
                                         }}
-                                        title="Remove installed module"
+                                        title={
+                                          mod.hasPublishedVersion
+                                            ? "Discard local draft & revert to published"
+                                            : "Remove local draft"
+                                        }
                                         className="flex items-center justify-center rounded-xl border border-rose-200 bg-rose-50 p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
                                       >
                                         <Trash2 className="h-3.5 w-3.5" />
@@ -598,18 +927,22 @@ export function ModuleLibraryModal({
 
                                     <button
                                       type="button"
-                                      onClick={() => {
-                                        onSelectCartridge(cartridge);
-                                        onClose();
-                                      }}
-                                      className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black cursor-pointer ${
+                                      disabled={launchingModuleId !== null}
+                                      onClick={() =>
+                                        handleLaunchModule(mod.id, null)
+                                      }
+                                      className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black disabled:opacity-50 cursor-pointer ${
                                         isActive
                                           ? "bg-indigo-600 text-white"
                                           : "tactile-btn-primary text-white"
                                       }`}
                                     >
                                       <Play className="h-3.5 w-3.5" />
-                                      {isActive ? "Playing" : "Launch"}
+                                      {launchingModuleId === mod.id
+                                        ? "Loading..."
+                                        : isActive
+                                          ? "Playing"
+                                          : "Launch"}
                                     </button>
                                   </div>
                                 </div>
@@ -662,9 +995,7 @@ export function ModuleLibraryModal({
                                           type="button"
                                           onClick={() => {
                                             onOverridesChange(
-                                              clearCurriculumOverride(
-                                                cartridge.manifest.id
-                                              )
+                                              clearCurriculumOverride(mod.id)
                                             );
                                             setEditingCartridgeId(null);
                                           }}
@@ -678,8 +1009,7 @@ export function ModuleLibraryModal({
                                         onClick={() => {
                                           onOverridesChange(
                                             saveCurriculumOverride({
-                                              cartridgeId:
-                                                cartridge.manifest.id,
+                                              cartridgeId: mod.id,
                                               chapter: editChapter,
                                               order: Number(editOrder) || 1,
                                               skills: editSkills
@@ -732,7 +1062,9 @@ function CreatorCheatSheet({
             3-Step Module Authoring Workflow
           </h3>
           <p className="text-xs font-semibold text-indigo-800/85 leading-relaxed">
-            Copy our Builder Prompt, tell Gemini/Claude/ChatGPT the grade, theme, and fraction goal you want, then paste or upload the JSON in the Installed Modules tab.
+            Copy our Builder Prompt, tell Gemini/Claude/ChatGPT the grade, theme,
+            and skill goal you want, then paste or upload the JSON in the Modules
+            &amp; Draft Sandbox tab.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -758,15 +1090,15 @@ function CreatorCheatSheet({
             onClick={onGoToImport}
             className="rounded-xl border border-indigo-200 bg-white px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-50 cursor-pointer"
           >
-            Go to Import &rarr;
+            Go to Draft Sandbox &rarr;
           </button>
         </div>
       </div>
 
-      {/* 3 Visual Game Boards */}
+      {/* 3 Core Visual Game Boards Summary */}
       <div className="space-y-2.5">
         <h3 className="text-xs font-black uppercase tracking-wider text-slate-400">
-          1. The 3 Visual Game Boards (Primitives)
+          1. Example Visual Game Boards (7 Universal Primitives Supported)
         </h3>
         <div className="grid gap-3 md:grid-cols-3">
           <div className="rounded-2xl border-2 border-[#E7E2D8] bg-[#FCFBF8] p-3.5 space-y-1.5">
@@ -774,10 +1106,12 @@ function CreatorCheatSheet({
               🍊 RADIAL_SORTING_TABLE
             </div>
             <p className="text-[11px] font-semibold text-slate-600 leading-relaxed">
-              Circular slices (1/2, 1/3, 1/4, 1/6, 1/8) dragged onto 1–4 plates. Reskins to citrus, pizza, or pie.
+              Circular slices (1/2, 1/3, 1/4, 1/6, 1/8) dragged onto 1–4 plates.
+              Reskins to citrus, pizza, or pie.
             </p>
             <div className="text-[10px] font-mono text-slate-400 pt-1">
-              Goals: EXACT_CONTAINER_COUNTS, EQUAL_CONTAINER_SUMS, TARGET_CONTAINER_SUM
+              Goals: EXACT_CONTAINER_COUNTS, EQUAL_CONTAINER_SUMS,
+              TARGET_CONTAINER_SUM
             </div>
           </div>
 
@@ -786,7 +1120,8 @@ function CreatorCheatSheet({
               🥋 FRACTION_BAR_SLICER
             </div>
             <p className="text-[11px] font-semibold text-slate-600 leading-relaxed">
-              Two horizontal bars or liquid bowls with alignment lasers that students slice to match denominators.
+              Two horizontal bars or liquid bowls with alignment lasers that
+              students slice to match denominators.
             </p>
             <div className="text-[10px] font-mono text-slate-400 pt-1">
               Goals: CONCEPTUAL_CHECK_ONLY, BARS_ALIGNED
@@ -798,7 +1133,8 @@ function CreatorCheatSheet({
               🤖 BOSS_ERROR_WHITEBOARD
             </div>
             <p className="text-[11px] font-semibold text-slate-600 leading-relaxed">
-              A character whiteboard showing a classic fraction glitch (like 1/3 + 1/6 = 2/9) for the student to debug and teach back.
+              A character whiteboard showing a classic fraction or concept
+              glitch for the student to debug and teach back.
             </p>
             <div className="text-[10px] font-mono text-slate-400 pt-1">
               Goal: ERROR_WHITEBOARD_FIXED
@@ -814,11 +1150,25 @@ function CreatorCheatSheet({
             2. Director&apos;s Playbook (Per Stage)
           </h4>
           <ul className="space-y-1.5 text-xs font-semibold text-slate-600">
-            <li>• <strong>Hook &amp; Analogy:</strong> Physical metaphor for the puzzle.</li>
-            <li>• <strong>Tone &amp; Pacing:</strong> How Coach Mia paces this stage.</li>
-            <li>• <strong>Never Do List:</strong> Banned jargon or spoilers.</li>
-            <li>• <strong>Mastery Vibe:</strong> What true understanding sounds like when she explains why.</li>
-            <li>• <strong>Trap Cards:</strong> Plain-English mistakes + Socratic moves.</li>
+            <li>
+              • <strong>Hook &amp; Analogy:</strong> Physical metaphor for the
+              puzzle.
+            </li>
+            <li>
+              • <strong>Tone &amp; Pacing:</strong> How Coach Mia paces this
+              stage.
+            </li>
+            <li>
+              • <strong>Never Do List:</strong> Banned jargon or spoilers.
+            </li>
+            <li>
+              • <strong>Mastery Vibe:</strong> What true understanding sounds
+              like when she explains why.
+            </li>
+            <li>
+              • <strong>Trap Cards:</strong> Plain-English mistakes + Socratic
+              moves.
+            </li>
           </ul>
         </div>
 
@@ -828,10 +1178,23 @@ function CreatorCheatSheet({
             3. Automatic Import Safety Checks
           </h4>
           <ul className="space-y-1.5 text-xs font-semibold text-emerald-900/80">
-            <li>• <strong>Equal Split Check:</strong> Verifies <code>initialPieces</code> can actually divide evenly across plates.</li>
-            <li>• <strong>Target Reachability:</strong> Ensures recipe sums are mathematically possible.</li>
-            <li>• <strong>Bar Subdivision Check:</strong> Confirms both bars can slice into <code>targetCommonDenominator</code>.</li>
-            <li>• <strong>Scaffold Safety:</strong> Blocks mismatched denominator animations on import.</li>
+            <li>
+              • <strong>Equal Split Check:</strong> Verifies{" "}
+              <code>initialPieces</code> can actually divide evenly across
+              plates.
+            </li>
+            <li>
+              • <strong>Target Reachability:</strong> Ensures recipe sums are
+              mathematically possible.
+            </li>
+            <li>
+              • <strong>Bar Subdivision Check:</strong> Confirms both bars can
+              slice into <code>targetCommonDenominator</code>.
+            </li>
+            <li>
+              • <strong>Scaffold Safety:</strong> Blocks mismatched denominator
+              animations on import.
+            </li>
           </ul>
         </div>
       </div>

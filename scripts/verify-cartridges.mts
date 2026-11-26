@@ -19,6 +19,23 @@ import {
   evaluateDataDrivenScriptedTurn,
   evaluateIntroScriptedFallback,
 } from "../src/lib/cartridge/scriptedFallback";
+import {
+  isSafePdfUrl,
+  parseTrackCatalogIndex,
+  parseTrackSpec,
+  TrackCatalogIndex,
+} from "../src/lib/cartridge/trackSchema";
+import {
+  computeTrackProgress,
+  mergeCatalogAndDraftModules,
+  resolveModulePriority,
+} from "../src/lib/cartridge/trackRepository";
+import {
+  createDefaultSeedProfiles,
+  getNextUncompletedModuleId,
+  getResumeStageNumber,
+  ModuleProgressSchema,
+} from "../src/lib/profile/profileStore";
 
 const ROOT = process.cwd();
 
@@ -1138,6 +1155,241 @@ test("Phase 8A: HUMAN_VIDEO checkpoints and stage videoPeekSec bounds validate c
     )
   );
   assert.equal(badPeekRes.success, false);
+});
+
+// ---------------------------------------------------------------------------
+// Phase 9: Learning Tracks, public/content/ Catalog, PDF Safety & Draft Precedence
+// ---------------------------------------------------------------------------
+test("Phase 9: Strict PDF URL validation (/content/.../*.pdf & https:// only)", () => {
+  assert.equal(
+    isSafePdfUrl("/content/tracks/fraction-foundations/pdfs/fraction-field-guide.pdf"),
+    true
+  );
+  assert.equal(isSafePdfUrl("https://cdn.example.org/guides/sprint-1.pdf"), true);
+
+  assert.equal(isSafePdfUrl("http://insecure.example.org/guide.pdf"), false);
+  assert.equal(isSafePdfUrl("javascript:alert(1)"), false);
+  assert.equal(isSafePdfUrl("data:application/pdf;base64,JVBERi0="), false);
+  assert.equal(isSafePdfUrl("/content/../../etc/passwd.pdf"), false);
+  assert.equal(isSafePdfUrl("/content/tracks/not-a-pdf.txt"), false);
+  assert.equal(isSafePdfUrl("/samples/guide.pdf"), false);
+});
+
+test("Phase 9: public/content/catalog.json, Tracks, PDFs, and No Orphan Modules", () => {
+  const catalogRaw = loadJson("public/content/catalog.json");
+  const parsedCatalog = parseTrackCatalogIndex(catalogRaw);
+  assert.equal(
+    parsedCatalog.success,
+    true,
+    parsedCatalog.success ? "" : parsedCatalog.errors.join("; ")
+  );
+  const catalog = (parsedCatalog as { success: true; data: TrackCatalogIndex }).data;
+  assert.ok(catalog.tracks.length >= 1, "Expected at least 1 launch Track");
+
+  // Every indexed moduleSummary resolves on disk, parses cleanly, and matches id
+  const indexedModulePaths = new Set<string>();
+  for (const mod of catalog.moduleSummaries) {
+    const diskRel = path.join("public", mod.path.replace(/^\/+/, ""));
+    assert.ok(fs.existsSync(path.join(ROOT, diskRel)), `Missing module file on disk: ${diskRel}`);
+    indexedModulePaths.add(path.basename(diskRel));
+
+    const parsedMod = parseCartridge(loadJson(diskRel));
+    assert.equal(
+      parsedMod.success,
+      true,
+      `${diskRel} failed validation: ${parsedMod.success ? "" : parsedMod.errors.join("; ")}`
+    );
+    const cartridge = (parsedMod as { success: true; data: TutorCartridge }).data;
+    assert.equal(
+      cartridge.manifest.id,
+      mod.id,
+      `Catalog summary id "${mod.id}" does not match manifest.id "${cartridge.manifest.id}"`
+    );
+  }
+
+  // No Orphan Modules guardrail: every .tutor.json in public/content/modules/ must be indexed
+  const modulesDir = path.join(ROOT, "public/content/modules");
+  const diskModuleFiles = fs
+    .readdirSync(modulesDir)
+    .filter((f) => f.endsWith(".tutor.json"));
+  for (const file of diskModuleFiles) {
+    assert.ok(
+      indexedModulePaths.has(file),
+      `Orphan module detected in public/content/modules/${file} — add it to public/content/catalog.json`
+    );
+  }
+
+  // Every Track parses and all local /content/.../*.pdf files exist & are real PDFs
+  for (const track of catalog.tracks) {
+    const trackCheck = parseTrackSpec(track);
+    assert.equal(trackCheck.success, true);
+    for (const pdf of track.pdfs) {
+      if (pdf.url.startsWith("/content/")) {
+        const pdfDiskPath = path.join(ROOT, "public", pdf.url.replace(/^\/+/, ""));
+        assert.ok(fs.existsSync(pdfDiskPath), `Missing Track PDF on disk: ${pdfDiskPath}`);
+        const header = fs.readFileSync(pdfDiskPath).subarray(0, 5).toString("utf8");
+        assert.equal(header, "%PDF-", `Invalid PDF header in ${pdfDiskPath}`);
+      }
+    }
+  }
+});
+
+test("Phase 9: Local Draft Sandbox overrides published modules & Track progress computes next step", () => {
+  const catalog = (
+    parseTrackCatalogIndex(loadJson("public/content/catalog.json")) as {
+      success: true;
+      data: TrackCatalogIndex;
+    }
+  ).data;
+
+  const publishedPizza = (
+    parseCartridge(
+      loadJson("public/content/modules/pizza-party-fractions.tutor.json")
+    ) as { success: true; data: TutorCartridge }
+  ).data;
+
+  const draftPizza: TutorCartridge = {
+    ...publishedPizza,
+    manifest: {
+      ...publishedPizza.manifest,
+      title: "Pizza Party (Edited Local Draft)",
+    },
+  };
+
+  const merged = mergeCatalogAndDraftModules(catalog, [draftPizza]);
+  const pizzaSummary = merged.find((m) => m.id === "pizza-party-fractions");
+  assert.ok(pizzaSummary);
+  assert.equal(pizzaSummary.isLocalDraft, true);
+  assert.equal(pizzaSummary.hasPublishedVersion, true);
+  assert.equal(pizzaSummary.title, "Pizza Party (Edited Local Draft)");
+
+  const resolved = resolveModulePriority(
+    "pizza-party-fractions",
+    [draftPizza],
+    [],
+    publishedPizza
+  );
+  assert.equal(resolved?.manifest.title, "Pizza Party (Edited Local Draft)");
+
+  const progress = computeTrackProgress(catalog.tracks[0], merged);
+  assert.equal(progress.totalCount, catalog.tracks[0].moduleIds.length);
+  assert.equal(progress.nextModuleId, catalog.tracks[0].moduleIds[0]);
+});
+
+test("Phase 9.5: completedStageIds backward compatibility, smart resume & skip-safe completion", () => {
+  const catalog = (
+    parseTrackCatalogIndex(loadJson("public/content/catalog.json")) as {
+      success: true;
+      data: TrackCatalogIndex;
+    }
+  ).data;
+  const oranges = (
+    parseCartridge(loadJson("public/content/modules/oranges.tutor.json")) as {
+      success: true;
+      data: TutorCartridge;
+    }
+  ).data;
+  const track = catalog.tracks[0];
+  const baseProfile = createDefaultSeedProfiles()[0];
+
+  // Backward-compatible legacy progress without completedStageIds
+  const legacyParsed = ModuleProgressSchema.parse({
+    cartridgeId: "oranges",
+    highestStageReached: 2,
+    completed: false,
+    cleanCompletion: false,
+    lastPlayedAt: new Date().toISOString(),
+  });
+  assert.deepEqual(legacyParsed.completedStageIds, []);
+
+  // Untouched profile resumes at Step 1, Stage 1
+  const untouchedTrack = getNextUncompletedModuleId(track, baseProfile);
+  assert.equal(untouchedTrack.moduleId, track.moduleIds[0]);
+  assert.equal(untouchedTrack.isComplete, false);
+  assert.equal(getResumeStageNumber(oranges, baseProfile), oranges.stages[0].stageNumber);
+
+  // Stage 1 done -> resumes directly at Stage 2
+  const stage1DoneProfile = {
+    ...baseProfile,
+    moduleProgress: {
+      oranges: {
+        cartridgeId: "oranges",
+        highestStageReached: 2,
+        completedStageIds: [oranges.stages[0].id],
+        completed: false,
+        cleanCompletion: false,
+        lastPlayedAt: new Date().toISOString(),
+      },
+    },
+  };
+  assert.equal(
+    getResumeStageNumber(oranges, stage1DoneProfile),
+    oranges.stages[1].stageNumber
+  );
+
+  // Stage 1 skipped & Stage 2 done -> resumes at Stage 1 (first uncompleted)
+  const skippedStage1Profile = {
+    ...baseProfile,
+    moduleProgress: {
+      oranges: {
+        cartridgeId: "oranges",
+        highestStageReached: 3,
+        completedStageIds: [oranges.stages[1].id],
+        completed: false,
+        cleanCompletion: false,
+        lastPlayedAt: new Date().toISOString(),
+      },
+    },
+  };
+  assert.equal(
+    getResumeStageNumber(oranges, skippedStage1Profile),
+    oranges.stages[0].stageNumber
+  );
+
+  // Step 1 completed -> Track resumes at Step 2
+  const step1DoneProfile = {
+    ...baseProfile,
+    moduleProgress: {
+      [track.moduleIds[0]]: {
+        cartridgeId: track.moduleIds[0],
+        highestStageReached: 3,
+        completedStageIds: oranges.stages.map((s) => s.id),
+        completed: true,
+        cleanCompletion: true,
+        lastPlayedAt: new Date().toISOString(),
+      },
+    },
+  };
+  const step2Resume = getNextUncompletedModuleId(track, step1DoneProfile);
+  assert.equal(step2Resume.moduleId, track.moduleIds[1]);
+  assert.equal(step2Resume.stepIndex, 1);
+  assert.equal(step2Resume.completedCount, 1);
+  assert.equal(step2Resume.isComplete, false);
+
+  // Completed module clicked for Redo starts back at Stage 1
+  assert.equal(
+    getResumeStageNumber(oranges, step1DoneProfile),
+    oranges.stages[0].stageNumber
+  );
+
+  // All Track steps completed -> isComplete true & Redo points to Step 1
+  const allDoneProgress: Record<string, typeof legacyParsed> = {};
+  for (const id of track.moduleIds) {
+    allDoneProgress[id] = {
+      cartridgeId: id,
+      highestStageReached: 3,
+      completedStageIds: [],
+      completed: true,
+      cleanCompletion: true,
+      lastPlayedAt: new Date().toISOString(),
+    };
+  }
+  const fullTrack = getNextUncompletedModuleId(track, {
+    ...baseProfile,
+    moduleProgress: allDoneProgress,
+  });
+  assert.equal(fullTrack.isComplete, true);
+  assert.equal(fullTrack.moduleId, track.moduleIds[0]);
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

@@ -217,3 +217,29 @@ Modules may optionally include a top-level `introLesson` discriminated union (`t
 - **Host View & Audio State Machine (`src/app/page.tsx` & `TutorDock.tsx`):**
   - Uses `activeView: "INTRO" | "STAGE"` toggled via the `0 Intro` stepper pill, preserving `stageNumber`, `primitiveState`, `messages`, circuit-breaker refs, `stageSpeechRef`, and `stageCoachNoteRef` across mid-exercise review.
   - Guards TTS `onEnded` auto-advance with `speechEpochRef` against `speechSynthesis.cancel()` races, catches `NotAllowedError` cleanly into a `▶ Play Lesson` state, pre-fetches Beat `N+1` audio (`audioCacheRef` LRU 50), syncs intra-beat animation reveals to `audioProgress` (or a ~2.4s reveal when `Voice Silenced`), and hides Mic/Text/Check/Help controls during Stage 0.
+
+---
+
+## 6. Learning Tracks, `public/content/` Catalog & `TrackCatalogRepository` (Phase 9)
+
+To launch shared multi-module learning bundles without a database, auth layer, or `localStorage` quota exhaustion, **Content Assets** (shared across all visitors) are separated from **Per-User Learner State** (stored in `localStorage` for MVP).
+
+### 6.1 Static Asset Layout (`public/content/`) & Lazy Fetching
+Published Tracks, shared `.tutor.json` modules, and `.pdf` attachments live under `public/content/`:
+- `public/content/catalog.json` — Lightweight index listing all published Tracks (metadata, `moduleIds[]`, `pdfs[]`) and catalog module summaries so the landing/library screen loads quickly without downloading every module JSON upfront.
+- `public/content/modules/<moduleId>.tutor.json` — Shared module pool; a single module can be referenced by multiple Tracks without duplicating stage JSON.
+- `public/content/tracks/<trackId>/pdfs/*.pdf` — Repo-hosted printable PDFs (Field Guides, scratchpad grids, worksheets, parent keys). Larger PDFs may alternatively point to safe `https://` URLs.
+
+### 6.2 `TrackCatalogRepository` + Local Draft Sandbox
+All Track and Module loading goes through a repository abstraction (`src/lib/cartridge/trackRepository.ts`):
+- **`listTracks()` / `getTrack(trackId)`:** Reads the published catalog index from `/content/catalog.json` (with graceful static fallback for core built-in modules during offline/initial hydration).
+- **`getModule(moduleId)`:** Resolves from the **Local Draft Sandbox** (`localStorage` `wondermath_custom_cartridges_v1`) first (allowing the sole creator to paste-import and playtest `.tutor.json` drafts locally before committing), or lazy-fetches `/content/modules/<moduleId>.tutor.json` and validates it via `parseCartridge()` with an in-memory cache.
+- **`listAllModules()` / Sandbox Sync:** Exposes published modules alongside local draft cartridges so existing `ModuleLibraryModal` import/playtest workflows keep working seamlessly.
+- **Post-MVP Backend Seam:** Swapping `TrackCatalogRepository` from static `public/content/` fetches to a remote API (Postgres + R2/Blob/Supabase Storage) requires zero changes to the Track player, stage runtime, or referee.
+
+### 6.3 `TrackSpec` Schema (`schemaVersion: "1.0"`)
+- `format`: `"skill-sprint"` for MVP (extensible later to `"big-idea" | "book-companion" | "skill-tree" | "full-course"`).
+- `manifest`: `id`, `title`, `subtitle?`, `description`, `icon`, `gradeLevel`, `subject`, `estimatedMinutes?`, `tags[]`.
+- `moduleIds`: Ordered `string[]` referencing modules in the shared pool (`1..N` modules).
+- `pdfs`: Array of `{ id, title, description?, url, category? }` where `url` is validated by Zod to allow either repo-relative `/content/...` `.pdf` paths or safe `https://` URLs (rejecting `javascript:`, `data:`, and malformed URLs).
+- **Deferred Post-MVP Extensions:** Hybrid step types (`PAPER_CHECKPOINT`), retention gates (`1-Minute Warm-Up` pools, `Synthesis Boss` step roles), and branching `Skill Tree` prerequisites will extend `TrackSpec` in future phases without breaking `moduleIds[]` compatibility.

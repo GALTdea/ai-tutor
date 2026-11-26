@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { StageSpec, TutorCartridge } from "@/lib/cartridge/schema";
+import type { TrackSpec } from "@/lib/cartridge/trackSchema";
 
 const PROFILES_STORAGE_KEY = "wondermath_child_profiles_v1";
 const ACTIVE_PROFILE_STORAGE_KEY = "wondermath_active_profile_v1";
@@ -24,6 +25,7 @@ export type ActiveDeficit = z.infer<typeof ActiveDeficitSchema>;
 export const ModuleProgressSchema = z.object({
   cartridgeId: z.string().min(1),
   highestStageReached: z.number().int().min(1).default(1),
+  completedStageIds: z.array(z.string()).default([]),
   completed: z.boolean().default(false),
   cleanCompletion: z.boolean().default(false),
   lastPlayedAt: z.string().min(1),
@@ -358,10 +360,20 @@ export function recordStageProgress(
       : Math.min(completedStageNumber + 1, cartridge.stages.length)
   );
 
+  const completedStageObj = cartridge.stages.find(
+    (s) => s.stageNumber === completedStageNumber
+  );
+  const prevCompletedStages = prevProgress?.completedStageIds || [];
+  const nextCompletedStages =
+    completedStageObj && !prevCompletedStages.includes(completedStageObj.id)
+      ? [...prevCompletedStages, completedStageObj.id]
+      : prevCompletedStages;
+
   const cleanNow = isFinalStageMastered && !hadThreeStrikesInModule;
   const nextProgress: ModuleProgress = {
     cartridgeId: cid,
     highestStageReached: nextHighest,
+    completedStageIds: nextCompletedStages,
     completed: Boolean(prevProgress?.completed || isFinalStageMastered),
     cleanCompletion: Boolean(prevProgress?.cleanCompletion || cleanNow),
     lastPlayedAt: now,
@@ -443,7 +455,7 @@ export type ModuleLearningBadge = "mastered" | "review" | "in_progress" | "new";
 
 export function getModuleLearningStatus(
   profile: ChildProfile | undefined,
-  cartridge: TutorCartridge
+  cartridge: { manifest: { id: string; skills?: string[] } }
 ): ModuleLearningBadge {
   if (!profile) return "new";
   const cid = cartridge.manifest.id;
@@ -464,4 +476,60 @@ export function getModuleLearningStatus(
     return "mastered";
   }
   return "new";
+}
+
+export function getNextUncompletedModuleId(
+  track: TrackSpec,
+  profile?: ChildProfile
+): {
+  moduleId: string;
+  stepIndex: number;
+  isComplete: boolean;
+  completedCount: number;
+} {
+  const ids = track.moduleIds;
+  let completedCount = 0;
+  let firstUncompletedIdx = -1;
+
+  ids.forEach((id, idx) => {
+    const isDone = Boolean(profile?.moduleProgress[id]?.completed);
+    if (isDone) {
+      completedCount += 1;
+    } else if (firstUncompletedIdx === -1) {
+      firstUncompletedIdx = idx;
+    }
+  });
+
+  if (firstUncompletedIdx === -1) {
+    return {
+      moduleId: ids[0],
+      stepIndex: 0,
+      isComplete: ids.length > 0 && completedCount === ids.length,
+      completedCount,
+    };
+  }
+
+  return {
+    moduleId: ids[firstUncompletedIdx],
+    stepIndex: firstUncompletedIdx,
+    isComplete: false,
+    completedCount,
+  };
+}
+
+export function getResumeStageNumber(
+  cartridge: TutorCartridge,
+  profile?: ChildProfile
+): number {
+  const firstStageNum = cartridge.stages[0]?.stageNumber ?? 1;
+  if (!profile) return firstStageNum;
+
+  const progress = profile.moduleProgress[cartridge.manifest.id];
+  if (!progress || progress.completed) {
+    return firstStageNum;
+  }
+
+  const doneSet = new Set(progress.completedStageIds || []);
+  const firstUncompleted = cartridge.stages.find((s) => !doneSet.has(s.id));
+  return firstUncompleted ? firstUncompleted.stageNumber : firstStageNum;
 }

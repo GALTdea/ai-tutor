@@ -1,0 +1,76 @@
+{
+  "schemaVersion": "1.0",
+  "updatedAt": "2026-11-25T00:00:00.000Z",
+  "tracks": [
+    {
+      "schemaVersion": "1.0",
+      "format": "skill-sprint",
+      "manifest": {
+        "id": "fraction-foundations-sprint",
+        "title": "Fraction Foundations Sprint",
+        "subtitle": "Like Terms, Equivalence & Unlike Denominators",
+        "description": "A 3-lesson Skill Sprint that takes learners from sorting equal-sized slices to aligning unlike denominators with visual bars and error debugging.",
+        "icon": "🍊",
+        "gradeLevel": "4th-5th Grade",
+        "subject": "Math > Fractions",
+        "estimatedMinutes": 45,
+        "tags": ["fractions", "equivalence", "unlike-denominators", "skill-sprint"]
+      },
+      "moduleIds": [
+        "oranges",
+        "bars",
+        "pizza-party-fractions"
+      ],
+      "pdfs": [
+        {
+          "id": "fraction-field-guide",
+          "title": "Fraction Foundations Field Guide",
+          "description": "1-page printable fraction comparison strips, snack-plate workspace, and key reminder notes.",
+          "url": "/content/tracks/fraction-foundations/pdfs/fraction-field-guide.pdf",
+          "category": "field-guide"
+        }
+      ]
+    }
+  ],
+  "moduleSummaries": [
+    {
+      "id": "oranges",
+      "title": "Fraction Chef: Orange Slices",
+      "subtitle": "Like Terms, Equivalence & Unlike Denominators",
+      "description": "Sort halves and quarters, share snacks fairly between Gianna and Giuliana, and blend Nani's 3/4 orange smoothie.",
+      "icon": "🍊",
+      "gradeLevel": "5th Grade",
+      "subject": "Math > Fractions",
+      "chapter": "Chapter 1: Fraction Foundations",
+      "order": 1,
+      "skills": ["like-denominators", "visual-equivalence", "unlike-denominators"],
+      "path": "/content/modules/oranges.tutor.json"
+    },
+    {
+      "id": "bars",
+      "title": "Fraction Studio: Slice & Align",
+      "subtitle": "Adding Fractions with Unlike Denominators",
+      "description": "Discover why slices must match size on the Jiu-Jitsu mat, align Choco's water bowls to sixths, and debug Math Bot's glitch!",
+      "icon": "🥋",
+      "gradeLevel": "5th Grade",
+      "subject": "Math > Fractions",
+      "chapter": "Chapter 1: Fraction Foundations",
+      "order": 2,
+      "skills": ["unlike-denominators", "equivalent-bars", "error-analysis"],
+      "path": "/content/modules/bars.tutor.json"
+    },
+    {
+      "id": "pizza-party-fractions",
+      "title": "Pizza Party: Fraction Chefs",
+      "subtitle": "Equivalent Slices & Fair Orders",
+      "description": "Sort half and quarter pizza slices, split a fair dinner order between Leo and Maya, and bake a 3/4 family pan pizza!",
+      "icon": "🍕",
+      "gradeLevel": "4th-5th Grade",
+      "subject": "Math > Fractions",
+      "chapter": "Chapter 1: Fraction Foundations",
+      "order": 3,
+      "skills": ["like-denominators", "visual-equivalence", "unlike-denominators"],
+      "path": "/content/modules/pizza-party-fractions.tutor.json"
+    }
+  ]
+}

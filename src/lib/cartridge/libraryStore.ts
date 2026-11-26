@@ -33,8 +33,10 @@ function persistCustomCartridges(cartridges: TutorCartridge[]): void {
 }
 
 /**
- * Validates raw JSON (string or parsed object) against TutorCartridgeSchema,
- * protects built-in cartridge IDs from accidental overwrite, and saves to localStorage.
+ * Validates raw JSON (string or parsed object) against TutorCartridgeSchema
+ * and saves to the localStorage Local Draft Sandbox.
+ * Drafts keep their exact manifest.id so they override published/built-in modules locally
+ * until discarded or committed to public/content/.
  */
 export function installCustomCartridge(
   rawInput: string | unknown
@@ -43,7 +45,7 @@ export function installCustomCartridge(
       success: true;
       cartridge: TutorCartridge;
       customCartridges: TutorCartridge[];
-      renamedFromId?: string;
+      overrodeBuiltInId?: string;
     }
   | { success: false; errors: string[] } {
   let parsedJson: unknown = rawInput;
@@ -65,22 +67,11 @@ export function installCustomCartridge(
     return { success: false, errors: validation.errors };
   }
 
-  let cartridge = validation.data;
-  let renamedFromId: string | undefined;
-
+  const cartridge = validation.data;
   const builtInIds = new Set(BUILT_IN_CARTRIDGES.map((c) => c.manifest.id));
-  if (builtInIds.has(cartridge.manifest.id)) {
-    renamedFromId = cartridge.manifest.id;
-    const suffix = Date.now().toString(36).slice(-4);
-    cartridge = {
-      ...cartridge,
-      manifest: {
-        ...cartridge.manifest,
-        id: `${cartridge.manifest.id}-custom-${suffix}`,
-        forkedFrom: cartridge.manifest.forkedFrom ?? renamedFromId,
-      },
-    };
-  }
+  const overrodeBuiltInId = builtInIds.has(cartridge.manifest.id)
+    ? cartridge.manifest.id
+    : undefined;
 
   const existing = loadCustomCartridges();
   const filtered = existing.filter(
@@ -93,7 +84,7 @@ export function installCustomCartridge(
     success: true,
     cartridge,
     customCartridges: updated,
-    renamedFromId,
+    overrodeBuiltInId,
   };
 }
 

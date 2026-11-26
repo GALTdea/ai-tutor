@@ -8,8 +8,8 @@
 
 | Model Tier | When to Use | Examples in This Roadmap |
 | :--- | :--- | :--- |
-| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee & circuit-breaker logic, and prompt engineering refactors. | **Phase 1A** (Completed), **Phase 3** (Director's Playbook, Circuit Breakers & Voice/UX Polish), **Phase 4** (Seed + Living Profile Engine) |
-| ⚡ **Argon / Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI views, modals, curriculum chapter organizers, and localStorage/persistence wiring once contracts are defined. | **Phase 1B & 2** (Completed), **Phase 5** (Parent Curriculum Organizer & Insights UI), **Phase 6A** (Registry UI) |
+| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee & circuit-breaker logic, and prompt engineering refactors. | **Phase 1A** (Completed), **Phase 3** (Completed), **Phase 4** (Completed), **Phase 9** (`TrackSpec` Schema & `TrackCatalogRepository` Architecture) |
+| ⚡ **Argon / Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI views, modals, curriculum/track browsers, and localStorage/persistence wiring once contracts are defined. | **Phase 1B & 2** (Completed), **Phase 5** (Completed), **Phase 9** (Track Browser & PDF Viewer UI), **Phase 6C** (Registry / Voice Adapters) |
 | 🚀 **Flash** *(Gemini Flash)* | Authoring or remixing `.tutor.json` cartridges, tweaking copy/prompts, and updating documentation. | Creating new `.tutor.json` lessons, updating docs |
 
 ---
@@ -203,3 +203,53 @@
   - [x] **Mid-Video "Pause & Predict" Checkpoints (`src/components/scenes/HumanVideoScene.tsx`):** Auto-pauses playback once per checkpoint when crossing `checkpoint.timeSec`, shows instant prediction feedback, and resumes playback smoothly on `Continue Video ▶`.
   - [x] **Stage 1+ Floating "Video Peek" PiP (`src/components/VideoPeekPip.tsx`, `src/components/TutorDock.tsx`, `src/app/page.tsx`):** Surfacing a **`▶ Peek at M:SS`** pill in `TutorDock` on hints, traps, and 3-Strike scaffolds that opens a compact 25-second floating PiP player without resetting board progress.
   - [x] **Prompt, Docs & Verification (`builderPrompt.ts`, `docs/02`, `docs/05`, `scripts/verify-cartridges.mts`):** Synced authoring docs and added Phase 8A checkpoint and `videoPeekSec` assertions to `npm run test:cartridges`.
+
+---
+
+### Phase 9: Learning Tracks MVP (`public/content/` Catalog, `TrackCatalogRepository` & PDF Attachments) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-25)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** for `TrackSpec` schema, `TrackCatalogRepository` + Draft Sandbox merge, and build-time validation; ⚡ **Argon / Hydrogen (Medium)** for Track Browser & PDF Drawer/View UI once contracts are locked.
+- **Goal:** Launch curated multi-module **Learning Tracks** (starting with the **Skill Sprint** format) with bundled printable **PDF attachments** served publicly from `public/content/` behind `TrackCatalogRepository`, while preserving the `localStorage` **Local Draft Sandbox** for playtesting external `.tutor.json` drafts.
+- **Deliverables:**
+  - [x] **1. Track Schema & Safe PDF URL Validation (`src/lib/cartridge/trackSchema.ts`):**
+    - Define `TrackSpecSchema` (`schemaVersion: "1.0"`, `format: "skill-sprint"`, `manifest`, `moduleIds[]`, `pdfs[]`) and `TrackCatalogIndexSchema` (`catalog.json`).
+    - Enforce safe PDF URL validation accepting both repo-relative `/content/...` `.pdf` paths and external `https://` URLs (rejecting `javascript:`, `data:`, and unsafe protocols).
+  - [x] **2. `TrackCatalogRepository` & Local Draft Sandbox (`src/lib/cartridge/trackRepository.ts`, `src/lib/cartridge/libraryStore.ts`, `src/lib/cartridge/curriculumStore.ts`):**
+    - Implement `listTracks()`, `getTrack(id)`, `getModule(id)`, and `listModuleSummaries()` fetching `/content/catalog.json` and lazy-loading `/content/modules/<id>.tutor.json` with in-memory caching.
+    - Merge `localStorage` (`loadCustomCartridges()`) as a **Local Draft Sandbox** with draft-first override precedence so imported `.tutor.json` drafts resolve seamlessly alongside published `public/content/` modules.
+  - [x] **3. Initial `public/content/` Launch Assets & Build-Time Validation (`public/content/**`, `scripts/verify-cartridges.mts`):**
+    - Populate `public/content/catalog.json`, mirror launch modules into `public/content/modules/`, and add the starter **Fraction Foundations Sprint** Track with a printable `.pdf` under `public/content/tracks/fraction-foundations/pdfs/`.
+    - Extend `npm run test:cartridges` to validate `catalog.json`, every `TrackSpec`, every referenced `moduleId`, assert zero orphan `.tutor.json` files in `public/content/modules/`, and verify every local `/content/...` PDF file exists on disk.
+  - [x] **4. Track Browser, Track Runner Header & Non-Destructive PDF UI (`src/components/ModuleLibraryModal.tsx`, `src/app/page.tsx`, `src/lib/profile/profileStore.ts`):**
+    - Add a **Learning Tracks** tab inside `ModuleLibraryModal` showing launch Tracks, step-by-step module progress per active profile, **Start / Continue Track** actions, and non-destructive **View PDF** (`target="_blank" rel="noopener noreferrer"`) + **Download** links.
+    - Wire active Track context and PDF quick-links in `src/app/page.tsx` so finishing a module inside a Track offers **Next in [Track Title] →**.
+
+#### Phase 9.5: Track UX, Smart Resume & Kid/Admin Separation Polish ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-25)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)**
+- **Deliverables:**
+  - [x] **Kid Workspace vs. `⚙️ Parent / Admin` Menu (`src/app/page.tsx`, `src/components/ModuleLibraryModal.tsx`):** Tucked `API Keys`, `Restart Module`, `Creator / Admin Mode` toggle, `Draft Sandbox / Import`, `How to Create a Module`, standalone quick-switchers, and footer TTS/Director telemetry behind a single `⚙️` header menu.
+  - [x] **Unmistakable Track Cockpit Header (`src/app/page.tsx`):** Auto-attached the starter Track on initial load and rendered a Track Cockpit header with Track artwork/title, segmented clickable step nodes, `Field Guide PDF` button, and nested active module + challenge pills.
+  - [x] **Decluttered Track Browser, Per-Stage Completion & Redo (`src/lib/profile/profileStore.ts`, `src/components/ModuleLibraryModal.tsx`):** Added `completedStageIds[]` persistence, green `✓` badges on completed stages and Track steps, unwrapped step titles, and clickable Redo navigation on all completed items.
+  - [x] **Smart Auto-Resume, `Skip →` Guardrail & Auto-Advance (`src/app/page.tsx`, `src/components/TutorDock.tsx`):** Implemented `getNextUncompletedModuleId()` and `getResumeStageNumber()`, added a subtle `Skip →` control (which advances to the next Track step on a final stage without falsely marking completion), and added 3.2s celebratory auto-advance with `Go Now` / `Stay & Redo` controls.
+  - [x] **Verification (`scripts/verify-cartridges.mts`):** Added unit assertions for `completedStageIds`, smart resume, and skip-safe completion.
+
+#### Phase 9.6: Layout & Visual Hierarchy Upgrade (2-Column Split Studio & Top Mission Banner) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-25)
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
+- **Deliverables:**
+  - [x] **Static Top-of-Canvas Mission Banner (`src/app/page.tsx`):** Pinned `activeStage.playbook.initialSpeech` (or `introLesson.coachPrompt`) prominently above the stage workspace (`18px–20px` semibold) so the primary challenge stays visible even as Coach Mia updates.
+  - [x] **Wide-Screen 2-Column Split Studio (`src/app/page.tsx`, `src/components/TutorDock.tsx`):** Expanded layout to `max-w-[1360px]` with a responsive `lg:grid-cols-12` split (~66% left workspace + ~34% sticky right `TutorDock` Coach Sidebar), preserving vertical stacking on screens `< 1024px`.
+  - [x] **Deduplicated `Check My Work` (`src/components/scenes/FractionSortingPlate.tsx`, `src/components/TutorDock.tsx`):** Removed the duplicate board-level Check button so `TutorDock` serves as the single consistent `Check My Work` trigger across all 7 primitives.
+- **Verification Criteria:**
+  - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
+  - Opening the app loads `catalog.json` without eagerly bundling every module; selecting a Track lazy-fetches its modules cleanly.
+  - Local `.tutor.json` drafts imported into `localStorage` remain playable via the Local Draft Sandbox without touching `public/content/`.
+  - Both repo-relative `/content/.../*.pdf` attachments and valid `https://` PDF links render safely and open/download cleanly.
+
+---
+
+### Post-MVP Roadmap (Phase 10+)
+- **Phase 10 — Hybrid & Retention Track Dynamics:** Add `PAPER_CHECKPOINT` Track steps (with Socratic / quick-check debriefs and optional post-MVP photo-snap Vision check), `Synthesis Boss` capstone step roles, and `1-Minute Warm-Up` retrieval gates between steps.
+- **Phase 11 — Additional Track Formats:** Enable *Big Idea Inquiry*, *Book Companion*, *Skill Tree* (branching prerequisites), and *Full Course* templates over the unified `TrackSpec`.
+- **Phase 12 — Multi-User Creator Studio & Cloud Storage:** Swap `TrackCatalogRepository` to a remote backend (Postgres + Cloudflare R2 / Vercel Blob / Supabase Storage + Auth) so parents/teachers can author Tracks, upload PDFs live, and publish to the community registry.
