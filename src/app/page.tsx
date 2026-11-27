@@ -74,6 +74,8 @@ import { motion, AnimatePresence } from "framer-motion";
 
 const VOICE_MUTE_STORAGE_KEY = "wondermath_voice_muted_v1";
 const ADMIN_MODE_STORAGE_KEY = "wondermath_admin_mode_v1";
+const STAGE_COACH_NUDGE =
+  "Give it a shot! Work through the board and tap Check My Work, or ask me for a hint anytime.";
 
 function applyVisualActionToBoard(
   prev: PrimitiveBoardState,
@@ -159,7 +161,7 @@ export default function Home() {
     { role: "user" | "assistant"; content: string }[]
   >([]);
   const [currentSpeech, setCurrentSpeech] = useState<string>(
-    BUILT_IN_CARTRIDGES[0].stages[0].playbook.initialSpeech
+    STAGE_COACH_NUDGE
   );
   const [coachNote, setCoachNote] = useState<string | undefined>(
     BUILT_IN_CARTRIDGES[0].stages[0].playbook.coachNote
@@ -355,9 +357,7 @@ export default function Home() {
   const hasStartedPracticeRef = useRef(
     !BUILT_IN_CARTRIDGES[0].introLesson
   );
-  const stageSpeechRef = useRef<string>(
-    BUILT_IN_CARTRIDGES[0].stages[0].playbook.initialSpeech
-  );
+  const stageSpeechRef = useRef<string>(STAGE_COACH_NUDGE);
   const stageCoachNoteRef = useRef<string | undefined>(
     BUILT_IN_CARTRIDGES[0].stages[0].playbook.coachNote
   );
@@ -476,9 +476,9 @@ export default function Home() {
           hasStartedPracticeRef.current = false;
           setActiveView("INTRO");
         } else {
-          stageSpeechRef.current = firstStage.playbook.initialSpeech;
+          stageSpeechRef.current = STAGE_COACH_NUDGE;
           stageCoachNoteRef.current = firstStage.playbook.coachNote;
-          setCurrentSpeech(firstStage.playbook.initialSpeech);
+          setCurrentSpeech(STAGE_COACH_NUDGE);
           setCoachNote(firstStage.playbook.coachNote);
         }
       }
@@ -511,7 +511,7 @@ export default function Home() {
         } else if (bootCartridge.introLesson?.type === "HUMAN_VIDEO") {
           enterHumanVideoIntro(bootCartridge);
         } else {
-          speakText(bootCartridge.stages[0].playbook.initialSpeech, {
+          speakText(STAGE_COACH_NUDGE, {
             overrideOpenai: savedOpenai,
             overrideGemini: savedGemini,
           });
@@ -1150,8 +1150,10 @@ export default function Home() {
           ) {
             return;
           }
-          const nextSpeech = nextStageObj.playbook.initialSpeech;
+          const nextSpeech = STAGE_COACH_NUDGE;
           const nextNote = nextStageObj.playbook.coachNote;
+          stageSpeechRef.current = nextSpeech;
+          stageCoachNoteRef.current = nextNote;
           setCurrentSpeech(nextSpeech);
           setCoachNote(nextNote);
           const nextMsgs = [
@@ -1842,7 +1844,7 @@ export default function Home() {
     messagesRef.current = [];
     activeViewRef.current = "STAGE";
     hasStartedPracticeRef.current = true;
-    stageSpeechRef.current = targetStage.playbook.initialSpeech;
+    stageSpeechRef.current = STAGE_COACH_NUDGE;
     stageCoachNoteRef.current = targetStage.playbook.coachNote;
 
     setActiveCartridge(cartridge);
@@ -1850,9 +1852,9 @@ export default function Home() {
     setStageNumber(targetStage.stageNumber);
     setPrimitiveState(freshState);
     setMessages([]);
-    setCurrentSpeech(targetStage.playbook.initialSpeech);
+    setCurrentSpeech(STAGE_COACH_NUDGE);
     setCoachNote(targetStage.playbook.coachNote);
-    speakText(targetStage.playbook.initialSpeech);
+    speakText(STAGE_COACH_NUDGE);
   };
 
   const playIntroBeat = (
@@ -1988,7 +1990,7 @@ export default function Home() {
     messagesRef.current = [];
     activeViewRef.current = "INTRO";
     hasStartedPracticeRef.current = false;
-    stageSpeechRef.current = firstStage.playbook.initialSpeech;
+    stageSpeechRef.current = STAGE_COACH_NUDGE;
     stageCoachNoteRef.current = firstStage.playbook.coachNote;
 
     setActiveCartridge(cartridge);
@@ -2114,11 +2116,11 @@ export default function Home() {
     if (!hasStartedPracticeRef.current) {
       hasStartedPracticeRef.current = true;
       const firstStage = activeStageRef.current;
-      stageSpeechRef.current = firstStage.playbook.initialSpeech;
+      stageSpeechRef.current = STAGE_COACH_NUDGE;
       stageCoachNoteRef.current = firstStage.playbook.coachNote;
-      setCurrentSpeech(firstStage.playbook.initialSpeech);
+      setCurrentSpeech(STAGE_COACH_NUDGE);
       setCoachNote(firstStage.playbook.coachNote);
-      speakText(firstStage.playbook.initialSpeech);
+      speakText(STAGE_COACH_NUDGE);
     } else {
       setCurrentSpeech(stageSpeechRef.current);
       setCoachNote(stageCoachNoteRef.current);
@@ -2423,7 +2425,7 @@ export default function Home() {
                   <Volume2 className="h-4 w-4 text-emerald-600" />
                 )}
                 <span className="hidden md:inline">
-                  {isVoiceMuted ? "Muted" : "Voice"}
+                  {isVoiceMuted ? "Muted" : "Sound On"}
                 </span>
               </button>
 
@@ -2930,7 +2932,6 @@ export default function Home() {
               }
               triedOptionIds={triedOptionIds}
               onSelectOption={handleSelectMasteryOption}
-              onToggleMute={handleToggleVoiceMute}
               onCheckBoard={handleCheckMyBoard}
               onHelp={handleRequestHelp}
               onMic={handleToggleMic}

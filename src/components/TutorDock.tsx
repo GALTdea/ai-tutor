@@ -8,8 +8,6 @@ import {
   RotateCcw,
   Keyboard,
   Send,
-  Volume2,
-  VolumeX,
   Sparkles,
   HelpCircle,
   ChevronLeft,
@@ -33,7 +31,6 @@ interface TutorDockProps {
   key2Ready?: boolean;
   triedOptionIds?: string[];
   onSelectOption?: (optionId: string) => void;
-  onToggleMute: () => void;
   onCheckBoard: () => void;
   onHelp: () => void;
   onMic: () => void;
@@ -74,7 +71,6 @@ export function TutorDock({
   key2Ready = false,
   triedOptionIds = [],
   onSelectOption,
-  onToggleMute,
   onCheckBoard,
   onHelp,
   onMic,
@@ -524,26 +520,6 @@ export function TutorDock({
                 </>
               )
             )}
-
-            <label className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:bg-white cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={muted}
-                onChange={onToggleMute}
-                className="h-3.5 w-3.5 accent-indigo-600 rounded cursor-pointer"
-              />
-              {muted ? (
-                <>
-                  <VolumeX className="h-3.5 w-3.5 text-rose-500" />
-                  <span className="text-rose-600 font-black">Voice Silenced</span>
-                </>
-              ) : (
-                <>
-                  <Volume2 className="h-3.5 w-3.5 text-emerald-600" />
-                  <span>Silence Voice</span>
-                </>
-              )}
-            </label>
 
             {!showInlineKeyboard && (
               <button
