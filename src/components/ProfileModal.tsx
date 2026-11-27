@@ -165,10 +165,10 @@ export function ProfileModal({
             </div>
           </div>
 
-          {/* Subtle Parent Hub Link */}
+          {/* Subtle Admin Console Link */}
           <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3">
             <span className="text-xs font-semibold text-slate-500">
-              Need to add a child or assign Learning Tracks?
+              Need to add a child, create Tracks, or manage modules?
             </span>
             <button
               type="button"
@@ -179,7 +179,7 @@ export function ProfileModal({
               className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-50 cursor-pointer"
             >
               <Shield className="h-3.5 w-3.5" />
-              Open Parent Hub &rarr;
+              Open Admin Console &rarr;
             </button>
           </div>
         </div>

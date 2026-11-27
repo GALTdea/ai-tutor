@@ -46,10 +46,10 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 6. **Voice Control & Audio Abort:**
    - The student/parent can **Mute / Silence Voice** at any time via a persistent UI toggle (entering quiet Read-Along mode).
    - Any in-flight `/api/tutor` or TTS playback must be aborted immediately when the student speaks or triggers a new turn.
-7. **Sole-Creator Launch Catalog (`public/content/` + `TrackCatalogRepository`) & No In-Browser Creator Studio in MVP:**
-   - Do **not** build an in-browser AI module/track creator studio, auth, or live admin PDF upload UI in MVP; the project author is the sole creator of launch Tracks, modules, and PDFs.
+7. **Sole-Creator Launch Catalog (`public/content/` + `TrackCatalogRepository`) & Unified Admin Console (Pre-Deployment Local Sandbox):**
+   - Do **not** build an in-browser AI module generator studio, user authentication/PIN gate, or live cloud PDF upload UI before Phase 12 deployment; the project author is the sole creator/admin of launch Tracks, modules, and PDFs.
    - Published launch Tracks, shared `.tutor.json` modules, and Track `.pdf` files live as static repo/CDN assets in `public/content/` behind a `TrackCatalogRepository` interface (lazy-loaded and build-verified).
-   - Browser `localStorage` is reserved strictly for **per-user state** (profiles, progress, mute preference) and a **Local Draft Sandbox** merged into `TrackCatalogRepository` so `.tutor.json` drafts generated externally (using [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md)) can be playtested locally before committing them to `public/content/`.
+   - Browser `localStorage` holds **per-user state** (profiles, progress, mute preference), the **Local Draft Module Sandbox** (for `.tutor.json` drafts generated externally via [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md)), and the **Local Admin Track Sandbox** (allowing the admin to create, edit, compose, reorder, and delete Tracks locally and export `catalog.json` until Phase 12 moves shared Track/Module storage and Admin Auth/Permissions to a database).
 
 ---
 

@@ -250,15 +250,30 @@
   - [x] **Parent Family Hub (`src/components/ParentHubModal.tsx`):** Added `⚙️ → Parent Family Hub` with side-by-side child cards, add/edit/reset/delete controls, per-child published Track assignment toggles, active Track selection, and step-by-step module/stage completion breakdown.
   - [x] **Kid-Friendly Switcher & Scoped Library (`src/components/ProfileModal.tsx`, `src/components/ModuleLibraryModal.tsx`, `src/app/page.tsx`):** Streamlined `ProfileModal` into a kid-safe `"Who's Learning?"` switcher, scoped `ModuleLibraryModal` to each child's assigned Tracks in kid mode, and auto-switched/resumed each child's own `activeTrackId`.
   - [x] **Verification (`scripts/verify-cartridges.mts`):** Added unit assertions for `assignedTrackIds` backward compatibility, assign/unassign helpers, per-child Track filtering, and `activeTrackId` fallback behavior.
+
+#### Phase 9.8: Unified Admin Console & Local Track Builder (`localStorage` Bridge to Shared DB) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-27)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(touches `TrackCatalogRepository` Track Sandbox merge/override/delete semantics, `TrackSpec` validation & `catalog.json` export, `profileStore` cleanup on Track delete, and a unified 3-tab Admin Console)*
+- **Goal:** Provide a unified, no-PIN pre-deployment Admin Console where the admin can inspect Learners, create/edit/delete Tracks (composing both published and standalone imported modules + PDF attachments), and inspect/manage every module's Track membership, backed by a `localStorage` Track Sandbox inside `TrackCatalogRepository` + `catalog.json` export until Phase 12 connects a shared database and Auth/Permissions.
+- **Deliverables:**
+  - [x] **1. Local Track Sandbox & `TrackCatalogRepository` Merge (`src/lib/cartridge/trackSandboxStore.ts`, `src/lib/cartridge/trackRepository.ts`):**
+    - Add `localStorage` storage (`wondermath_admin_tracks_v1`) for admin-created/edited `TrackSpec` entries and hidden/deleted published track IDs (`deletedTrackIds[]`).
+    - Merge local Track overrides/creations and deletions cleanly inside `TrackCatalogRepository.listTracks()` / `getTrack()`, annotate source status (`published`, `local_draft`, `local_override`), and add `buildExportableCatalogIndex()` generating a schema-valid `TrackCatalogIndex` snapshot.
+  - [x] **2. Unified 3-Tab Admin Console (`src/components/AdminConsoleModal.tsx`, `src/components/admin/*`, `src/app/page.tsx`):**
+    - **Tab 1 — Overview & Learners:** Preserve and refine all child management (add/edit/reset/delete child, assign/unassign both published and admin-created Tracks, set active Track, inspect step completion & struggle targets, "Open as [Child]"), plus quick admin summary stats (Tracks, Modules, Learners).
+    - **Tab 2 — Tracks (Create / Edit / Compose / Delete):** List all Tracks with step counts, PDF counts, source badge, and learner assignment counts; provide an interactive Track Builder form to create/edit a Track (`id`, `title`, `subtitle`, `description`, `icon`, `gradeLevel`, `subject`, `estimatedMinutes`, `tags`), add/remove/reorder `moduleIds[]` from the full module pool (published + local drafts), attach/remove `pdfs[]` (validated via `isSafePdfUrl`), delete local Tracks (or hide/restore published Tracks), and export `catalog.json` / individual Track JSON.
+    - **Tab 3 — Modules (Membership & Sandbox):** List all modules (published + local drafts), show **Track Membership badges** (which Tracks reference each module vs. **Standalone**), one-click **"Add to Track"** selector, import/paste/export/delete `.tutor.json` drafts, and inline Chapter/Order/Skills metadata editing.
+  - [x] **3. Verification (`scripts/verify-cartridges.mts`):**
+    - Add unit assertions for Track Sandbox merge priority (`local_override` > `published`, `deletedTrackIds` exclusion), pure Track module reorder/attach helpers, `catalog.json` export validation against `TrackCatalogIndexSchema`, and safe profile assignment cleanup when a Track is deleted.
 - **Verification Criteria:**
   - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
-  - Opening the app loads `catalog.json` without eagerly bundling every module; selecting a Track lazy-fetches its modules cleanly.
-  - Local `.tutor.json` drafts imported into `localStorage` remain playable via the Local Draft Sandbox without touching `public/content/`.
-  - Both repo-relative `/content/.../*.pdf` attachments and valid `https://` PDF links render safely and open/download cleanly.
+  - Admin can create a new Track containing a mix of published and newly imported standalone `.tutor.json` modules, assign it to a child, play through it in the Track Cockpit, edit/reorder/delete it, and export a schema-valid `catalog.json`.
+  - No PIN gate blocks the Admin Console prior to deployment; kid-facing `ProfileModal` and `ModuleLibraryModal` (when Admin Mode is OFF) remain clean and scoped to assigned Tracks.
+- **Deferred Pre-Deployment Note:** Remember to update **Phase 12** (`Postgres + Auth/RBAC + Object Storage`) so admin-created Tracks & modules persist globally for all users' families upon deployment.
 
 ---
 
 ### Post-MVP Roadmap (Phase 10+)
 - **Phase 10 — Hybrid & Retention Track Dynamics:** Add `PAPER_CHECKPOINT` Track steps (with Socratic / quick-check debriefs and optional post-MVP photo-snap Vision check), `Synthesis Boss` capstone step roles, and `1-Minute Warm-Up` retrieval gates between steps.
 - **Phase 11 — Additional Track Formats:** Enable *Big Idea Inquiry*, *Book Companion*, *Skill Tree* (branching prerequisites), and *Full Course* templates over the unified `TrackSpec`.
-- **Phase 12 — Multi-User Creator Studio & Cloud Storage:** Swap `TrackCatalogRepository` to a remote backend (Postgres + Cloudflare R2 / Vercel Blob / Supabase Storage + Auth) so parents/teachers can author Tracks, upload PDFs live, and publish to the community registry.
+- **Phase 12 — Shared Database Catalog, Admin Auth/Permissions & Multi-User Creator Studio:** Swap `TrackCatalogRepository` and `ProfileRepository` to a remote backend (Postgres + Cloudflare R2 / Vercel Blob / Supabase Storage + Auth & Role-Based Permissions) so admin-created Tracks, `.tutor.json` modules, and PDFs are stored in the database and immediately usable by all families/users for their children.

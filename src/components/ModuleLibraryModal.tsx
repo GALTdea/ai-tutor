@@ -325,7 +325,7 @@ export function ModuleLibraryModal({
                 <div className="rounded-2xl border-2 border-dashed border-[#E7E2D8] bg-[#FCFBF8] p-6 text-center text-sm font-bold text-slate-500">
                   {isAdminMode
                     ? "No published Tracks found yet."
-                    : `No Learning Tracks assigned to ${activeProfile?.name || "this learner"} yet. Open ⚙️ → Parent Family Hub to assign a Track!`}
+                    : `No Learning Tracks assigned to ${activeProfile?.name || "this learner"} yet. Open ⚙️ → Admin & Family Console to assign a Track!`}
                 </div>
               ) : (
                 tracks.map((track) => {

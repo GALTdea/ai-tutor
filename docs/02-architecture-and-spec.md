@@ -230,12 +230,12 @@ Published Tracks, shared `.tutor.json` modules, and `.pdf` attachments live unde
 - `public/content/modules/<moduleId>.tutor.json` — Shared module pool; a single module can be referenced by multiple Tracks without duplicating stage JSON.
 - `public/content/tracks/<trackId>/pdfs/*.pdf` — Repo-hosted printable PDFs (Field Guides, scratchpad grids, worksheets, parent keys). Larger PDFs may alternatively point to safe `https://` URLs.
 
-### 6.2 `TrackCatalogRepository` + Local Draft Sandbox
+### 6.2 `TrackCatalogRepository` + Local Module & Track Sandboxes
 All Track and Module loading goes through a repository abstraction (`src/lib/cartridge/trackRepository.ts`):
-- **`listTracks()` / `getTrack(trackId)`:** Reads the published catalog index from `/content/catalog.json` (with graceful static fallback for core built-in modules during offline/initial hydration).
-- **`getModule(moduleId)`:** Resolves from the **Local Draft Sandbox** (`localStorage` `wondermath_custom_cartridges_v1`) first (allowing the sole creator to paste-import and playtest `.tutor.json` drafts locally before committing), or lazy-fetches `/content/modules/<moduleId>.tutor.json` and validates it via `parseCartridge()` with an in-memory cache.
-- **`listAllModules()` / Sandbox Sync:** Exposes published modules alongside local draft cartridges so existing `ModuleLibraryModal` import/playtest workflows keep working seamlessly.
-- **Post-MVP Backend Seam:** Swapping `TrackCatalogRepository` from static `public/content/` fetches to a remote API (Postgres + R2/Blob/Supabase Storage) requires zero changes to the Track player, stage runtime, or referee.
+- **`listTracks()` / `getTrack(trackId)`:** Merges the published catalog index from `/content/catalog.json` with the `localStorage` **Local Track Sandbox** (`wondermath_admin_tracks_v1` — storing admin-created/edited Tracks plus deleted/hidden published Track IDs) so newly created or edited Tracks appear immediately across the Admin Console, Learner assignment, and Track Cockpit.
+- **`getModule(moduleId)`:** Resolves from the **Local Draft Sandbox** (`localStorage` `wondermath_custom_cartridges_v1`) first (allowing the creator/admin to paste-import and playtest `.tutor.json` drafts locally before committing), or lazy-fetches `/content/modules/<moduleId>.tutor.json` and validates it via `parseCartridge()` with an in-memory cache.
+- **`listAllModules()` / Sandbox Sync & Export:** Exposes published modules alongside local draft cartridges so the Admin Console and `ModuleLibraryModal` can attach either published or local draft modules into Tracks and export an updated `catalog.json` (plus Track JSON) ready to commit to `public/content/`.
+- **Post-Deployment Database Seam (Phase 12):** Swapping `TrackCatalogRepository` from static `public/content/` + `localStorage` sandboxes to a remote database + auth backend (Postgres + R2/Blob/Supabase Storage) allows admin-created Tracks to be shared globally with all families with zero changes to the Track player, stage runtime, or referee.
 
 ### 6.3 `TrackSpec` Schema (`schemaVersion: "1.0"`)
 - `format`: `"skill-sprint"` for MVP (extensible later to `"big-idea" | "book-companion" | "skill-tree" | "full-course"`).

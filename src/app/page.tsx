@@ -33,6 +33,12 @@ import {
 } from "@/lib/cartridge/trackRepository";
 import { TrackCatalogIndex, TrackSpec } from "@/lib/cartridge/trackSchema";
 import {
+  createEmptyTrackSandbox,
+  loadTrackSandbox,
+  mergeTracksWithSandbox,
+  TrackSandboxState,
+} from "@/lib/cartridge/trackSandboxStore";
+import {
   ChildProfile,
   createDefaultSeedProfiles,
   distillStudentContextCard,
@@ -42,6 +48,7 @@ import {
   loadProfileState,
   recordStageProgress,
   recordThreeStrikeDeficit,
+  removeDeletedTrackFromProfiles,
   resolveProfileActiveTrack,
   setActiveProfileId as persistActiveProfileId,
   setChildActiveTrack,
@@ -55,7 +62,10 @@ import {
 } from "@/components/scenes/HumanVideoScene";
 import { VideoPeekPip } from "@/components/VideoPeekPip";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
-import { ParentHubModal } from "@/components/ParentHubModal";
+import {
+  AdminConsoleModal,
+  AdminConsoleTab,
+} from "@/components/AdminConsoleModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
@@ -186,7 +196,9 @@ export default function Home() {
     "child-gianna"
   );
   const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showParentHubModal, setShowParentHubModal] = useState(false);
+  const [showAdminConsoleModal, setShowAdminConsoleModal] = useState(false);
+  const [adminConsoleInitialTab, setAdminConsoleInitialTab] =
+    useState<AdminConsoleTab>("learners");
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
   const [justCompletedModule, setJustCompletedModule] = useState(false);
   const [curriculumOverrides, setCurriculumOverrides] = useState<
@@ -196,6 +208,9 @@ export default function Home() {
   const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Browser Voice");
   const [customCartridges, setCustomCartridges] = useState<TutorCartridge[]>([]);
   const [catalogIndex, setCatalogIndex] = useState<TrackCatalogIndex | null>(null);
+  const [trackSandbox, setTrackSandbox] = useState<TrackSandboxState>(() =>
+    createEmptyTrackSandbox()
+  );
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [isLoadingModule, setIsLoadingModule] = useState(false);
   const [showLibraryModal, setShowLibraryModal] = useState(false);
@@ -262,9 +277,19 @@ export default function Home() {
     return [...customCartridges, ...nonOverriddenBuiltIns];
   }, [customCartridges]);
 
-  const tracks: TrackSpec[] = useMemo(
+  const publishedTracks: TrackSpec[] = useMemo(
     () => catalogIndex?.tracks ?? [],
     [catalogIndex]
+  );
+
+  const resolvedTracks = useMemo(
+    () => mergeTracksWithSandbox(publishedTracks, trackSandbox),
+    [publishedTracks, trackSandbox]
+  );
+
+  const tracks: TrackSpec[] = useMemo(
+    () => resolvedTracks.map((r) => r.track),
+    [resolvedTracks]
   );
 
   const assignedTracks: TrackSpec[] = useMemo(
@@ -433,15 +458,22 @@ export default function Home() {
         ) || loadedProfiles.profiles[0];
       activeProfileRef.current = bootProfile;
 
+      const loadedTrackSandbox = loadTrackSandbox();
+      setTrackSandbox(loadedTrackSandbox);
+
       const savedAdminMode =
         localStorage.getItem(ADMIN_MODE_STORAGE_KEY) === "true";
       setIsAdminMode(savedAdminMode);
 
       void trackCatalogRepository.loadCatalog().then((loaded) => {
         setCatalogIndex(loaded);
-        if (loaded.tracks.length > 0) {
+        const mergedBootTracks = mergeTracksWithSandbox(
+          loaded.tracks,
+          loadedTrackSandbox
+        ).map((r) => r.track);
+        if (mergedBootTracks.length > 0) {
           const defaultTrack = resolveProfileActiveTrack(
-            loaded.tracks,
+            mergedBootTracks,
             bootProfile
           );
           if (!defaultTrack) {
@@ -2553,12 +2585,13 @@ export default function Home() {
                         type="button"
                         onClick={() => {
                           setShowAdminMenu(false);
-                          setShowParentHubModal(true);
+                          setAdminConsoleInitialTab("learners");
+                          setShowAdminConsoleModal(true);
                         }}
                         className="flex w-full items-center gap-2 rounded-xl bg-indigo-50 px-2.5 py-2 text-left text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                       >
                         <Shield className="h-4 w-4 text-indigo-600" />
-                        <span>Parent Family Hub</span>
+                        <span>Admin &amp; Family Console</span>
                       </button>
                       <button
                         type="button"
@@ -2631,11 +2664,14 @@ export default function Home() {
                 </span>
                 <button
                   type="button"
-                  onClick={() => setShowParentHubModal(true)}
+                  onClick={() => {
+                    setAdminConsoleInitialTab("learners");
+                    setShowAdminConsoleModal(true);
+                  }}
                   className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                 >
                   <Shield className="h-3.5 w-3.5" />
-                  Assign Tracks in Parent Hub
+                  Assign Tracks in Admin Console
                 </button>
               </div>
             )}
@@ -3162,22 +3198,87 @@ export default function Home() {
         activeProfileId={activeProfile.id}
         tracks={tracks}
         onSelectProfile={(id) => switchToChildWorkspace(id)}
-        onOpenParentHub={() => setShowParentHubModal(true)}
+        onOpenParentHub={() => {
+          setAdminConsoleInitialTab("learners");
+          setShowAdminConsoleModal(true);
+        }}
       />
 
-      {/* Parent Family Hub Modal */}
-      <ParentHubModal
-        isOpen={showParentHubModal}
-        onClose={() => setShowParentHubModal(false)}
+      {/* Unified Admin & Family Console Modal */}
+      <AdminConsoleModal
+        isOpen={showAdminConsoleModal}
+        onClose={() => setShowAdminConsoleModal(false)}
+        initialTab={adminConsoleInitialTab}
         profiles={profiles}
         activeProfileId={activeProfile.id}
-        tracks={tracks}
+        publishedTracks={publishedTracks}
+        resolvedTracks={resolvedTracks}
+        trackSandbox={trackSandbox}
         moduleSummaries={moduleSummaries}
+        activeCartridgeId={activeCartridge.manifest.id}
+        curriculumOverrides={curriculumOverrides}
         suggestedChapter={suggestedPlacement.chapter}
         suggestedOrder={suggestedPlacement.order}
         onOpenAsChild={(id) => {
-          setShowParentHubModal(false);
+          setShowAdminConsoleModal(false);
           switchToChildWorkspace(id);
+        }}
+        onOpenApiKeys={() => setShowKeyModal(true)}
+        onOverridesChange={setCurriculumOverrides}
+        onCustomCartridgesChange={(updated) => {
+          setCustomCartridges(updated);
+        }}
+        onLaunchModule={(moduleId) => {
+          void launchModuleById(moduleId, null);
+        }}
+        onPlayTrack={(track) => {
+          const resume = getNextUncompletedModuleId(track, activeProfile);
+          const targetModId = resume.moduleId || track.moduleIds[0];
+          if (targetModId) {
+            void launchModuleById(targetModId, track.manifest.id, {
+              smartResume: true,
+            });
+          }
+        }}
+        onTrackSandboxChange={(nextSandbox, deletedTrackId) => {
+          setTrackSandbox(nextSandbox);
+          const nextMergedTracks = mergeTracksWithSandbox(
+            publishedTracks,
+            nextSandbox
+          ).map((r) => r.track);
+          if (deletedTrackId) {
+            const cleanedProfiles = removeDeletedTrackFromProfiles(
+              deletedTrackId,
+              nextMergedTracks.map((t) => t.manifest.id)
+            );
+            setProfiles(cleanedProfiles);
+            if (activeTrackId === deletedTrackId) {
+              const updatedActive = cleanedProfiles.find(
+                (p) => p.id === activeProfile.id
+              );
+              const fallbackTrack = resolveProfileActiveTrack(
+                nextMergedTracks,
+                updatedActive
+              );
+              if (fallbackTrack) {
+                const targetModId = fallbackTrack.moduleIds[0];
+                if (targetModId) {
+                  void launchModuleById(
+                    targetModId,
+                    fallbackTrack.manifest.id,
+                    {
+                      smartResume: true,
+                      profileOverride: updatedActive,
+                      skipPersistActiveTrack: true,
+                    }
+                  );
+                }
+              } else {
+                setActiveTrackId(null);
+                activeTrackRef.current = null;
+              }
+            }
+          }
         }}
         onProfilesChange={(updated, nextActiveId) => {
           setProfiles(updated);

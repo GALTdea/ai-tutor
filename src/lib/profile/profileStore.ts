@@ -655,3 +655,42 @@ export function setChildActiveTrack(
   repo.saveAll(next);
   return next;
 }
+
+export function stripDeletedTrackFromProfile(
+  profile: ChildProfile,
+  deletedTrackId: string,
+  remainingTrackIds: string[]
+): ChildProfile {
+  const validSet = new Set(remainingTrackIds);
+  const nextAssigned =
+    profile.assignedTrackIds !== undefined
+      ? profile.assignedTrackIds.filter(
+          (id) => id !== deletedTrackId && validSet.has(id)
+        )
+      : undefined;
+
+  let nextActive = profile.activeTrackId;
+  if (nextActive === deletedTrackId || (nextActive && !validSet.has(nextActive))) {
+    nextActive =
+      nextAssigned !== undefined ? nextAssigned[0] : remainingTrackIds[0];
+  }
+
+  return {
+    ...profile,
+    assignedTrackIds: nextAssigned,
+    activeTrackId: nextActive,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function removeDeletedTrackFromProfiles(
+  deletedTrackId: string,
+  remainingTrackIds: string[]
+): ChildProfile[] {
+  const existing = repo.loadAll();
+  const next = existing.map((p) =>
+    stripDeletedTrackFromProfile(p, deletedTrackId, remainingTrackIds)
+  );
+  repo.saveAll(next);
+  return next;
+}

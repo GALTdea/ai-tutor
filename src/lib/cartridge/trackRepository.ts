@@ -13,6 +13,12 @@ import {
   getNextUncompletedModuleId,
   ModuleLearningBadge,
 } from "@/lib/profile/profileStore";
+import {
+  loadTrackSandbox,
+  mergeTracksWithSandbox,
+  ResolvedTrackEntry,
+  TrackSandboxState,
+} from "./trackSandboxStore";
 
 export type ModuleSourceKind = "local_draft" | "published" | "ssr_default";
 
@@ -55,8 +61,14 @@ export interface TrackProgressSummary {
 
 export interface TrackCatalogRepository {
   loadCatalog(forceRefresh?: boolean): Promise<TrackCatalogIndex>;
-  listTracks(): Promise<TrackSpec[]>;
-  getTrack(trackId: string): Promise<TrackSpec | null>;
+  listResolvedTracks(
+    sandboxOverride?: TrackSandboxState
+  ): Promise<ResolvedTrackEntry[]>;
+  listTracks(sandboxOverride?: TrackSandboxState): Promise<TrackSpec[]>;
+  getTrack(
+    trackId: string,
+    sandboxOverride?: TrackSandboxState
+  ): Promise<TrackSpec | null>;
   listModuleSummaries(draftsOverride?: TutorCartridge[]): Promise<ResolvedModuleSummary[]>;
   getModule(
     moduleId: string,
@@ -284,13 +296,24 @@ class StaticPublicTrackCatalogRepository implements TrackCatalogRepository {
     return req;
   }
 
-  async listTracks(): Promise<TrackSpec[]> {
+  async listResolvedTracks(
+    sandboxOverride?: TrackSandboxState
+  ): Promise<ResolvedTrackEntry[]> {
     const catalog = await this.loadCatalog();
-    return catalog.tracks;
+    const sandbox = sandboxOverride ?? loadTrackSandbox();
+    return mergeTracksWithSandbox(catalog.tracks, sandbox);
   }
 
-  async getTrack(trackId: string): Promise<TrackSpec | null> {
-    const tracks = await this.listTracks();
+  async listTracks(sandboxOverride?: TrackSandboxState): Promise<TrackSpec[]> {
+    const resolved = await this.listResolvedTracks(sandboxOverride);
+    return resolved.map((r) => r.track);
+  }
+
+  async getTrack(
+    trackId: string,
+    sandboxOverride?: TrackSandboxState
+  ): Promise<TrackSpec | null> {
+    const tracks = await this.listTracks(sandboxOverride);
     return tracks.find((t) => t.manifest.id === trackId) ?? null;
   }
 

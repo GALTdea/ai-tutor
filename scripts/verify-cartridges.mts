@@ -31,6 +31,17 @@ import {
   resolveModulePriority,
 } from "../src/lib/cartridge/trackRepository";
 import {
+  addModuleToTrackSpec,
+  buildExportableCatalogIndex,
+  createEmptyTrackSandbox,
+  deleteSandboxTrackInState,
+  getTrackMembershipsForModules,
+  mergeTracksWithSandbox,
+  moveModuleInTrackSpec,
+  removeModuleFromTrackSpec,
+  upsertSandboxTrackInState,
+} from "../src/lib/cartridge/trackSandboxStore";
+import {
   applyTrackAssignment,
   ChildProfileSchema,
   createDefaultSeedProfiles,
@@ -39,6 +50,7 @@ import {
   getResumeStageNumber,
   ModuleProgressSchema,
   resolveProfileActiveTrack,
+  stripDeletedTrackFromProfile,
 } from "../src/lib/profile/profileStore";
 
 const ROOT = process.cwd();
@@ -1477,6 +1489,141 @@ test("Phase 9.7: Per-child assignedTrackIds backward compatibility, filtering & 
     resolveProfileActiveTrack(twoTracks, afterReassign)?.manifest.id,
     baseTrack.manifest.id
   );
+});
+
+test("Phase 9.8: Track Sandbox merge, compose/reorder, catalog export & profile cleanup", () => {
+  const catalog = (
+    parseTrackCatalogIndex(loadJson("public/content/catalog.json")) as {
+      success: true;
+      data: TrackCatalogIndex;
+    }
+  ).data;
+  const baseTrack = catalog.tracks[0];
+  const oranges = (
+    parseCartridge(loadJson("public/content/modules/oranges.tutor.json")) as {
+      success: true;
+      data: TutorCartridge;
+    }
+  ).data;
+
+  // Create a local-only draft module not yet in public/content
+  const standaloneDraft: TutorCartridge = {
+    ...oranges,
+    manifest: {
+      ...oranges.manifest,
+      id: "custom-standalone-lab",
+      title: "Custom Standalone Lab",
+    },
+  };
+
+  // Upsert a brand-new local Track referencing the local draft module
+  const emptySandbox = createEmptyTrackSandbox();
+  const createdRes = upsertSandboxTrackInState(
+    {
+      schemaVersion: "1.0",
+      format: "skill-sprint",
+      manifest: {
+        id: "admin-custom-sprint",
+        title: "Admin Custom Sprint",
+        description: "Created locally in the Admin Console.",
+        icon: "🚀",
+        gradeLevel: "5th Grade",
+        subject: "Math",
+        tags: ["custom"],
+      },
+      moduleIds: ["custom-standalone-lab", "oranges"],
+      pdfs: [],
+    },
+    emptySandbox
+  );
+  assert.equal(createdRes.success, true);
+  if (!createdRes.success) return;
+
+  // Compose & reorder helpers
+  const added = addModuleToTrackSpec(createdRes.track, "bars");
+  assert.deepEqual(added.moduleIds, ["custom-standalone-lab", "oranges", "bars"]);
+  const movedUp = moveModuleInTrackSpec(added, 2, -1);
+  assert.deepEqual(movedUp.moduleIds, ["custom-standalone-lab", "bars", "oranges"]);
+  const removed = removeModuleFromTrackSpec(movedUp, "bars");
+  assert.deepEqual(removed.moduleIds, ["custom-standalone-lab", "oranges"]);
+
+  // Merge published + local Track sandbox
+  const mergedEntries = mergeTracksWithSandbox(catalog.tracks, createdRes.sandbox);
+  assert.equal(mergedEntries.length, catalog.tracks.length + 1);
+  assert.equal(mergedEntries[0].source, "published");
+  assert.equal(mergedEntries[1].source, "local_draft");
+
+  // Module Track memberships distinguish Track-assigned vs Standalone
+  const memberships = getTrackMembershipsForModules(
+    mergedEntries.map((e) => e.track)
+  );
+  assert.equal(memberships["oranges"].length, 2);
+  assert.equal(memberships["custom-standalone-lab"].length, 1);
+  assert.equal(memberships["unassigned-mod"], undefined);
+
+  // Override published Track locally
+  const overriddenRes = upsertSandboxTrackInState(
+    {
+      ...baseTrack,
+      manifest: {
+        ...baseTrack.manifest,
+        title: "Fraction Foundations (Local Override)",
+      },
+    },
+    createdRes.sandbox
+  );
+  assert.equal(overriddenRes.success, true);
+  if (!overriddenRes.success) return;
+
+  const afterOverride = mergeTracksWithSandbox(
+    catalog.tracks,
+    overriddenRes.sandbox
+  );
+  assert.equal(afterOverride[0].source, "local_override");
+  assert.equal(
+    afterOverride[0].track.manifest.title,
+    "Fraction Foundations (Local Override)"
+  );
+
+  // Export catalog.json validates cleanly and detects local-only draft modules
+  const mergedSummaries = mergeCatalogAndDraftModules(catalog, [standaloneDraft]);
+  const exported = buildExportableCatalogIndex(
+    afterOverride.map((e) => e.track),
+    mergedSummaries
+  );
+  assert.deepEqual(exported.validationErrors, []);
+  assert.deepEqual(exported.localOnlyModuleIds, ["custom-standalone-lab"]);
+
+  // Deleting a local Track removes it; deleting a published Track adds to deletedTrackIds
+  const afterDeleteLocal = deleteSandboxTrackInState(
+    "admin-custom-sprint",
+    catalog.tracks.map((t) => t.manifest.id),
+    overriddenRes.sandbox
+  );
+  const afterDeletePublished = deleteSandboxTrackInState(
+    baseTrack.manifest.id,
+    catalog.tracks.map((t) => t.manifest.id),
+    afterDeleteLocal
+  );
+  assert.deepEqual(afterDeletePublished.deletedTrackIds, [baseTrack.manifest.id]);
+  assert.equal(
+    mergeTracksWithSandbox(catalog.tracks, afterDeletePublished).length,
+    0
+  );
+
+  // Deleting a Track cleans stale references in ChildProfile
+  const child = {
+    ...createDefaultSeedProfiles()[0],
+    assignedTrackIds: [baseTrack.manifest.id, "admin-custom-sprint"],
+    activeTrackId: "admin-custom-sprint",
+  };
+  const cleaned = stripDeletedTrackFromProfile(
+    child,
+    "admin-custom-sprint",
+    [baseTrack.manifest.id]
+  );
+  assert.deepEqual(cleaned.assignedTrackIds, [baseTrack.manifest.id]);
+  assert.equal(cleaned.activeTrackId, baseTrack.manifest.id);
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

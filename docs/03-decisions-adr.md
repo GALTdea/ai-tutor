@@ -129,3 +129,14 @@ This document records the key architectural and product decisions made for the p
   2. Separate the kid-facing **"Who's Learning?"** switcher (`ProfileModal.tsx`) from the **Parent Family Hub** (`ParentHubModal.tsx`, accessed via `⚙️ → Parent Family Hub`), keeping profile creation/editing, Track assignment/removal, progress inspection, and reset/delete controls in the Parent Hub.
   3. Keep Parent login/cloud sync and custom Track authoring out of scope for now while reusing the `ProfileRepository` seam for future cloud account sync.
 - **Consequences:** Parents can immediately curate which published Tracks each daughter sees and inspect per-step completion locally, with zero auth setup and a clean migration path to cloud Parent Accounts in Phase 12.
+
+---
+
+## ADR-014: Unified Admin Console & Local Track Sandbox (Bridge to Shared Database Catalog)
+- **Status:** Accepted (2026-11-27)
+- **Context:** While `ParentHubModal` manages child profiles and `ModuleLibraryModal` manages `.tutor.json` drafts, the admin has no unified console to inspect all Learners, Tracks, and Modules together—nor any UI to create, compose, edit, or delete Tracks (or attach standalone imported modules into existing/new Tracks). Ultimately, admin-created Tracks should live in a shared database so all families/users can assign them to their children, with real Auth & RBAC added upon deployment; however, before deployment there is no database or Auth layer yet.
+- **Decision:**
+  1. Evolve the admin experience into a **Unified Admin Console** (with no PIN lock prior to deployment) organized into three tabs: **Overview / Learners** (profiles, per-child Track assignments, completion & struggle targets), **Tracks** (create, edit, compose/reorder modules from published + local draft pools, attach PDFs, delete, and export `catalog.json`), and **Modules** (view published + draft modules, see Track memberships vs. Standalone status, quick-attach to Tracks, import/export/delete drafts, and edit Chapter/Order/Skills metadata).
+  2. Persist admin-created/edited/deleted Tracks in a `localStorage` **Local Track Sandbox** (`trackSandboxStore.ts`) merged cleanly inside `TrackCatalogRepository` (with `local_override` / `local_only` / `deletedIds` support) alongside one-click `catalog.json` export.
+  3. Defer Admin Auth, Role Permissions, and shared Postgres/Object-Storage Track persistence to **Phase 12 (Post-Deployment)** behind the existing `TrackCatalogRepository` and `ProfileRepository` seams.
+- **Consequences:** The admin can create, compose, test, and manage Tracks with standalone or published modules right away in the browser, export valid `catalog.json` snapshots for repo publishing, and migrate seamlessly to a multi-user database catalog upon deployment.
