@@ -22,11 +22,12 @@ Think of the platform like a **Game Console + Open Cartridge Ecosystem + Curated
 
 ### Persona B: The Sole Creator (MVP Launch Publisher) & Future Community Creators
 - **MVP Sole-Creator Launch Catalog (`public/content/`):** For the public MVP launch, the platform author curates a handful of complete **Tracks** (using the **Skill Sprint** format), shared `.tutor.json` modules, and printable `.pdf` attachments committed under `public/content/` (or linked via `https://`). Every visitor immediately shares the same curated Tracks with lazy-loaded modules.
+- **Local Parent Family Hub (Per-Child Management):** Parents can manage their children's profiles from the **Parent Family Hub** (`⚙️ → Parent Family Hub`), assign or remove published Tracks per child, inspect per-child Track/module/stage completion and 3-strike struggle targets, and keep each daughter's workspace scoped strictly to her assigned Tracks.
 - **Local Draft Sandbox (`localStorage`):** Before committing new `.tutor.json` drafts created with external AI ([05-cartridge-authoring-guide.md](./05-cartridge-authoring-guide.md)), the creator can paste/import and playtest drafts in the browser's `localStorage` sandbox merged seamlessly into `TrackCatalogRepository`.
 - **Understanding Each Learner's Profile:**
   - Starts with a lightweight seed (**Name, Age, Grade**).
   - As a student completes modules and Tracks, the system organically updates her **Living Profile**—recording her **strengths**, **active deficits**, **trap cards triggered**, and **visual vs. verbal fluency**.
-- **Post-MVP Creator Studio & Richer Track Dynamics:** Multi-user Track/Module creation UI, cloud PDF uploads, additional Track formats (*Big Idea Inquiry*, *Book Companion*, *Skill Tree*, *Full Course*), and hybrid/review dynamics (*Paper Checkpoints*, *Synthesis Boss* capstones, *1-Minute Warm-Ups*) are deferred to post-MVP phases.
+- **Post-MVP Cloud Parent Accounts, Creator Studio & Richer Track Dynamics:** Cloud parent login & multi-device sync, multi-user Track/Module creation UI, cloud PDF uploads, additional Track formats (*Big Idea Inquiry*, *Book Companion*, *Skill Tree*, *Full Course*), and hybrid/review dynamics (*Paper Checkpoints*, *Synthesis Boss* capstones, *1-Minute Warm-Ups*) are deferred to post-MVP phases.
 
 ---
 

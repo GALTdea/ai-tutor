@@ -42,6 +42,9 @@ export const ChildProfileSchema = z.object({
   grade: z.string().min(1),
   avatar: z.string().min(1).default("👧🏻"),
   updatedAt: z.string().min(1),
+  // --- Per-Child Track Assignments (undefined = all published Tracks) ---
+  assignedTrackIds: z.array(z.string().min(1)).optional(),
+  activeTrackId: z.string().min(1).optional(),
   // --- Living Profile (Organically Learned) ---
   masteredSkills: z.array(z.string()).default([]),
   activeDeficits: z.array(ActiveDeficitSchema).default([]),
@@ -532,4 +535,123 @@ export function getResumeStageNumber(
   const doneSet = new Set(progress.completedStageIds || []);
   const firstUncompleted = cartridge.stages.find((s) => !doneSet.has(s.id));
   return firstUncompleted ? firstUncompleted.stageNumber : firstStageNum;
+}
+
+// ============================================================================
+// Per-Child Track Assignment & Active Track Resolution
+// ============================================================================
+
+export function getAssignedTracksForProfile(
+  allTracks: TrackSpec[],
+  profile?: ChildProfile
+): TrackSpec[] {
+  if (!profile || profile.assignedTrackIds === undefined) {
+    return allTracks;
+  }
+  const assignedSet = new Set(profile.assignedTrackIds);
+  return allTracks.filter((t) => assignedSet.has(t.manifest.id));
+}
+
+export function resolveProfileActiveTrack(
+  allTracks: TrackSpec[],
+  profile?: ChildProfile
+): TrackSpec | null {
+  const assigned = getAssignedTracksForProfile(allTracks, profile);
+  if (assigned.length === 0) return null;
+  if (profile?.activeTrackId) {
+    const matched = assigned.find((t) => t.manifest.id === profile.activeTrackId);
+    if (matched) return matched;
+  }
+  return assigned[0];
+}
+
+export function applyTrackAssignment(
+  profile: ChildProfile,
+  trackId: string,
+  allPublishedTrackIds: string[],
+  assigned: boolean
+): ChildProfile {
+  const validSet = new Set(allPublishedTrackIds);
+  const currentIds =
+    profile.assignedTrackIds !== undefined
+      ? profile.assignedTrackIds.filter((id) => validSet.has(id))
+      : [...allPublishedTrackIds];
+
+  let nextIds: string[];
+  if (assigned) {
+    nextIds = currentIds.includes(trackId)
+      ? currentIds
+      : [...currentIds, trackId];
+  } else {
+    nextIds = currentIds.filter((id) => id !== trackId);
+  }
+
+  let nextActiveTrackId = profile.activeTrackId;
+  if (assigned && (!nextActiveTrackId || !nextIds.includes(nextActiveTrackId))) {
+    nextActiveTrackId = trackId;
+  } else if (!nextActiveTrackId || !nextIds.includes(nextActiveTrackId)) {
+    nextActiveTrackId = nextIds[0];
+  }
+
+  return {
+    ...profile,
+    assignedTrackIds: nextIds,
+    activeTrackId: nextActiveTrackId,
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function setChildAssignedTrack(
+  profileId: string,
+  trackId: string,
+  assigned: boolean,
+  allPublishedTrackIds: string[]
+): ChildProfile[] {
+  const existing = repo.loadAll();
+  const next = existing.map((p) =>
+    p.id === profileId
+      ? applyTrackAssignment(p, trackId, allPublishedTrackIds, assigned)
+      : p
+  );
+  repo.saveAll(next);
+  return next;
+}
+
+export function assignTrackToChild(
+  profileId: string,
+  trackId: string,
+  allPublishedTrackIds: string[]
+): ChildProfile[] {
+  return setChildAssignedTrack(profileId, trackId, true, allPublishedTrackIds);
+}
+
+export function unassignTrackFromChild(
+  profileId: string,
+  trackId: string,
+  allPublishedTrackIds: string[]
+): ChildProfile[] {
+  return setChildAssignedTrack(profileId, trackId, false, allPublishedTrackIds);
+}
+
+export function setChildActiveTrack(
+  profileId: string,
+  trackId: string | null
+): ChildProfile[] {
+  const existing = repo.loadAll();
+  const idx = existing.findIndex((p) => p.id === profileId);
+  if (idx === -1) return existing;
+
+  const current = existing[idx];
+  const nextActive = trackId ?? undefined;
+  if (current.activeTrackId === nextActive) return existing;
+
+  const updated: ChildProfile = {
+    ...current,
+    activeTrackId: nextActive,
+    updatedAt: new Date().toISOString(),
+  };
+  const next = [...existing];
+  next[idx] = updated;
+  repo.saveAll(next);
+  return next;
 }

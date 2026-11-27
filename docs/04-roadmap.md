@@ -241,6 +241,15 @@
   - [x] **Static Top-of-Canvas Mission Banner (`src/app/page.tsx`):** Pinned `activeStage.playbook.initialSpeech` (or `introLesson.coachPrompt`) prominently above the stage workspace (`18px–20px` semibold) so the primary challenge stays visible even as Coach Mia updates.
   - [x] **Wide-Screen 2-Column Split Studio (`src/app/page.tsx`, `src/components/TutorDock.tsx`):** Expanded layout to `max-w-[1360px]` with a responsive `lg:grid-cols-12` split (~66% left workspace + ~34% sticky right `TutorDock` Coach Sidebar), preserving vertical stacking on screens `< 1024px`.
   - [x] **Deduplicated `Check My Work` (`src/components/scenes/FractionSortingPlate.tsx`, `src/components/TutorDock.tsx`):** Removed the duplicate board-level Check button so `TutorDock` serves as the single consistent `Check My Work` trigger across all 7 primitives.
+
+#### Phase 9.7: Local Parent Family Hub & Per-Child Track Assignment ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-27)
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)**
+- **Deliverables:**
+  - [x] **Per-Child Track Assignment Schema & Helpers (`src/lib/profile/profileStore.ts`):** Added `assignedTrackIds` and `activeTrackId` to `ChildProfileSchema`, plus `getAssignedTracksForProfile()`, `resolveProfileActiveTrack()`, `applyTrackAssignment()`, `assignTrackToChild()`, `unassignTrackFromChild()`, and `setChildActiveTrack()`.
+  - [x] **Parent Family Hub (`src/components/ParentHubModal.tsx`):** Added `⚙️ → Parent Family Hub` with side-by-side child cards, add/edit/reset/delete controls, per-child published Track assignment toggles, active Track selection, and step-by-step module/stage completion breakdown.
+  - [x] **Kid-Friendly Switcher & Scoped Library (`src/components/ProfileModal.tsx`, `src/components/ModuleLibraryModal.tsx`, `src/app/page.tsx`):** Streamlined `ProfileModal` into a kid-safe `"Who's Learning?"` switcher, scoped `ModuleLibraryModal` to each child's assigned Tracks in kid mode, and auto-switched/resumed each child's own `activeTrackId`.
+  - [x] **Verification (`scripts/verify-cartridges.mts`):** Added unit assertions for `assignedTrackIds` backward compatibility, assign/unassign helpers, per-child Track filtering, and `activeTrackId` fallback behavior.
 - **Verification Criteria:**
   - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
   - Opening the app loads `catalog.json` without eagerly bundling every module; selecting a Track lazy-fetches its modules cleanly.

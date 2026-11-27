@@ -115,6 +115,17 @@ This document records the key architectural and product decisions made for the p
 - **Decision:**
   1. Introduce **Tracks** (`TrackSpec`, starting with the `"skill-sprint"` format) as pure-JSON manifests composing shared module IDs (`moduleIds[]`) plus PDF attachments (`pdfs[]` accepting repo-local `/content/...` paths or external `https://` URLs).
   2. Host published launch Tracks, shared `.tutor.json` modules, and `.pdf` assets as static files under `public/content/` (lazy-fetched on demand and validated at build/test time in `npm run test:cartridges`) behind a `TrackCatalogRepository` interface.
-  3. Restrict browser `localStorage` to **per-user learner state** (profiles, progress, mute toggle) plus a **Local Draft Sandbox** merged into `TrackCatalogRepository` so the creator can paste/import and playtest `.tutor.json` drafts locally before committing them to `public/content/`.
-  4. Defer multi-user Creator Studio, live PDF upload UI, additional Track formats (*Big Idea Inquiry*, *Book Companion*, *Skill Tree*, *Full Course*), and hybrid/review dynamics (*Paper Checkpoints*, *Synthesis Boss*, *1-Minute Warm-Ups*) to post-MVP phases.
-- **Consequences:** All public launch users share the same curated Tracks and downloadable/viewable PDFs with zero database/auth overhead and lean initial bundle size, while `TrackCatalogRepository` provides a clean seam for a cloud-backed Creator Studio post-MVP.
+  3. Restrict browser `localStorage` to **per-user learner state** (profiles, per-child `assignedTrackIds` / `activeTrackId`, progress, mute toggle) plus a **Local Draft Sandbox** merged into `TrackCatalogRepository` so the creator can paste/import and playtest `.tutor.json` drafts locally before committing them to `public/content/`.
+  4. Defer cloud Parent Auth/sync, multi-user Creator Studio, live PDF upload UI, additional Track formats (*Big Idea Inquiry*, *Book Companion*, *Skill Tree*, *Full Course*), and hybrid/review dynamics (*Paper Checkpoints*, *Synthesis Boss*, *1-Minute Warm-Ups*) to post-MVP phases.
+- **Consequences:** All public launch users share the same curated Tracks and downloadable/viewable PDFs with zero database/auth overhead and lean initial bundle size, while `TrackCatalogRepository` and `ProfileRepository` provide clean seams for cloud parent accounts and Creator Studio post-MVP.
+
+---
+
+## ADR-013: Local Parent Family Hub & Per-Child Track Assignment (Stepping Stone to Cloud Parent Accounts)
+- **Status:** Accepted (2026-11-27)
+- **Context:** Parents with multiple children need a way to manage individual child profiles, assign or remove published Learning Tracks per child, and review each child's module/stage completion without cluttering a child's workspace with another sibling's grade level—while keeping published Tracks curated-only (no user-created Tracks yet) and deferring cloud Auth/DB setup.
+- **Decision:**
+  1. Extend `ChildProfileSchema` with optional `assignedTrackIds?: string[]` (`undefined` = all published Tracks for backward compatibility; explicit array once managed) and `activeTrackId?: string` so each child maintains an independent active Track and scoped Library.
+  2. Separate the kid-facing **"Who's Learning?"** switcher (`ProfileModal.tsx`) from the **Parent Family Hub** (`ParentHubModal.tsx`, accessed via `⚙️ → Parent Family Hub`), keeping profile creation/editing, Track assignment/removal, progress inspection, and reset/delete controls in the Parent Hub.
+  3. Keep Parent login/cloud sync and custom Track authoring out of scope for now while reusing the `ProfileRepository` seam for future cloud account sync.
+- **Consequences:** Parents can immediately curate which published Tracks each daughter sees and inspect per-step completion locally, with zero auth setup and a clean migration path to cloud Parent Accounts in Phase 12.

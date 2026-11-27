@@ -31,10 +31,14 @@ import {
   resolveModulePriority,
 } from "../src/lib/cartridge/trackRepository";
 import {
+  applyTrackAssignment,
+  ChildProfileSchema,
   createDefaultSeedProfiles,
+  getAssignedTracksForProfile,
   getNextUncompletedModuleId,
   getResumeStageNumber,
   ModuleProgressSchema,
+  resolveProfileActiveTrack,
 } from "../src/lib/profile/profileStore";
 
 const ROOT = process.cwd();
@@ -1390,6 +1394,89 @@ test("Phase 9.5: completedStageIds backward compatibility, smart resume & skip-s
   });
   assert.equal(fullTrack.isComplete, true);
   assert.equal(fullTrack.moduleId, track.moduleIds[0]);
+});
+
+test("Phase 9.7: Per-child assignedTrackIds backward compatibility, filtering & activeTrackId fallback", () => {
+  const catalog = (
+    parseTrackCatalogIndex(loadJson("public/content/catalog.json")) as {
+      success: true;
+      data: TrackCatalogIndex;
+    }
+  ).data;
+  const baseTrack = catalog.tracks[0];
+  const secondTrack = parseTrackSpec({
+    schemaVersion: "1.0",
+    format: "skill-sprint",
+    manifest: {
+      ...baseTrack.manifest,
+      id: "decimals-sprint",
+      title: "Decimals Sprint",
+    },
+    moduleIds: [baseTrack.moduleIds[0]],
+    pdfs: [],
+  });
+  assert.equal(secondTrack.success, true);
+  const twoTracks = [
+    baseTrack,
+    (secondTrack as { success: true; data: typeof baseTrack }).data,
+  ];
+  const allIds = twoTracks.map((t) => t.manifest.id);
+
+  // Backward-compatible legacy profile without assignedTrackIds sees all published tracks
+  const seed = createDefaultSeedProfiles()[0];
+  const parsedSeed = ChildProfileSchema.parse(seed);
+  assert.equal(parsedSeed.assignedTrackIds, undefined);
+  assert.equal(getAssignedTracksForProfile(twoTracks, parsedSeed).length, 2);
+  assert.equal(
+    resolveProfileActiveTrack(twoTracks, parsedSeed)?.manifest.id,
+    baseTrack.manifest.id
+  );
+
+  // Unassigning the first track scopes child strictly to the second track and updates activeTrackId
+  const afterRemoveFirst = applyTrackAssignment(
+    parsedSeed,
+    baseTrack.manifest.id,
+    allIds,
+    false
+  );
+  assert.deepEqual(afterRemoveFirst.assignedTrackIds, ["decimals-sprint"]);
+  assert.equal(afterRemoveFirst.activeTrackId, "decimals-sprint");
+  assert.deepEqual(
+    getAssignedTracksForProfile(twoTracks, afterRemoveFirst).map(
+      (t) => t.manifest.id
+    ),
+    ["decimals-sprint"]
+  );
+  assert.equal(
+    resolveProfileActiveTrack(twoTracks, afterRemoveFirst)?.manifest.id,
+    "decimals-sprint"
+  );
+
+  // Unassigning remaining track leaves empty [] and resolves activeTrack to null
+  const afterRemoveAll = applyTrackAssignment(
+    afterRemoveFirst,
+    "decimals-sprint",
+    allIds,
+    false
+  );
+  assert.deepEqual(afterRemoveAll.assignedTrackIds, []);
+  assert.equal(afterRemoveAll.activeTrackId, undefined);
+  assert.equal(getAssignedTracksForProfile(twoTracks, afterRemoveAll).length, 0);
+  assert.equal(resolveProfileActiveTrack(twoTracks, afterRemoveAll), null);
+
+  // Re-assigning restores access and sets activeTrackId
+  const afterReassign = applyTrackAssignment(
+    afterRemoveAll,
+    baseTrack.manifest.id,
+    allIds,
+    true
+  );
+  assert.deepEqual(afterReassign.assignedTrackIds, [baseTrack.manifest.id]);
+  assert.equal(afterReassign.activeTrackId, baseTrack.manifest.id);
+  assert.equal(
+    resolveProfileActiveTrack(twoTracks, afterReassign)?.manifest.id,
+    baseTrack.manifest.id
+  );
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

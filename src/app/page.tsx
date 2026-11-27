@@ -36,12 +36,15 @@ import {
   ChildProfile,
   createDefaultSeedProfiles,
   distillStudentContextCard,
+  getAssignedTracksForProfile,
   getNextUncompletedModuleId,
   getResumeStageNumber,
   loadProfileState,
   recordStageProgress,
   recordThreeStrikeDeficit,
+  resolveProfileActiveTrack,
   setActiveProfileId as persistActiveProfileId,
+  setChildActiveTrack,
 } from "@/lib/profile/profileStore";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
@@ -52,6 +55,7 @@ import {
 } from "@/components/scenes/HumanVideoScene";
 import { VideoPeekPip } from "@/components/VideoPeekPip";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
+import { ParentHubModal } from "@/components/ParentHubModal";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
@@ -68,6 +72,7 @@ import {
   Layers,
   Settings,
   ArrowRight,
+  Shield,
   Sparkles,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -181,6 +186,7 @@ export default function Home() {
     "child-gianna"
   );
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showParentHubModal, setShowParentHubModal] = useState(false);
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
   const [justCompletedModule, setJustCompletedModule] = useState(false);
   const [curriculumOverrides, setCurriculumOverrides] = useState<
@@ -259,6 +265,16 @@ export default function Home() {
   const tracks: TrackSpec[] = useMemo(
     () => catalogIndex?.tracks ?? [],
     [catalogIndex]
+  );
+
+  const assignedTracks: TrackSpec[] = useMemo(
+    () => getAssignedTracksForProfile(tracks, activeProfile),
+    [tracks, activeProfile]
+  );
+
+  const visibleLibraryTracks: TrackSpec[] = useMemo(
+    () => (isAdminMode ? tracks : assignedTracks),
+    [isAdminMode, tracks, assignedTracks]
   );
 
   const moduleSummaries = useMemo(
@@ -424,35 +440,49 @@ export default function Home() {
       void trackCatalogRepository.loadCatalog().then((loaded) => {
         setCatalogIndex(loaded);
         if (loaded.tracks.length > 0) {
-          const defaultTrack =
-            loaded.tracks.find((t) =>
-              t.moduleIds.includes(activeCartridgeRef.current.manifest.id)
-            ) ?? loaded.tracks[0];
+          const defaultTrack = resolveProfileActiveTrack(
+            loaded.tracks,
+            bootProfile
+          );
+          if (!defaultTrack) {
+            setActiveTrackId(null);
+            activeTrackRef.current = null;
+            return;
+          }
+
           setActiveTrackId(defaultTrack.manifest.id);
           activeTrackRef.current = defaultTrack;
 
           const resume = getNextUncompletedModuleId(defaultTrack, bootProfile);
-          const hasAnyProgress = defaultTrack.moduleIds.some(
-            (id) => Boolean(bootProfile?.moduleProgress[id])
+          const isCurrentInTrack = defaultTrack.moduleIds.includes(
+            activeCartridgeRef.current.manifest.id
           );
-          if (hasAnyProgress && !resume.isComplete) {
-            const targetModId = resume.moduleId;
-            const currentBootId = activeCartridgeRef.current.manifest.id;
-            const currentBootStage = stageNumberRef.current;
-            const bootStageResume = getResumeStageNumber(
-              activeCartridgeRef.current,
-              bootProfile
-            );
-            if (
-              targetModId !== currentBootId ||
-              bootStageResume !== currentBootStage
-            ) {
-              hasBootResumedRef.current = true;
-              void launchModuleById(targetModId, defaultTrack.manifest.id, {
-                smartResume: true,
-                profileOverride: bootProfile,
-              });
-            }
+          const hasAnyProgress = defaultTrack.moduleIds.some((id) =>
+            Boolean(bootProfile?.moduleProgress[id])
+          );
+          const targetModId =
+            hasAnyProgress && !resume.isComplete
+              ? resume.moduleId
+              : !isCurrentInTrack
+                ? defaultTrack.moduleIds[0]
+                : activeCartridgeRef.current.manifest.id;
+          const bootStageResume = getResumeStageNumber(
+            activeCartridgeRef.current,
+            bootProfile
+          );
+
+          if (
+            targetModId !== activeCartridgeRef.current.manifest.id ||
+            (hasAnyProgress &&
+              !resume.isComplete &&
+              bootStageResume !== stageNumberRef.current)
+          ) {
+            hasBootResumedRef.current = true;
+            void launchModuleById(targetModId, defaultTrack.manifest.id, {
+              smartResume: true,
+              profileOverride: bootProfile,
+              skipPersistActiveTrack: true,
+            });
           }
         }
       });
@@ -2008,12 +2038,19 @@ export default function Home() {
   const launchModuleById = async (
     moduleId: string,
     nextTrackId?: string | null,
-    options?: { smartResume?: boolean; profileOverride?: ChildProfile }
+    options?: {
+      smartResume?: boolean;
+      profileOverride?: ChildProfile;
+      skipPersistActiveTrack?: boolean;
+    }
   ) => {
     setIsLoadingModule(true);
     try {
       const resolved = await trackCatalogRepository.getModule(moduleId);
       if (!resolved) return;
+      const profileForResume =
+        options?.profileOverride ?? activeProfileRef.current;
+      let resolvedNextTrackId: string | null | undefined = nextTrackId;
       if (nextTrackId !== undefined) {
         setActiveTrackId(nextTrackId);
       } else if (
@@ -2021,15 +2058,57 @@ export default function Home() {
         !activeTrackRef.current.moduleIds.includes(resolved.manifest.id)
       ) {
         setActiveTrackId(null);
+        resolvedNextTrackId = null;
       }
-      const profileForResume =
-        options?.profileOverride ?? activeProfileRef.current;
+      if (
+        !options?.skipPersistActiveTrack &&
+        typeof resolvedNextTrackId === "string" &&
+        profileForResume
+      ) {
+        const updatedProfiles = setChildActiveTrack(
+          profileForResume.id,
+          resolvedNextTrackId
+        );
+        setProfiles(updatedProfiles);
+      }
       const resumeStageNumber = options?.smartResume
         ? getResumeStageNumber(resolved, profileForResume)
         : undefined;
       startCartridge(resolved, { resumeStageNumber });
     } finally {
       setIsLoadingModule(false);
+    }
+  };
+
+  const switchToChildWorkspace = (
+    targetProfileId: string,
+    updatedProfilesOverride?: ChildProfile[]
+  ) => {
+    persistActiveProfileId(targetProfileId);
+    setActiveProfileId(targetProfileId);
+    activeProfileIdRef.current = targetProfileId;
+
+    const sourceList = updatedProfilesOverride ?? profiles;
+    const targetProfile = sourceList.find((p) => p.id === targetProfileId);
+    if (!targetProfile) return;
+    activeProfileRef.current = targetProfile;
+
+    if (tracks.length > 0) {
+      const targetTrack = resolveProfileActiveTrack(tracks, targetProfile);
+      if (targetTrack) {
+        const resume = getNextUncompletedModuleId(targetTrack, targetProfile);
+        const targetModId = resume.moduleId || targetTrack.moduleIds[0];
+        if (targetModId) {
+          void launchModuleById(targetModId, targetTrack.manifest.id, {
+            smartResume: true,
+            profileOverride: targetProfile,
+            skipPersistActiveTrack: true,
+          });
+          return;
+        }
+      }
+      setActiveTrackId(null);
+      activeTrackRef.current = null;
     }
   };
 
@@ -2440,7 +2519,7 @@ export default function Home() {
                 <BookOpen className="h-4 w-4 text-indigo-500" />
                 <span>Library</span>
                 <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-indigo-700">
-                  {isAdminMode ? moduleSummaries.length : tracks.length}
+                  {isAdminMode ? moduleSummaries.length : assignedTracks.length}
                 </span>
               </button>
 
@@ -2470,6 +2549,17 @@ export default function Home() {
                       <div className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
                         Parent / Admin Tools
                       </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAdminMenu(false);
+                          setShowParentHubModal(true);
+                        }}
+                        className="flex w-full items-center gap-2 rounded-xl bg-indigo-50 px-2.5 py-2 text-left text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                      >
+                        <Shield className="h-4 w-4 text-indigo-600" />
+                        <span>Parent Family Hub</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -2534,6 +2624,21 @@ export default function Home() {
 
           {/* Unmistakable Track Cockpit Card: Segmented Steps + PDF + Nested Challenge Pills */}
           <div className="rounded-3xl border-2 border-[#E7E2D8] bg-white/90 px-4 py-3 shadow-sm space-y-2.5">
+            {!activeTrack && !isAdminMode && tracks.length > 0 && assignedTracks.length === 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs font-semibold text-amber-900">
+                <span>
+                  No Learning Tracks assigned to {activeProfile.name} yet.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowParentHubModal(true)}
+                  className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+                >
+                  <Shield className="h-3.5 w-3.5" />
+                  Assign Tracks in Parent Hub
+                </button>
+              </div>
+            )}
             {activeTrack && (
               <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2.5">
                 {/* Segmented Step Progress Nodes */}
@@ -3015,7 +3120,7 @@ export default function Home() {
         onClose={() => setShowLibraryModal(false)}
         isAdminMode={isAdminMode}
         initialTab={libraryInitialTab}
-        tracks={tracks}
+        tracks={visibleLibraryTracks}
         activeTrackId={activeTrackId}
         moduleSummaries={moduleSummaries}
         activeCartridgeId={activeCartridge.manifest.id}
@@ -3049,25 +3154,59 @@ export default function Home() {
         }}
       />
 
-      {/* Student Profile & Living Memory Modal */}
+      {/* Kid-Friendly Learner Switcher Modal */}
       <ProfileModal
         isOpen={showProfileModal}
         onClose={() => setShowProfileModal(false)}
         profiles={profiles}
         activeProfileId={activeProfile.id}
+        tracks={tracks}
+        onSelectProfile={(id) => switchToChildWorkspace(id)}
+        onOpenParentHub={() => setShowParentHubModal(true)}
+      />
+
+      {/* Parent Family Hub Modal */}
+      <ParentHubModal
+        isOpen={showParentHubModal}
+        onClose={() => setShowParentHubModal(false)}
+        profiles={profiles}
+        activeProfileId={activeProfile.id}
+        tracks={tracks}
+        moduleSummaries={moduleSummaries}
         suggestedChapter={suggestedPlacement.chapter}
         suggestedOrder={suggestedPlacement.order}
-        onSelectProfile={(id) => {
-          persistActiveProfileId(id);
-          setActiveProfileId(id);
-          activeProfileIdRef.current = id;
+        onOpenAsChild={(id) => {
+          setShowParentHubModal(false);
+          switchToChildWorkspace(id);
         }}
         onProfilesChange={(updated, nextActiveId) => {
           setProfiles(updated);
           if (nextActiveId) {
-            persistActiveProfileId(nextActiveId);
-            setActiveProfileId(nextActiveId);
-            activeProfileIdRef.current = nextActiveId;
+            switchToChildWorkspace(nextActiveId, updated);
+            return;
+          }
+          const updatedActive = updated.find((p) => p.id === activeProfile.id);
+          if (updatedActive && tracks.length > 0) {
+            const nextTrack = resolveProfileActiveTrack(tracks, updatedActive);
+            if (nextTrack?.manifest.id !== activeTrackId) {
+              if (nextTrack) {
+                const resume = getNextUncompletedModuleId(
+                  nextTrack,
+                  updatedActive
+                );
+                const targetModId = resume.moduleId || nextTrack.moduleIds[0];
+                if (targetModId) {
+                  void launchModuleById(targetModId, nextTrack.manifest.id, {
+                    smartResume: true,
+                    profileOverride: updatedActive,
+                    skipPersistActiveTrack: true,
+                  });
+                }
+              } else {
+                setActiveTrackId(null);
+                activeTrackRef.current = null;
+              }
+            }
           }
         }}
       />
