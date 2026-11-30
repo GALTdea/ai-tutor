@@ -4,6 +4,7 @@ import {
   BossWhiteboardStage,
   BucketClassifierBoardState,
   BucketClassifierStage,
+  FluencyRep,
   FractionBarBoardState,
   FractionBarStage,
   HotspotCanvasBoardState,
@@ -1188,6 +1189,103 @@ export function evaluateKey2Deterministic(
     input,
     missCount
   );
+}
+
+export function fluencyRepToMasteryCheck(rep: FluencyRep): MasteryCheck {
+  if (rep.type === "MULTIPLE_CHOICE") {
+    return {
+      type: "MULTIPLE_CHOICE",
+      question: rep.prompt,
+      options: rep.options,
+    };
+  }
+  return {
+    type: "SHORT_INPUT",
+    question: rep.prompt,
+    placeholder: rep.placeholder,
+    acceptedValues: rep.acceptedValues,
+    numericEquivalent: rep.numericEquivalent,
+    escalateToLLMOnMiss: false,
+  };
+}
+
+export interface FluencyRepEvaluationResult extends Key2EvaluationResult {
+  nextRepIndex?: number;
+  finishedFluencyBurst?: boolean;
+}
+
+/**
+ * Evaluates a single quick-check fluency rep inside StagePlaybook.fluencyReps[].
+ * Steps sequentially through 1..4 reps and then either completes Key 2
+ * (when masteryCheck is OPEN_SOCRATIC) or hands off to deterministic masteryCheck.
+ */
+export function evaluateFluencyRepDeterministic(
+  stage: StageSpec,
+  repIndex: number,
+  input: { optionId?: string; text?: string },
+  missCount: number = 0
+): FluencyRepEvaluationResult {
+  const reps = stage.playbook.fluencyReps;
+  if (!reps || repIndex < 0 || repIndex >= reps.length) {
+    return {
+      handled: false,
+      passed: false,
+      speech: "",
+      visualAction: "NONE",
+      coachNote: "",
+    };
+  }
+
+  const rep = reps[repIndex];
+  const hasMoreReps = repIndex + 1 < reps.length;
+  const { playbook } = stage;
+
+  let celebrationSpeech = playbook.masteryCelebrationSpeech;
+  let celebrationVisualAction = playbook.masteryVisualAction;
+  let celebrationCoachNote = playbook.masteryCoachNote;
+  let celebrate = playbook.masteryCelebrate;
+  let advanceStage = playbook.masteryAdvanceStage;
+
+  if (hasMoreReps) {
+    const nextRep = reps[repIndex + 1];
+    celebrationSpeech = `${rep.successSpeech ?? "Nice!"} ${nextRep.prompt}`;
+    celebrationVisualAction = "NONE";
+    celebrationCoachNote = `Quick Check ${repIndex + 2} of ${reps.length}`;
+    celebrate = false;
+    advanceStage = false;
+  } else if (playbook.masteryCheck.type !== "OPEN_SOCRATIC") {
+    celebrationSpeech = `${rep.successSpeech ?? "Great fluency!"} ${playbook.onBoardSolvedSpeech}`;
+    celebrationVisualAction = playbook.onBoardSolvedVisualAction;
+    celebrationCoachNote = playbook.onBoardSolvedCoachNote || "Final Mastery Check";
+    celebrate = false;
+    advanceStage = false;
+  }
+
+  const res = evaluateMasteryCheckCore(
+    {
+      check: fluencyRepToMasteryCheck(rep),
+      trapCards: playbook.trapCards,
+      celebrationSpeech,
+      celebrationVisualAction,
+      celebrationCoachNote,
+      celebrate,
+      advanceStage,
+      shortMissFallback:
+        "Close! Take one more quick look and try that number again.",
+    },
+    input,
+    missCount
+  );
+
+  if (!res.handled || !res.passed) {
+    return res;
+  }
+
+  return {
+    ...res,
+    nextRepIndex: hasMoreReps ? repIndex + 1 : undefined,
+    finishedFluencyBurst: !hasMoreReps,
+  };
 }
 
 /**

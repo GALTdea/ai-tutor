@@ -59,12 +59,13 @@ Some `visualAction` and `strikeScaffoldAction` values have hardcoded slice count
 - Whenever a `RADIAL_SORTING_TABLE` stage includes an intruder slice (like `1/8` in a Halves vs. Quarters sort) or a container overflow limit (`TARGET_CONTAINER_SUM`), include at least one `referee.misconceptionTriggers` entry (`CONTAINER_HAS_DENOMINATOR` or `CONTAINER_SUM_EXCEEDS`) so the Referee catches it cleanly when checked.
 - **Visual Grounding Rule:** Match `hookAndAnalogy`, `onBoardSolvedSpeech`, and `trapCards` strictly to what the active primitive draws on screen. Reserve *"shaded spaces / slices / bars"* language for `RADIAL_SORTING_TABLE` and `FRACTION_BAR_SLICER`. For `BUCKET_CLASSIFIER` (text/emoji cards only), use number-pattern or card-label prompts.
 
-#### Guardrail E: 3-Mode Key 2 (`playbook.masteryCheck`)
+#### Guardrail E: 3-Mode Key 2 (`playbook.masteryCheck`) & Optional `fluencyReps[]` / `transferPrompt`
 Choose the right Key 2 check for each stage:
-- `{ "type": "OPEN_SOCRATIC" }` *(default if omitted)*: Freeform voice/text evaluated against `masteryVibe`.
-- `{ "type": "MULTIPLE_CHOICE", "options": [{ "id": "a", "label": "...", "isCorrect": true }, { "id": "b", "label": "...", "isCorrect": false, "trapId": "trap-1" }] }` (2–4 options): 0ms diagnostic hinge question mapped to `trapCards[].id`.
-- `{ "type": "SHORT_INPUT", "placeholder": "...", "acceptedValues": ["4/4", "1"], "numericEquivalent": 1, "escalateToLLMOnMiss": true }`: 0ms exact/numeric normalizer with optional LLM fallback.
-When using `MULTIPLE_CHOICE` or `SHORT_INPUT`, ensure `onBoardSolvedSpeech` asks the exact question those options/inputs answer.
+- `{ "type": "OPEN_SOCRATIC" }` *(default if omitted)*: Freeform voice/text evaluated against `masteryVibe` (optionally paired with `playbook.transferPrompt` for a quick fresh-number stretch).
+- `{ "type": "MULTIPLE_CHOICE", "question?": "...", "options": [{ "id": "a", "label": "...", "isCorrect": true }, { "id": "b", "label": "...", "isCorrect": false, "trapId": "trap-1" }] }` (2–4 options): 0ms diagnostic hinge question mapped to `trapCards[].id`.
+- `{ "type": "SHORT_INPUT", "question?": "...", "placeholder": "...", "acceptedValues": ["4/4", "1"], "numericEquivalent": 1, "escalateToLLMOnMiss": true }`: 0ms exact/numeric normalizer with optional LLM fallback.
+- Optional `playbook.fluencyReps` (`1..4` items of `MULTIPLE_CHOICE` or `SHORT_INPUT` with `{ id, type, prompt, options | acceptedValues, successSpeech? }`): runs deterministic **Quick Check 1 of N** fluency reps right after Key 1 passes.
+When using `MULTIPLE_CHOICE` or `SHORT_INPUT`, ensure `onBoardSolvedSpeech` (or `question`) asks the exact question those options/inputs answer.
 
 ---
 

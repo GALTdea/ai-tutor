@@ -148,6 +148,27 @@ export const MasteryCheckSchema = z.discriminatedUnion("type", [
 
 export type MasteryCheck = z.infer<typeof MasteryCheckSchema>;
 
+export const FluencyRepSchema = z.discriminatedUnion("type", [
+  z.object({
+    id: z.string().min(1),
+    type: z.literal("MULTIPLE_CHOICE"),
+    prompt: z.string().min(1),
+    options: z.array(MasteryCheckOptionSchema).min(2).max(4),
+    successSpeech: z.string().min(1).optional(),
+  }),
+  z.object({
+    id: z.string().min(1),
+    type: z.literal("SHORT_INPUT"),
+    prompt: z.string().min(1),
+    placeholder: z.string().optional(),
+    acceptedValues: z.array(z.string().min(1)).min(1),
+    numericEquivalent: z.number().optional(),
+    successSpeech: z.string().min(1).optional(),
+  }),
+]);
+
+export type FluencyRep = z.infer<typeof FluencyRepSchema>;
+
 export const StagePlaybookSchema = z.object({
   initialSpeech: z.string().min(1),
   coachNote: z.string().min(1).default("Socratic Coaching"),
@@ -165,6 +186,10 @@ export const StagePlaybookSchema = z.object({
   masteryVibe: z.string().min(1),
   /** Optional deterministic Key 2 mode (defaults to OPEN_SOCRATIC) */
   masteryCheck: MasteryCheckSchema.default({ type: "OPEN_SOCRATIC" }),
+  /** Optional 1..4 rapid-fire deterministic fluency reps run after Key 1 */
+  fluencyReps: z.array(FluencyRepSchema).max(4).optional(),
+  /** Optional fresh-number transfer stretch question for OPEN_SOCRATIC mastery */
+  transferPrompt: z.string().min(1).optional(),
   masteryCelebrationSpeech: z.string().min(1),
   masteryVisualAction: VisualActionTypeSchema.default("ADVANCE_STAGE"),
   masteryAdvanceStage: z.boolean().default(true),
@@ -1769,6 +1794,26 @@ function validateCartridgeMath(cartridge: TutorCartridge): string[] {
         errors,
         trapIds
       );
+    }
+
+    if (stage.playbook.fluencyReps && stage.playbook.fluencyReps.length > 0) {
+      const seenRepIds = new Set<string>();
+      stage.playbook.fluencyReps.forEach((rep, rIdx) => {
+        if (seenRepIds.has(rep.id)) {
+          errors.push(
+            `${prefix}: playbook.fluencyReps[${rIdx}] has duplicate id "${rep.id}".`
+          );
+        }
+        seenRepIds.add(rep.id);
+        if (rep.type === "MULTIPLE_CHOICE") {
+          validateMultipleChoiceOptions(
+            rep.options,
+            `${prefix}: playbook.fluencyReps[${rIdx}]`,
+            errors,
+            trapIds
+          );
+        }
+      });
     }
 
     // Video Peek timestamp validation against HUMAN_VIDEO intro clip bounds

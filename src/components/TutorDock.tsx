@@ -28,6 +28,7 @@ interface TutorDockProps {
   muted: boolean;
   showCheckBoardButton?: boolean;
   masteryCheck?: MasteryCheck;
+  fluencyProgress?: { index: number; total: number; prompt: string } | null;
   key2Ready?: boolean;
   triedOptionIds?: string[];
   onSelectOption?: (optionId: string) => void;
@@ -68,6 +69,7 @@ export function TutorDock({
   muted,
   showCheckBoardButton = true,
   masteryCheck = { type: "OPEN_SOCRATIC" },
+  fluencyProgress = null,
   key2Ready = false,
   triedOptionIds = [],
   onSelectOption,
@@ -276,18 +278,40 @@ export function TutorDock({
             {showMultipleChoice && activeMcOptions.length > 0 && (
               <div className="mt-4 space-y-2.5 border-t border-slate-100 pt-3">
                 {showIntroMultipleChoice &&
-                  introComprehensionCheck?.type === "MULTIPLE_CHOICE" && (
+                introComprehensionCheck?.type === "MULTIPLE_CHOICE" ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                      Quick Check
+                    </span>
+                    {introComprehensionCheck.question && (
+                      <p className="text-sm md:text-base font-black text-slate-800">
+                        {introComprehensionCheck.question}
+                      </p>
+                    )}
+                  </div>
+                ) : fluencyProgress ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                      Quick Check {fluencyProgress.index + 1} of{" "}
+                      {fluencyProgress.total}
+                    </span>
+                    <p className="text-sm md:text-base font-black text-slate-800">
+                      {fluencyProgress.prompt}
+                    </p>
+                  </div>
+                ) : (
+                  masteryCheck.type === "MULTIPLE_CHOICE" &&
+                  masteryCheck.question && (
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
-                        Quick Check
+                        Check-In
                       </span>
-                      {introComprehensionCheck.question && (
-                        <p className="text-sm md:text-base font-black text-slate-800">
-                          {introComprehensionCheck.question}
-                        </p>
-                      )}
+                      <p className="text-sm md:text-base font-black text-slate-800">
+                        {masteryCheck.question}
+                      </p>
                     </div>
-                  )}
+                  )
+                )}
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {activeMcOptions.map((opt, idx) => {
                     const alreadyTried = activeTriedIds.includes(opt.id);
@@ -322,17 +346,39 @@ export function TutorDock({
             )}
 
             {showIntroShortInput &&
-              introComprehensionCheck?.type === "SHORT_INPUT" &&
-              introComprehensionCheck.question && (
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                  <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
-                    Quick Check
-                  </span>
-                  <p className="text-sm md:text-base font-black text-slate-800">
-                    {introComprehensionCheck.question}
-                  </p>
-                </div>
-              )}
+            introComprehensionCheck?.type === "SHORT_INPUT" &&
+            introComprehensionCheck.question ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                  Quick Check
+                </span>
+                <p className="text-sm md:text-base font-black text-slate-800">
+                  {introComprehensionCheck.question}
+                </p>
+              </div>
+            ) : !isIntroView && showShortInput && fluencyProgress ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                  Quick Check {fluencyProgress.index + 1} of{" "}
+                  {fluencyProgress.total}
+                </span>
+                <p className="text-sm md:text-base font-black text-slate-800">
+                  {fluencyProgress.prompt}
+                </p>
+              </div>
+            ) : !isIntroView &&
+              showShortInput &&
+              masteryCheck.type === "SHORT_INPUT" &&
+              masteryCheck.question ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
+                  Check-In
+                </span>
+                <p className="text-sm md:text-base font-black text-slate-800">
+                  {masteryCheck.question}
+                </p>
+              </div>
+            ) : null}
 
             {isIntroView && introKind === "HUMAN_VIDEO" && introCheckPassed && (
               <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">

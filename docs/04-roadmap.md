@@ -273,31 +273,31 @@
 
 ---
 
-### Phase 10: Teaching Loop, `PAPER_CHECKPOINT` Steps & Session Diagnostic Inspector 🔜 NEXT
-- **Status:** 🔜 Ready for Planning & Approval
+### Phase 10: Teaching Loop, `PAPER_CHECKPOINT` Steps & Session Diagnostic Inspector ✅ COMPLETED
+- **Status:** ✅ Completed (2026-11-30)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(touches `TrackSpec` schema extension, Session Log storage/inspector architecture, Socratic prompt pacing, and lightweight Quick-Check fluency reps)*
 - **Goal:** Make lessons measurably effective and debuggable—without falling into an 8th canvas-primitive rabbit hole—by pairing real pencil-and-paper math checkpoints with Coach Mia debriefs, lightweight fluency reps, and an Admin Session Inspector.
 - **Deliverables:**
-  - [ ] **1. Session Log & Transcript Inspector (`src/lib/diagnostics/sessionLogStore.ts`, `src/components/admin/AdminSessionsTab.tsx`, `src/app/page.tsx`):**
-    - Automatically record lightweight per-session telemetry in `localStorage` (child profile, Track/module/stage, time-on-stage, wrong check strikes, trap cards triggered, and compact Coach Mia / student turn transcripts).
-    - Add a **Sessions** view in the Admin Console to inspect recent sessions, pinpoint stall/strike hotspots, clear old logs, and **export Session Logs as JSON** (enabling review of iPad sessions from a laptop prior to Phase 12 cloud sync).
-  - [ ] **2. `PAPER_CHECKPOINT` Track Step (`src/lib/cartridge/trackSchema.ts`, `src/components/scenes/PaperCheckpointScene.tsx`, `src/app/page.tsx`, `src/components/admin/AdminTracksTab.tsx`):**
-    - Extend `TrackSpec` backward-compatibly to support hybrid `PAPER_CHECKPOINT` steps referencing a printable Field Guide PDF / worksheet page, clear pencil-and-paper mission instructions, and a structured debrief (Socratic verbal reflection or deterministic Quick-Check answers via Coach Mia).
-    - Hold the line at the existing 7 interactive canvas primitives (defer any 8th visual manipulative until real Session Inspector data proves it is needed).
-  - [ ] **3. Coach Mia Pacing & Lightweight Quick-Check Fluency Reps (`src/lib/cartridge/promptBuilder.ts`, `src/lib/cartridge/schema.ts`, `src/components/TutorDock.tsx`):**
-    - Tighten Coach Mia's Socratic brevity and Stage 0 → Stage 1 transition clarity.
-    - Support lightweight **Quick-Check fluency bursts / 1-Minute Warm-Ups** (2–3 rapid-fire questions reusing existing deterministic `MULTIPLE_CHOICE` / `SHORT_INPUT` mechanics—no procedural problem generator) plus an optional fresh-number transfer prompt on mastery.
-  - [ ] **4. Verification (`scripts/verify-cartridges.mts`):**
-    - Add unit assertions for backward-compatible `TrackSpec` with `PAPER_CHECKPOINT`, Quick-Check fluency evaluation, and Session Log serialization/export.
+  - [x] **1. Session Log & Transcript Inspector (`src/lib/diagnostics/sessionLogStore.ts`, `src/components/admin/AdminSessionsTab.tsx`, `src/app/page.tsx`):**
+    - Automatically record lightweight per-session telemetry in `localStorage` (child profile, Track/module/stage, time-on-stage, wrong check strikes, trap cards triggered, and compact Coach Mia / student turn transcripts, capped at 40 sessions with `visibilitychange` / `pagehide` Safari flush).
+    - Added a **Sessions** view in the Admin Console (plus `⚙️ → Session Logs Inspector` shortcut) to inspect recent sessions, pinpoint stall/strike hotspots, clear old logs, **Share / Copy JSON** (`navigator.share` with clipboard fallback), and **Download .json**.
+  - [x] **2. `PAPER_CHECKPOINT` Track Step (`src/lib/cartridge/trackSchema.ts`, `src/components/scenes/PaperCheckpointScene.tsx`, `src/app/page.tsx`, `src/components/admin/AdminTracksTab.tsx`):**
+    - Extended `TrackSpec` backward-compatibly with `steps[]` to support hybrid `PAPER_CHECKPOINT` steps referencing a printable Field Guide PDF / worksheet page, clear pencil-and-paper mission instructions, structured debrief (`OPEN_SOCRATIC` / `MULTIPLE_CHOICE` / `SHORT_INPUT`), and full `sessionLogStore` parity.
+    - Held the line at the existing 7 interactive canvas primitives.
+  - [x] **3. Coach Mia Pacing & Lightweight Quick-Check Fluency Reps (`src/lib/cartridge/promptBuilder.ts`, `src/lib/cartridge/schema.ts`, `src/lib/cartridge/referee.ts`, `src/components/TutorDock.tsx`):**
+    - Tightened Coach Mia's Socratic brevity (<= 30 words / at most 1 question per turn, concrete-first rule), added Stage 0 → Stage 1 bridge context, and added optional `transferPrompt` on `StagePlaybookSchema`.
+    - Added optional `fluencyReps[]` (`1..4` rapid-fire deterministic `MULTIPLE_CHOICE` / `SHORT_INPUT` Quick Checks) stepped sequentially in `TutorDock` after Key 1 passes, plus synced `CARTRIDGE_BUILDER_PROMPT` and [docs/05-cartridge-authoring-guide.md](./05-cartridge-authoring-guide.md).
+  - [x] **4. Verification (`scripts/verify-cartridges.mts`):**
+    - Added unit assertions for Session Log caps/exports (Phase 10A), `PAPER_CHECKPOINT` Track steps & debriefs (Phase 10B), and `fluencyReps[]` / Socratic pacing prompts (Phase 10C).
 - **Verification Criteria:**
   - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
-  - Admin can complete a lesson, open the Session Inspector, review exact strikes/transcripts, and export a valid Session Log JSON.
+  - Admin can complete a lesson, open the Session Inspector, review exact strikes/transcripts, and share/copy/download a valid Session Log JSON.
   - A Track containing both `.tutor.json` modules and a `PAPER_CHECKPOINT` step plays seamlessly in the Track Cockpit with completion tracking.
 
 ---
 
-### Phase 11: Tablet / iPad Ergonomics, Voice Polish & Household Live Deploy
-- **Status:** ⏳ Planned (MVP Household Launch Milestone)
+### Phase 11: Tablet / iPad Ergonomics, Voice Polish & Household Live Deploy 🔜 NEXT
+- **Status:** 🔜 Ready for Planning & Approval
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)** *(with 🧠 Hydrogen High review for middleware/rate-limit security)*
 - **Goal:** Ship a live Vercel deployment of the static `public/content/` catalog that the author's daughters can use independently on iPads at home—generating real Session Inspector data before building multi-family auth and cloud databases.
 - **Deliverables:**

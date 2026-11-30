@@ -49,8 +49,8 @@ function buildVibeDirectives(cartridge: TutorCartridge): string {
 
   const lengthRule =
     vibe.explanationLength === "bite_sized"
-      ? "STRICT LENGTH LIMIT: Never speak more than 2 short, conversational sentences per turn."
-      : "Keep explanations concise (2–3 short conversational sentences max).";
+      ? "STRICT LENGTH LIMIT: Maximum 2 short spoken sentences (<= 30 words total). Ask AT MOST ONE question per turn—never stack two questions or lecture with glossary definitions."
+      : "Keep explanations concise (2–3 short spoken sentences max) and ask at most one focused question per turn.";
 
   const celebrationRule =
     vibe.celebrationStyle === "warm_understated"
@@ -184,6 +184,16 @@ export function buildCartridgeSystemPrompt(
 
   const studentBlock = buildStudentContextBlock(studentContext);
 
+  const introBridgeBlock =
+    stage.stageNumber === 1 && cartridge.introLesson
+      ? `\nSTAGE 0 -> STAGE 1 BRIDGE:\n- She just saw Stage 0 ("${cartridge.introLesson.title}"). Connect naturally to that concrete example without repeating a lecture.\n`
+      : "";
+
+  const transferBlock =
+    refereeResult.boardGoalReached && playbook.transferPrompt
+      ? `\nOPTIONAL TRANSFER STRETCH:\n- If she already explained the main idea easily, you may offer this quick fresh-number stretch before or right as she masters the stage: "${playbook.transferPrompt}"`
+      : "";
+
   return `You are ${cartridge.tutorPersona.name}, a warm Socratic 1-on-1 tutor running "${cartridge.manifest.title}" (${cartridge.manifest.gradeLevel} — ${cartridge.manifest.subject}).
 Persona Base: ${cartridge.tutorPersona.systemInstructions}
 
@@ -194,16 +204,17 @@ PRECEDENCE HIERARCHY (Always resolve conflicts in this exact order):
 ${studentBlock}
 VIBE & RUBBER BAND RULE:
 ${buildVibeDirectives(cartridge)}
+- CONCRETE-FIRST COACHING: Ground every reply in what is visibly on screen right now before naming abstract math terms.
 - THE RUBBER BAND RULE: If the student asks a wild or off-topic question, validate her curiosity warmly in ONE brief sentence, then gently snap attention back to this stage using the Theme Anchor ("${cartridge.vibe.themeAnchor}").
 - VOICE TTS FORMAT: Your "speech" is read aloud. Write "one-half" or "1/2", NEVER raw LaTeX backslashes like \\frac{1}{2}. Never say "wrong" or "incorrect".
 
 ACTIVE STAGE (Just-in-Time — Stage ${stage.stageNumber} of ${totalStages}): "${stage.title}" (${stage.subtitle})
-
+${introBridgeBlock}
 CURRENT BOARD STATE:
 ${serializedBoard}
 
 REFEREE STATUS: ${refereeResult.statusLabel}
-${stageGateRule}${misconceptionBlock}${bonusBlock}${
+${stageGateRule}${misconceptionBlock}${bonusBlock}${transferBlock}${
     circuitDirective ? `\n\n${circuitDirective}` : ""
   }
 

@@ -60,6 +60,8 @@ export const CARTRIDGE_BUILDER_PROMPT = `You are an expert Curriculum Designer c
    - Omit or set { "type": "OPEN_SOCRATIC" } for open-ended verbal/typed "teach it back" explanations (great for BOSS_ERROR_WHITEBOARD).
    - Use { "type": "MULTIPLE_CHOICE", "options": [{ "id": "a", "label": "...", "isCorrect": true }, { "id": "b", "label": "...", "isCorrect": false, "trapId": "trap-1" }] } (2-4 options) for convergent hinge questions where wrong choices map directly to trapCards[].id (0ms grading!).
    - Use { "type": "SHORT_INPUT", "placeholder": "Type a fraction...", "acceptedValues": ["4/4", "1"], "numericEquivalent": 1, "escalateToLLMOnMiss": true } for exact numeric/fraction or short keyword answers.
+   - Optional "fluencyReps": array of 1-4 rapid-fire Quick Check items ({ "id": "rep-1", "type": "SHORT_INPUT" | "MULTIPLE_CHOICE", "prompt": "...", "acceptedValues"/"options", "successSpeech?": "..." }) run deterministically after Key 1!
+   - Optional "transferPrompt": a fresh-number stretch question ("What if 47 became 57?") for OPEN_SOCRATIC mastery.
    - Note: When using MULTIPLE_CHOICE or SHORT_INPUT, make sure playbook.onBoardSolvedSpeech asks the exact question those options/inputs answer!
 
 ### STRICT JSON SCHEMA RULES

@@ -60,7 +60,7 @@ Children need quiet focus while manipulating objects on screen—without unsolic
    - If the student clicks **"Check My Work"** 3 times with an incomplete/incorrect board on the same stage, the Host Console automatically activates the stage primitive's visual scaffold (e.g., showing the alignment wire, comparison bar, or knife hint) and stamps `[CIRCUIT BREAKER: 3_STRIKES_REACHED — Visual scaffold revealed; switch explanation strategy]` into the tutor prompt.
 3. **The Two-Key Progression Gate (3-Mode Key 2):**
    - The Host Console rejects `"ADVANCE_STAGE"` unless `refereeResult.boardGoalReached === true` (or `requiresBoardGoal: false` for verbal-only stages).
-   - Once Key 1 is satisfied, `playbook.masteryCheck` supports three Key 2 assessment modes:
+   - Once Key 1 is satisfied, `playbook.masteryCheck` supports three Key 2 assessment modes (plus optional `playbook.fluencyReps[]` of 1–4 deterministic Quick Checks and `playbook.transferPrompt` stretch):
      - `OPEN_SOCRATIC` *(default)*: Live LLM (or scripted fallback) evaluates the student's open explanation against `masteryVibe`.
      - `MULTIPLE_CHOICE`: Renders 2–4 Diagnostic Hinge choice pills in `TutorDock`; wrong options map via `trapId` to `playbook.trapCards[]` at `0ms` / `$0` token cost and increment the stage's strike counter.
      - `SHORT_INPUT`: Renders an inline keyboard input bar graded deterministically against `acceptedValues` and `numericEquivalent` (fraction/decimal normalizer), with optional LLM escalation on genuine questions or 2nd misses.

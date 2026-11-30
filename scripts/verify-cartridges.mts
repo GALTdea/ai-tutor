@@ -9,6 +9,7 @@ import {
 import { cleanChapterLabel, parseIntroVideoUrl } from "../src/lib/cartridge/videoUrl";
 import {
   evaluateComprehensionCheck,
+  evaluateFluencyRepDeterministic,
   evaluateKey2Deterministic,
   evaluatePaperCheckpointDeterministic,
   evaluateReferee,
@@ -16,6 +17,7 @@ import {
   serializeStageStateForAI,
 } from "../src/lib/cartridge/referee";
 import {
+  buildCartridgeSystemPrompt,
   buildIntroSystemPrompt,
   buildPaperCheckpointSystemPrompt,
 } from "../src/lib/cartridge/promptBuilder";
@@ -1903,6 +1905,127 @@ test("Phase 10B: PAPER_CHECKPOINT Track steps, progress, deterministic/prompt de
   );
   assert.equal(paperSession.stepKind, "paper-checkpoint");
   assert.equal(paperSession.totalTimeSec, 95);
+});
+
+test("Phase 10C: fluencyReps[] sequential quick checks, duplicate-id validation & Socratic pacing prompt", () => {
+  const fluencyCartridge = parseCartridge(
+    makeBaseCartridge([
+      {
+        id: "stage-fluency",
+        stageNumber: 1,
+        tabLabel: "Fluency",
+        title: "1. Make Ten Fluency",
+        subtitle: "Quick mental math bursts",
+        primitive: "BUCKET_CLASSIFIER",
+        theme: {
+          badgeEmoji: "⚡",
+          badgeLabel: "Sprint",
+          accentColor: "amber",
+          itemSingular: "card",
+          itemPlural: "cards",
+        },
+        config: {
+          deckLabel: "Deck",
+          buckets: [
+            { id: "b1", label: "Makes 10" },
+            { id: "b2", label: "Not 10" },
+          ],
+          items: [
+            { id: "i1", label: "6 + 4" },
+            { id: "i2", label: "5 + 3" },
+          ],
+        },
+        referee: {
+          requiresBoardGoal: true,
+          misconceptionTriggers: [],
+          boardGoal: {
+            type: "EXACT_BUCKET_ITEMS",
+            mapping: { b1: ["i1"], b2: ["i2"] },
+          },
+          strikeScaffoldAction: "NONE",
+        },
+        playbook: makeDefaultPlaybook({
+          transferPrompt: "Now what if we started with 16 instead of 6?",
+          fluencyReps: [
+            {
+              id: "rep-1",
+              type: "SHORT_INPUT",
+              prompt: "Quick Check 1: 7 + ___ = 10?",
+              acceptedValues: ["3", "three"],
+              numericEquivalent: 3,
+              successSpeech: "Fast!",
+            },
+            {
+              id: "rep-2",
+              type: "MULTIPLE_CHOICE",
+              prompt: "Quick Check 2: Which pair makes 10?",
+              options: [
+                { id: "a", label: "8 + 2", isCorrect: true },
+                { id: "b", label: "8 + 3", isCorrect: false, trapId: "trap-1" },
+              ],
+            },
+          ],
+        }),
+      },
+    ])
+  );
+  assert.equal(fluencyCartridge.success, true);
+  if (!fluencyCartridge.success) return;
+
+  const stage = fluencyCartridge.data.stages[0];
+  const board = createInitialPrimitiveState(stage);
+  const rep1Miss = evaluateFluencyRepDeterministic(stage, 0, { text: "4" });
+  assert.equal(rep1Miss.handled, true);
+  assert.equal(rep1Miss.passed, false);
+
+  const rep1Pass = evaluateFluencyRepDeterministic(stage, 0, { text: "3" });
+  assert.equal(rep1Pass.passed, true);
+  assert.equal(rep1Pass.nextRepIndex, 1);
+  assert.equal(rep1Pass.advanceStage, false);
+
+  const rep2Pass = evaluateFluencyRepDeterministic(stage, 1, { optionId: "a" });
+  assert.equal(rep2Pass.passed, true);
+  assert.equal(rep2Pass.finishedFluencyBurst, true);
+  assert.equal(rep2Pass.advanceStage, true);
+  assert.equal(rep2Pass.celebrate, true);
+
+  // Rejects duplicate fluencyRep IDs
+  const dupCartridge = parseCartridge(
+    makeBaseCartridge([
+      {
+        ...(fluencyCartridge.data.stages[0] as unknown as Record<string, unknown>),
+        playbook: makeDefaultPlaybook({
+          fluencyReps: [
+            {
+              id: "dup-id",
+              type: "SHORT_INPUT",
+              prompt: "1 + 1?",
+              acceptedValues: ["2"],
+            },
+            {
+              id: "dup-id",
+              type: "SHORT_INPUT",
+              prompt: "2 + 2?",
+              acceptedValues: ["4"],
+            },
+          ],
+        }),
+      },
+    ])
+  );
+  assert.equal(dupCartridge.success, false);
+
+  // Prompt builder includes pacing limit, concrete-first rule, and transfer stretch
+  const refereeResult = evaluateReferee(stage, board);
+  const prompt = buildCartridgeSystemPrompt(
+    fluencyCartridge.data,
+    stage,
+    board,
+    { ...refereeResult, boardGoalReached: true }
+  );
+  assert.match(prompt, /CONCRETE-FIRST COACHING/);
+  assert.match(prompt, /Ask AT MOST ONE question per turn/);
+  assert.match(prompt, /Now what if we started with 16 instead of 6\?/);
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

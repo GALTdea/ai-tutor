@@ -14,9 +14,11 @@ import {
 } from "@/lib/cartridge/schema";
 import {
   evaluateComprehensionCheck,
+  evaluateFluencyRepDeterministic,
   evaluateKey2Deterministic,
   evaluatePaperCheckpointDeterministic,
   evaluateReferee,
+  fluencyRepToMasteryCheck,
   serializeIntroBeatVisual,
   serializeStageStateForAI,
 } from "@/lib/cartridge/referee";
@@ -264,6 +266,7 @@ export default function Home() {
   const [openaiKey, setOpenaiKey] = useState("");
   const [showKeyModal, setShowKeyModal] = useState(false);
   const [triedOptionIds, setTriedOptionIds] = useState<string[]>([]);
+  const [fluencyRepIndex, setFluencyRepIndex] = useState<number>(0);
   const [providerUsed, setProviderUsed] = useState<string>(
     "Director's Playbook Ready"
   );
@@ -481,6 +484,7 @@ export default function Home() {
   const consecutiveErrorsRef = useRef(0);
   const stageAttemptsRef = useRef(0);
   const key2MissCountRef = useRef(0);
+  const fluencyRepIndexRef = useRef(0);
   const moduleHadThreeStrikesRef = useRef(false);
   const activeSessionRef = useRef<SessionLogEntry | null>(null);
   const stageEnteredAtMsRef = useRef<number>(Date.now());
@@ -1480,9 +1484,11 @@ export default function Home() {
       consecutiveErrorsRef.current = 0;
       stageAttemptsRef.current = 0;
       key2MissCountRef.current = 0;
+      fluencyRepIndexRef.current = 0;
       pendingActionsRef.current = [];
       setHasCheckedBoard(false);
       setTriedOptionIds([]);
+      setFluencyRepIndex(0);
       setActiveVideoPeekSec(undefined);
       setIsVideoPeekOpen(false);
       setStageNumber(nextStageObj.stageNumber);
@@ -2013,6 +2019,31 @@ export default function Home() {
         })
       );
 
+      const fluencyReps = currentStage.playbook.fluencyReps ?? [];
+      if (
+        fluencyReps.length > 0 &&
+        fluencyRepIndexRef.current < fluencyReps.length
+      ) {
+        const rep = fluencyReps[fluencyRepIndexRef.current];
+        const checkSummary =
+          queuedActions.length > 0
+            ? `[Check My Board — Recent actions: ${queuedActions.join(" -> ")}]`
+            : undefined;
+        deliverDeterministicTurn(
+          {
+            speech: rep.prompt,
+            stage: currentStage.stageNumber,
+            visualAction: latestReferee.bonusNudge
+              ? "NONE"
+              : currentStage.playbook.onBoardSolvedVisualAction,
+            coachNote: `Quick Check ${fluencyRepIndexRef.current + 1} of ${fluencyReps.length}`,
+          },
+          checkSummary,
+          { circuitBreakerEvent: breakerEvent }
+        );
+        return;
+      }
+
       // When Key 2 uses MULTIPLE_CHOICE or SHORT_INPUT, display/speak the authored
       // onBoardSolvedSpeech deterministically so the question matches the UI controls.
       if (currentStage.playbook.masteryCheck.type !== "OPEN_SOCRATIC") {
@@ -2286,6 +2317,37 @@ export default function Home() {
     }
 
     const currentStage = activeStageRef.current;
+    const fluencyReps = currentStage.playbook.fluencyReps ?? [];
+    if (
+      fluencyReps.length > 0 &&
+      fluencyRepIndexRef.current < fluencyReps.length
+    ) {
+      const rep = fluencyReps[fluencyRepIndexRef.current];
+      const opt =
+        rep.type === "MULTIPLE_CHOICE"
+          ? rep.options.find((o) => o.id === optionId)
+          : undefined;
+      const transcript = `[Quick Check choice: "${opt?.label || optionId}"]`;
+      const outcome = evaluateFluencyRepDeterministic(
+        currentStage,
+        fluencyRepIndexRef.current,
+        { optionId },
+        key2MissCountRef.current
+      );
+      if (outcome.passed) {
+        const nextIdx = outcome.nextRepIndex ?? fluencyReps.length;
+        fluencyRepIndexRef.current = nextIdx;
+        setFluencyRepIndex(nextIdx);
+        setTriedOptionIds([]);
+      } else {
+        setTriedOptionIds((prev) =>
+          prev.includes(optionId) ? prev : [...prev, optionId]
+        );
+      }
+      applyKey2DeterministicOutcome(currentStage, outcome, transcript);
+      return;
+    }
+
     const check = currentStage.playbook.masteryCheck;
     const opt =
       check.type === "MULTIPLE_CHOICE"
@@ -2588,6 +2650,30 @@ export default function Home() {
       (!latestReferee.requiresBoardGoal || latestReferee.boardGoalReached) &&
       !latestReferee.activeMisconception;
 
+    const fluencyReps = currentStage.playbook.fluencyReps ?? [];
+    if (
+      key2Active &&
+      fluencyReps.length > 0 &&
+      fluencyRepIndexRef.current < fluencyReps.length
+    ) {
+      const outcome = evaluateFluencyRepDeterministic(
+        currentStage,
+        fluencyRepIndexRef.current,
+        { text: inputText },
+        key2MissCountRef.current
+      );
+      if (outcome.handled) {
+        if (outcome.passed) {
+          const nextIdx = outcome.nextRepIndex ?? fluencyReps.length;
+          fluencyRepIndexRef.current = nextIdx;
+          setFluencyRepIndex(nextIdx);
+          setTriedOptionIds([]);
+        }
+        applyKey2DeterministicOutcome(currentStage, outcome, inputText);
+        return;
+      }
+    }
+
     if (
       key2Active &&
       currentStage.playbook.masteryCheck.type !== "OPEN_SOCRATIC"
@@ -2620,6 +2706,8 @@ export default function Home() {
       const latest = evaluateReferee(activeStageRef.current, next);
       if (!latest.boardGoalReached) {
         setTriedOptionIds([]);
+        setFluencyRepIndex(0);
+        fluencyRepIndexRef.current = 0;
         key2MissCountRef.current = 0;
       }
       return next;
@@ -2639,6 +2727,7 @@ export default function Home() {
     consecutiveErrorsRef.current = 0;
     stageAttemptsRef.current = 0;
     key2MissCountRef.current = 0;
+    fluencyRepIndexRef.current = 0;
     if (
       switchingModule ||
       targetStageNum === cartridge.stages[0].stageNumber
@@ -2647,6 +2736,7 @@ export default function Home() {
     }
     setHasCheckedBoard(false);
     setTriedOptionIds([]);
+    setFluencyRepIndex(0);
     setIntroMessages([]);
     introMessagesRef.current = [];
     setActiveChapterLabel(undefined);
@@ -2807,9 +2897,11 @@ export default function Home() {
     consecutiveErrorsRef.current = 0;
     stageAttemptsRef.current = 0;
     key2MissCountRef.current = 0;
+    fluencyRepIndexRef.current = 0;
     moduleHadThreeStrikesRef.current = false;
     setHasCheckedBoard(false);
     setTriedOptionIds([]);
+    setFluencyRepIndex(0);
     setIntroMessages([]);
     introMessagesRef.current = [];
     setActiveChapterLabel(undefined);
@@ -4091,7 +4183,33 @@ export default function Home() {
               masteryCheck={
                 activePaperCheckpoint
                   ? activePaperCheckpoint.masteryCheck
-                  : activeStage.playbook.masteryCheck
+                  : !activePaperCheckpoint &&
+                      activeView === "STAGE" &&
+                      (activeStage.playbook.fluencyReps?.length ?? 0) > 0 &&
+                      fluencyRepIndex <
+                        (activeStage.playbook.fluencyReps?.length ?? 0)
+                    ? fluencyRepToMasteryCheck(
+                        activeStage.playbook.fluencyReps![fluencyRepIndex]
+                      )
+                    : activeStage.playbook.masteryCheck
+              }
+              fluencyProgress={
+                !activePaperCheckpoint &&
+                activeView === "STAGE" &&
+                (activeStage.playbook.fluencyReps?.length ?? 0) > 0 &&
+                fluencyRepIndex <
+                  (activeStage.playbook.fluencyReps?.length ?? 0) &&
+                !refereeResult.activeMisconception &&
+                (!refereeResult.requiresBoardGoal ||
+                  (refereeResult.boardGoalReached && hasCheckedBoard))
+                  ? {
+                      index: fluencyRepIndex,
+                      total: activeStage.playbook.fluencyReps!.length,
+                      prompt:
+                        activeStage.playbook.fluencyReps![fluencyRepIndex]
+                          .prompt,
+                    }
+                  : null
               }
               key2Ready={
                 activePaperCheckpoint
