@@ -68,3 +68,25 @@ This is a **visual grounding drift** caused by two layers operating without awar
   `deliverDeterministicTurn()` set `currentSpeech` and `coachNote` to Stage 2's `masteryCelebrationSpeech` / `masteryCoachNote` and called `applyTutorOutcome()`, which switched the board to Stage 3 without ever transitioning Coach Mia's bubble to Stage 3's `playbook.initialSpeech` and `playbook.coachNote`.
 - **Fix Applied:**
   - Added `options.chainNextStagePrompt` and `stageTransitionTimerRef` in [src/app/page.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/app/page.tsx) so deterministic Key 2 stage advances play the celebration beat briefly (`1100ms` muted / `2400ms` voiced) and then transition cleanly into the new stage's `playbook.initialSpeech` and `playbook.coachNote` (cancelled cleanly by `abortInFlightRequestsAndAudio()` if the student acts sooner).
+
+---
+
+## ISSUE-004: Stage 0 Concept Theater — Chrome Density, Concrete-First Pedagogy, Pacing & Visual Alignment
+
+- **Status:** 🟡 Open — Non-Blocking (Tracked for lightweight cleanup or post-core MVP polish while iterating on modules in parallel)
+- **Discovered In:** **Number Sense** Track playtest (2026-11-29/30)
+- **Severity:** Medium-High (Primary pedagogical & UX friction observed during Number Sense testing; interactive primitives themselves were not the bottleneck)
+
+### 1. Observed Friction
+1. **Cramped Teaching Area / Stacked UI Chrome:** Too many stacked headers above the Stage 0 canvas (including duplicate mission text across banner/header layers), leaving the actual teaching area feeling squeezed instead of a clean, center-stage whiteboard.
+2. **Pedagogy & Tone (Abstract Before Concrete):** Intro lessons tended to open with abstract, out-of-context copy and glossary definitions instead of hooking the learner with a concrete problem first and building intuition from there.
+3. **Pacing:** Storyboard beats auto-advance too quickly before a clear idea or question has landed with the student.
+4. **Visual-to-Concept Mismatch:** Some Stage 0 template graphics did not match the mental model being taught (for example, displaying a number-line hop for a two-group block transfer). Fancy graphics are not always needed—clarity and alignment between the numbers, text, and visuals on the canvas matter most.
+
+*(Note: Specific examples such as whiteboard-style equations or concrete hooks illustrate the desired teaching tone and visual clarity, not rigid component specs.)*
+
+### 2. Planned Direction (When Picked Up)
+- **UI Chrome Diet (Lightweight Quick Win):** Trim redundant header/banner layers during `activeView === "INTRO"` so the teaching canvas takes center stage cleanly.
+- **Pacing Control:** Give students unhurried breathing room (e.g., optional manual-advance or clearer beat pause cadence) so ideas land before moving on.
+- **Authoring Prompt & Template Guidance (`src/lib/cartridge/builderPrompt.ts`, `docs/05-cartridge-authoring-guide.md`):** Steer Stage 0 authoring toward concrete problem hooks before vocabulary, and emphasize clean, mental-model-aligned visuals over forced template animations.
+- **Schedule:** Intentionally kept non-blocking so core MVP execution proceeds straight through **Phase 10 → Phase 11 → Phase 12** ([docs/04-roadmap.md](./04-roadmap.md)).

@@ -8,8 +8,8 @@
 
 | Model Tier | When to Use | Examples in This Roadmap |
 | :--- | :--- | :--- |
-| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee & circuit-breaker logic, and prompt engineering refactors. | **Phase 1A** (Completed), **Phase 3** (Completed), **Phase 4** (Completed), **Phase 9** (`TrackSpec` Schema & `TrackCatalogRepository` Architecture) |
-| ⚡ **Argon / Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI views, modals, curriculum/track browsers, and localStorage/persistence wiring once contracts are defined. | **Phase 1B & 2** (Completed), **Phase 5** (Completed), **Phase 9** (Track Browser & PDF Viewer UI), **Phase 6C** (Registry / Voice Adapters) |
+| 🧠 **Hydrogen (High)** *(or Claude Opus High)* | Designing core schemas, multi-file state architecture, deterministic referee & circuit-breaker logic, backend/auth boundaries, and prompt engineering refactors. | **Phase 1A, 3, 4, 9, 9.8** (Completed), **Phase 10** (`PAPER_CHECKPOINT`, Session Diagnostics & Socratic Pacing), **Phase 12** (Postgres + Auth/RBAC Migration) |
+| ⚡ **Argon / Hydrogen (Medium)** *(or Claude Sonnet Medium)* | Implementing React UI views, modals, tablet ergonomics, curriculum/track browsers, and persistence/deployment wiring once contracts are defined. | **Phase 1B, 2, 5, 9.6, 9.7** (Completed), **Phase 11** (Tablet Polish, Household Passcode & Vercel Deploy), **Phase 6C** (Registry / Voice Adapters) |
 | 🚀 **Flash** *(Gemini Flash)* | Authoring or remixing `.tutor.json` cartridges, tweaking copy/prompts, and updating documentation. | Creating new `.tutor.json` lessons, updating docs |
 
 ---
@@ -103,7 +103,7 @@
 ---
 
 ### Phase 6: 7 Universal Cognitive Primitives, Curated `visualPack` Engine & Community Ecosystem
-- **Status:** 🚧 Active Phase (Phase 6A Ready for Execution)
+- **Status:** ✅ Core Primitives Completed (6A–6B ✅; 6C Deferred Post-MVP)
 - **Recommended Model Tier:** 🧠 **Hydrogen / Argon (High)** for schema, referee & primitive architecture; ⚡ **Argon / Hydrogen (Medium)** for UI implementation.
 
 #### Phase 6A: Curated `visualPack` Engine, Universal `BOSS_ERROR_WHITEBOARD`, `BUCKET_CLASSIFIER` & `SEQUENCE_TRACK` (Timeline + Number Line) ✅ COMPLETED
@@ -273,7 +273,71 @@
 
 ---
 
-### Post-MVP Roadmap (Phase 10+)
-- **Phase 10 — Hybrid & Retention Track Dynamics:** Add `PAPER_CHECKPOINT` Track steps (with Socratic / quick-check debriefs and optional post-MVP photo-snap Vision check), `Synthesis Boss` capstone step roles, and `1-Minute Warm-Up` retrieval gates between steps.
-- **Phase 11 — Additional Track Formats:** Enable *Big Idea Inquiry*, *Book Companion*, *Skill Tree* (branching prerequisites), and *Full Course* templates over the unified `TrackSpec`.
-- **Phase 12 — Shared Database Catalog, Admin Auth/Permissions & Multi-User Creator Studio:** Swap `TrackCatalogRepository` and `ProfileRepository` to a remote backend (Postgres + Cloudflare R2 / Vercel Blob / Supabase Storage + Auth & Role-Based Permissions) so admin-created Tracks, `.tutor.json` modules, and PDFs are stored in the database and immediately usable by all families/users for their children.
+### Phase 10: Teaching Loop, `PAPER_CHECKPOINT` Steps & Session Diagnostic Inspector 🔜 NEXT
+- **Status:** 🔜 Ready for Planning & Approval
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(touches `TrackSpec` schema extension, Session Log storage/inspector architecture, Socratic prompt pacing, and lightweight Quick-Check fluency reps)*
+- **Goal:** Make lessons measurably effective and debuggable—without falling into an 8th canvas-primitive rabbit hole—by pairing real pencil-and-paper math checkpoints with Coach Mia debriefs, lightweight fluency reps, and an Admin Session Inspector.
+- **Deliverables:**
+  - [ ] **1. Session Log & Transcript Inspector (`src/lib/diagnostics/sessionLogStore.ts`, `src/components/admin/AdminSessionsTab.tsx`, `src/app/page.tsx`):**
+    - Automatically record lightweight per-session telemetry in `localStorage` (child profile, Track/module/stage, time-on-stage, wrong check strikes, trap cards triggered, and compact Coach Mia / student turn transcripts).
+    - Add a **Sessions** view in the Admin Console to inspect recent sessions, pinpoint stall/strike hotspots, clear old logs, and **export Session Logs as JSON** (enabling review of iPad sessions from a laptop prior to Phase 12 cloud sync).
+  - [ ] **2. `PAPER_CHECKPOINT` Track Step (`src/lib/cartridge/trackSchema.ts`, `src/components/scenes/PaperCheckpointScene.tsx`, `src/app/page.tsx`, `src/components/admin/AdminTracksTab.tsx`):**
+    - Extend `TrackSpec` backward-compatibly to support hybrid `PAPER_CHECKPOINT` steps referencing a printable Field Guide PDF / worksheet page, clear pencil-and-paper mission instructions, and a structured debrief (Socratic verbal reflection or deterministic Quick-Check answers via Coach Mia).
+    - Hold the line at the existing 7 interactive canvas primitives (defer any 8th visual manipulative until real Session Inspector data proves it is needed).
+  - [ ] **3. Coach Mia Pacing & Lightweight Quick-Check Fluency Reps (`src/lib/cartridge/promptBuilder.ts`, `src/lib/cartridge/schema.ts`, `src/components/TutorDock.tsx`):**
+    - Tighten Coach Mia's Socratic brevity and Stage 0 → Stage 1 transition clarity.
+    - Support lightweight **Quick-Check fluency bursts / 1-Minute Warm-Ups** (2–3 rapid-fire questions reusing existing deterministic `MULTIPLE_CHOICE` / `SHORT_INPUT` mechanics—no procedural problem generator) plus an optional fresh-number transfer prompt on mastery.
+  - [ ] **4. Verification (`scripts/verify-cartridges.mts`):**
+    - Add unit assertions for backward-compatible `TrackSpec` with `PAPER_CHECKPOINT`, Quick-Check fluency evaluation, and Session Log serialization/export.
+- **Verification Criteria:**
+  - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
+  - Admin can complete a lesson, open the Session Inspector, review exact strikes/transcripts, and export a valid Session Log JSON.
+  - A Track containing both `.tutor.json` modules and a `PAPER_CHECKPOINT` step plays seamlessly in the Track Cockpit with completion tracking.
+
+---
+
+### Phase 11: Tablet / iPad Ergonomics, Voice Polish & Household Live Deploy
+- **Status:** ⏳ Planned (MVP Household Launch Milestone)
+- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)** *(with 🧠 Hydrogen High review for middleware/rate-limit security)*
+- **Goal:** Ship a live Vercel deployment of the static `public/content/` catalog that the author's daughters can use independently on iPads at home—generating real Session Inspector data before building multi-family auth and cloud databases.
+- **Deliverables:**
+  - [ ] **1. iPad & Touch Ergonomics Audit (`src/components/scenes/**`, `src/app/page.tsx`):**
+    - Harden drag/tap targets across all 7 primitives for iPad Safari/Chrome (`touch-action` scroll locks during drag, comfortable tap sizing, responsive 2-column Split Studio polish for iPad landscape & portrait).
+  - [ ] **2. Voice Reliability & Learner Clarity Polish (`src/app/page.tsx`, `src/components/TutorDock.tsx`, `src/app/api/voice/route.ts`):**
+    - Harden mic/STT error recovery and visual listening/thinking/speaking states, ensure smooth Read-Along mode ergonomics, and polish the kid-friendly `"Who's Learning?"` resume landing flow + end-of-module & end-of-Track mastery recaps.
+  - [ ] **3. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`, `src/app/page.tsx`):**
+    - Use server-side default `GEMINI_API_KEY` / `OPENAI_API_KEY` env vars (already supported in API routes; BYOK remains optional) protected by a lightweight server-side **Household Access Passcode** (HTTP-only cookie verified in middleware/API routes) + per-session/IP API rate limiting so a live Vercel URL cannot have its API keys abused.
+    - Add a simple **4-digit Parent/Admin UI PIN** guarding `⚙️ → Admin Console` so children on tablets stay cleanly inside their kid workspace.
+  - [ ] **4. Flagship Catalog Publish & Vercel Deploy (`public/content/**`):**
+    - Commit polished flagship launch Tracks (e.g., *Fraction Foundations* + *Number Sense*) and printable PDF Field Guides to `public/content/`, deploy live on Vercel, and verify end-to-end on real iPads.
+- **Verification Criteria:**
+  - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
+  - Unauthenticated direct requests to `/api/tutor` and `/api/voice` without the Household Passcode cookie (or BYOK override, if enabled) are rejected (`401`) and excessive requests return `429`.
+  - Daughters can open the live URL on an iPad, unlock once, switch profiles, play Tracks smoothly via touch + voice/Read-Along, and cannot enter Admin Console without the 4-digit PIN.
+
+---
+
+### Phase 12: Multi-Family Cloud Backend, Shared DB Catalog & Auth/RBAC
+- **Status:** ⏳ Planned (Multi-Family Beta Launch Milestone)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(database schema, Auth/RBAC policies, repository adapters, and migration scripts)*
+- **Goal:** Graduate from a household static deploy + `localStorage` to a multi-family web app where admin-published Tracks/modules live in a shared database and families sync learner progress and Session Logs seamlessly across devices.
+- **Deliverables:**
+  - [ ] **1. Postgres & Object Storage Adapters (`TrackCatalogRepository`, `ProfileRepository`, `SessionLogRepository`):**
+    - Implement database-backed adapters (Supabase/Neon Postgres + R2/Blob/Supabase Storage for PDFs) behind the existing repository interfaces with zero changes to the stage runtime or deterministic referee.
+    - Enable one-click Admin **`Draft → Published`** Track & Module publishing directly from the Admin Console (no `git push` required) plus cross-device Session Inspector log sync.
+  - [ ] **2. Parent Auth & Admin Role-Based Permissions (RBAC):**
+    - Parent sign-in (email magic link / Google OAuth) owning a household's child profiles, Track assignments, and progress across devices.
+    - Role-based permissions ensuring only designated Admins can create/edit/publish global Tracks and Modules while Parents browse and assign published Tracks to their children.
+  - [ ] **3. Beta Launch Guardrails:**
+    - Per-family daily AI/TTS usage caps, production error monitoring, and a clean one-command seed/migration path from `public/content/catalog.json` into Postgres.
+- **Verification Criteria:**
+  - All existing `npm run test:cartridges` and build checks pass.
+  - Admin publishes a Track from laptop and a separate family account immediately sees and assigns it on another device; child progress and Session Logs persist across devices and reloads.
+
+---
+
+### Post-MVP Roadmap (Phase 13+)
+- **Stage 0 Concept Theater Polish (`ISSUE-004`):** Lightweight layout/chrome reduction, concrete-first intro pedagogy, unhurried beat pacing, and tighter visual-to-mental-model alignment tracked in [docs/06-issue-log.md](./06-issue-log.md) *(can be chipped away lightly in parallel with module iteration without blocking Phases 10–12)*.
+- **Phase 6C — Community Module Gallery & Pluggable Voice Adapters:** GitHub-backed Community Registry (`registry.json`) and open-source/low-latency TTS backends.
+- **Phase 13 — Additional Track Formats & Advanced Hybrid Dynamics:** Enable *Big Idea Inquiry*, *Book Companion*, *Skill Tree* (branching prerequisites), *Full Course* templates, `Synthesis Boss` capstones, and optional photo-snap Vision grading for `PAPER_CHECKPOINT` worksheets.
+- **Phase 14 — Multi-User Creator Studio:** Safe community Track/Module authoring workflows and public sharing.
