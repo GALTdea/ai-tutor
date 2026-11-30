@@ -11,12 +11,21 @@ import {
   TrackSandboxState,
 } from "@/lib/cartridge/trackSandboxStore";
 import { ChildProfile } from "@/lib/profile/profileStore";
+import { SessionLogEntry } from "@/lib/diagnostics/sessionLogStore";
 import { AdminLearnersTab } from "./admin/AdminLearnersTab";
 import { AdminTracksTab } from "./admin/AdminTracksTab";
 import { AdminModulesTab } from "./admin/AdminModulesTab";
-import { BookOpen, KeyRound, Layers, Shield, Users } from "lucide-react";
+import { AdminSessionsTab } from "./admin/AdminSessionsTab";
+import {
+  Activity,
+  BookOpen,
+  KeyRound,
+  Layers,
+  Shield,
+  Users,
+} from "lucide-react";
 
-export type AdminConsoleTab = "learners" | "tracks" | "modules";
+export type AdminConsoleTab = "learners" | "tracks" | "modules" | "sessions";
 
 interface AdminConsoleModalProps {
   isOpen: boolean;
@@ -30,6 +39,7 @@ interface AdminConsoleModalProps {
   moduleSummaries: ResolvedModuleSummary[];
   activeCartridgeId: string;
   curriculumOverrides: Record<string, CurriculumOverride>;
+  sessionLogs: SessionLogEntry[];
   suggestedChapter?: string;
   suggestedOrder?: number;
   onProfilesChange: (updated: ChildProfile[], nextActiveId?: string) => void;
@@ -40,6 +50,8 @@ interface AdminConsoleModalProps {
   ) => void;
   onCustomCartridgesChange: (updated: TutorCartridge[]) => void;
   onOverridesChange: (updated: Record<string, CurriculumOverride>) => void;
+  onDeleteSessionLog: (sessionId: string) => void;
+  onClearSessionLogs: () => void;
   onPlayTrack: (track: TrackSpec) => void;
   onLaunchModule: (moduleId: string) => void;
   onOpenApiKeys: () => void;
@@ -57,6 +69,7 @@ export function AdminConsoleModal({
   moduleSummaries,
   activeCartridgeId,
   curriculumOverrides,
+  sessionLogs,
   suggestedChapter,
   suggestedOrder,
   onProfilesChange,
@@ -64,6 +77,8 @@ export function AdminConsoleModal({
   onTrackSandboxChange,
   onCustomCartridgesChange,
   onOverridesChange,
+  onDeleteSessionLog,
+  onClearSessionLogs,
   onPlayTrack,
   onLaunchModule,
   onOpenApiKeys,
@@ -174,6 +189,18 @@ export function AdminConsoleModal({
                 </span>
               )}
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab("sessions")}
+              className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black transition-colors cursor-pointer ${
+                activeTab === "sessions"
+                  ? "bg-indigo-600 text-white shadow-sm"
+                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              Sessions ({sessionLogs.length})
+            </button>
           </div>
 
           {localDraftCount > 0 && (
@@ -212,7 +239,7 @@ export function AdminConsoleModal({
                 onPlayTrack(track);
               }}
             />
-          ) : (
+          ) : activeTab === "modules" ? (
             <AdminModulesTab
               tracks={tracks}
               moduleSummaries={moduleSummaries}
@@ -231,6 +258,13 @@ export function AdminConsoleModal({
                 onClose();
                 onLaunchModule(moduleId);
               }}
+            />
+          ) : (
+            <AdminSessionsTab
+              sessionLogs={sessionLogs}
+              profiles={profiles}
+              onDeleteSessionLog={onDeleteSessionLog}
+              onClearSessionLogs={onClearSessionLogs}
             />
           )}
         </div>

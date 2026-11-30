@@ -52,6 +52,20 @@ import {
   resolveProfileActiveTrack,
   stripDeletedTrackFromProfile,
 } from "../src/lib/profile/profileStore";
+import {
+  appendSessionTurn,
+  buildSessionLogExportPayload,
+  createSessionLogEntry,
+  markSessionCompleted,
+  markSessionStageOutcome,
+  MAX_SESSION_LOGS,
+  MAX_TURNS_PER_SESSION,
+  recordSessionStageCheck,
+  recordStageTimeDelta,
+  SessionLogEntry,
+  SessionLogExportPayloadSchema,
+  upsertSessionLogInList,
+} from "../src/lib/diagnostics/sessionLogStore";
 
 const ROOT = process.cwd();
 
@@ -1624,6 +1638,110 @@ test("Phase 9.8: Track Sandbox merge, compose/reorder, catalog export & profile 
   );
   assert.deepEqual(cleaned.assignedTrackIds, [baseTrack.manifest.id]);
   assert.equal(cleaned.activeTrackId, baseTrack.manifest.id);
+});
+
+test("Phase 10A: Session Log store tracks checks, 3-strikes, timing, turns, and 40-session export cap", () => {
+  const stage1 = {
+    stageNumber: 1,
+    stageTitle: "Sorting Halves",
+    primitive: "RADIAL_SORTING_TABLE",
+  };
+  let session = createSessionLogEntry({
+    id: "sess-test-1",
+    profileId: "child-gianna",
+    profileName: "Gianna",
+    trackId: "fraction-foundations",
+    trackTitle: "Fraction Foundations",
+    moduleId: "oranges",
+    moduleTitle: "Fraction Chef: Orange Slices",
+    now: "2026-11-30T10:00:00.000Z",
+  });
+
+  session = recordStageTimeDelta(session, stage1, 42);
+  session = recordSessionStageCheck(session, stage1, {
+    passed: false,
+    trapId: "intruder-eighth-on-plate",
+  });
+  session = recordSessionStageCheck(session, stage1, { isHelp: true });
+  session = recordSessionStageCheck(session, stage1, {
+    passed: false,
+    hitThreeStrikes: true,
+    trapId: "intruder-eighth-on-plate",
+  });
+  session = appendSessionTurn(session, {
+    role: "student",
+    view: "STAGE",
+    stageNumber: 1,
+    content: "[Check My Board]",
+    source: "check-action",
+    circuitBreakerEvent: "THREE_STRIKES",
+  });
+  session = appendSessionTurn(session, {
+    role: "tutor",
+    view: "STAGE",
+    stageNumber: 1,
+    content: "Look at the tiny slice next to the bigger ones.",
+    source: "llm",
+    circuitBreakerEvent: "THREE_STRIKES",
+    coachNote: "3-Strike Scaffold",
+    providerUsed: "Gemini 3.5 Flash-Lite",
+  });
+  session = markSessionStageOutcome(session, stage1, { completed: true });
+  session = markSessionCompleted(session, {
+    completed: true,
+    cleanCompletion: true,
+  });
+
+  assert.equal(session.totalTimeSec, 42);
+  assert.equal(session.hadThreeStrikes, true);
+  assert.equal(session.cleanCompletion, false); // forced false when hadThreeStrikes is true
+  assert.equal(session.stages[0].checkCount, 2);
+  assert.equal(session.stages[0].helpCount, 1);
+  assert.equal(session.stages[0].strikeCount, 2);
+  assert.deepEqual(session.stages[0].trapIdsTriggered, [
+    "intruder-eighth-on-plate",
+  ]);
+  assert.equal(session.turns.length, 2);
+
+  // Turn cap enforcement
+  let turnHeavy = session;
+  for (let i = 0; i < MAX_TURNS_PER_SESSION + 10; i++) {
+    turnHeavy = appendSessionTurn(turnHeavy, {
+      role: "student",
+      view: "STAGE",
+      stageNumber: 1,
+      content: `Turn ${i}`,
+    });
+  }
+  assert.equal(turnHeavy.turns.length, MAX_TURNS_PER_SESSION);
+
+  // 40-session cap & newest-first ordering
+  let list: SessionLogEntry[] = [];
+  for (let i = 0; i < MAX_SESSION_LOGS + 5; i++) {
+    const ts = new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString();
+    list = upsertSessionLogInList(
+      list,
+      createSessionLogEntry({
+        id: `sess-${i}`,
+        profileId: "child-gianna",
+        profileName: "Gianna",
+        moduleId: "oranges",
+        moduleTitle: "Oranges",
+        now: ts,
+      })
+    );
+  }
+  assert.equal(list.length, MAX_SESSION_LOGS);
+  assert.equal(list[0].id, `sess-${MAX_SESSION_LOGS + 4}`);
+
+  // Export payload validates cleanly for both full & single-session export
+  const exportAll = buildSessionLogExportPayload(list);
+  assert.equal(SessionLogExportPayloadSchema.safeParse(exportAll).success, true);
+  assert.equal(exportAll.sessionCount, MAX_SESSION_LOGS);
+
+  const exportOne = buildSessionLogExportPayload(list, `sess-${MAX_SESSION_LOGS + 4}`);
+  assert.equal(SessionLogExportPayloadSchema.safeParse(exportOne).success, true);
+  assert.equal(exportOne.sessionCount, 1);
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

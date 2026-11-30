@@ -53,6 +53,21 @@ import {
   setActiveProfileId as persistActiveProfileId,
   setChildActiveTrack,
 } from "@/lib/profile/profileStore";
+import {
+  appendSessionTurn,
+  clearSessionLogs,
+  createSessionLogEntry,
+  deleteSessionLog,
+  ensureStageDiagnostic,
+  loadSessionLogs,
+  markSessionCompleted,
+  markSessionStageOutcome,
+  recordSessionStageCheck,
+  recordStageTimeDelta,
+  saveSessionLog,
+  SessionLogEntry,
+  StageMetaInput,
+} from "@/lib/diagnostics/sessionLogStore";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { ConceptStoryboardScene } from "@/components/scenes/ConceptStoryboardScene";
@@ -84,6 +99,7 @@ import {
   ArrowRight,
   Shield,
   Sparkles,
+  Activity,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
@@ -199,6 +215,7 @@ export default function Home() {
   const [showAdminConsoleModal, setShowAdminConsoleModal] = useState(false);
   const [adminConsoleInitialTab, setAdminConsoleInitialTab] =
     useState<AdminConsoleTab>("learners");
+  const [sessionLogs, setSessionLogs] = useState<SessionLogEntry[]>([]);
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
   const [justCompletedModule, setJustCompletedModule] = useState(false);
   const [curriculumOverrides, setCurriculumOverrides] = useState<
@@ -409,6 +426,8 @@ export default function Home() {
   const stageAttemptsRef = useRef(0);
   const key2MissCountRef = useRef(0);
   const moduleHadThreeStrikesRef = useRef(false);
+  const activeSessionRef = useRef<SessionLogEntry | null>(null);
+  const stageEnteredAtMsRef = useRef<number>(Date.now());
 
   // Latest-state refs so async callbacks never read stale closures
   const activeCartridgeRef = useRef(activeCartridge);
@@ -445,6 +464,7 @@ export default function Home() {
   // Load saved keys, mute preference, profiles, and custom cartridges on mount
   useEffect(() => {
     if (typeof window !== "undefined") {
+      setSessionLogs(loadSessionLogs());
       const loadedDrafts = loadCustomCartridges();
       setCustomCartridges(loadedDrafts);
       setCurriculumOverrides(loadCurriculumOverrides());
@@ -586,6 +606,42 @@ export default function Home() {
       };
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleVisibilityOrHide = () => {
+      if (
+        document.visibilityState === "hidden" &&
+        activeSessionRef.current &&
+        activeViewRef.current === "STAGE"
+      ) {
+        const deltaSec = Math.round(
+          (Date.now() - stageEnteredAtMsRef.current) / 1000
+        );
+        if (deltaSec > 0) {
+          const st = activeStageRef.current;
+          const updated = recordStageTimeDelta(
+            activeSessionRef.current,
+            {
+              stageNumber: st.stageNumber,
+              stageTitle: st.title,
+              primitive: st.primitive,
+            },
+            deltaSec
+          );
+          activeSessionRef.current = updated;
+          stageEnteredAtMsRef.current = Date.now();
+          setSessionLogs(saveSessionLog(updated));
+        }
+      }
+    };
+    document.addEventListener("visibilitychange", handleVisibilityOrHide);
+    window.addEventListener("pagehide", handleVisibilityOrHide);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityOrHide);
+      window.removeEventListener("pagehide", handleVisibilityOrHide);
+    };
   }, []);
 
   const stopAudioPlayback = () => {
@@ -1137,6 +1193,78 @@ export default function Home() {
     }
   };
 
+  const stageToMeta = (st: StageSpec): StageMetaInput => ({
+    stageNumber: st.stageNumber,
+    stageTitle: st.title,
+    primitive: st.primitive,
+  });
+
+  const ensureActiveSessionEntry = (options?: {
+    forceNew?: boolean;
+    cartridgeOverride?: TutorCartridge;
+    profileOverride?: ChildProfile;
+    trackOverride?: TrackSpec | null;
+  }): SessionLogEntry => {
+    const profile = options?.profileOverride ?? activeProfileRef.current;
+    const cartridge = options?.cartridgeOverride ?? activeCartridgeRef.current;
+    const track =
+      options?.trackOverride !== undefined
+        ? options.trackOverride
+        : activeTrackRef.current;
+    const existing = activeSessionRef.current;
+    if (
+      !options?.forceNew &&
+      existing &&
+      existing.profileId === profile.id &&
+      existing.moduleId === cartridge.manifest.id
+    ) {
+      return existing;
+    }
+
+    const created = createSessionLogEntry({
+      profileId: profile.id,
+      profileName: profile.name,
+      trackId: track?.manifest.id,
+      trackTitle: track?.manifest.title,
+      moduleId: cartridge.manifest.id,
+      moduleTitle: cartridge.manifest.title,
+      stepKind: "module",
+    });
+    activeSessionRef.current = created;
+    stageEnteredAtMsRef.current = Date.now();
+    setSessionLogs(saveSessionLog(created));
+    return created;
+  };
+
+  const mutateActiveSession = (
+    updater: (session: SessionLogEntry) => SessionLogEntry
+  ) => {
+    const base = ensureActiveSessionEntry();
+    const next = updater(base);
+    activeSessionRef.current = next;
+    setSessionLogs(saveSessionLog(next));
+  };
+
+  const flushActiveStageElapsedTime = () => {
+    const currentSession = activeSessionRef.current;
+    if (!currentSession || activeViewRef.current !== "STAGE") {
+      stageEnteredAtMsRef.current = Date.now();
+      return;
+    }
+    const deltaSec = Math.round(
+      (Date.now() - stageEnteredAtMsRef.current) / 1000
+    );
+    stageEnteredAtMsRef.current = Date.now();
+    if (deltaSec <= 0) return;
+    const updated = recordStageTimeDelta(
+      currentSession,
+      stageToMeta(activeStageRef.current),
+      deltaSec
+    );
+    activeSessionRef.current = updated;
+    setSessionLogs(saveSessionLog(updated));
+  };
+
   // Applies a validated VisualAction or stage change onto PrimitiveBoardState
   const applyTutorOutcome = (
     data: TutorTurnResponse,
@@ -1172,6 +1300,13 @@ export default function Home() {
       (shouldCelebrate || action === "FIX_MATH_BOT_WHITEBOARD");
 
     if (targetStageNumber !== currentStage.stageNumber) {
+      flushActiveStageElapsedTime();
+      mutateActiveSession((s) =>
+        markSessionStageOutcome(s, stageToMeta(currentStage), {
+          completed: true,
+        })
+      );
+
       const updatedProfiles = recordStageProgress(
         activeProfileIdRef.current,
         cartridge,
@@ -1184,6 +1319,10 @@ export default function Home() {
       const nextStageObj =
         cartridge.stages.find((s) => s.stageNumber === targetStageNumber) ||
         currentStage;
+      mutateActiveSession(
+        (s) => ensureStageDiagnostic(s, stageToMeta(nextStageObj)).session
+      );
+      stageEnteredAtMsRef.current = Date.now();
       const freshNextState = createInitialPrimitiveState(nextStageObj);
       stageNumberRef.current = nextStageObj.stageNumber;
       primitiveStateRef.current = freshNextState;
@@ -1229,6 +1368,19 @@ export default function Home() {
       }
     } else {
       if (isFinalStageMastered) {
+        flushActiveStageElapsedTime();
+        mutateActiveSession((s) => {
+          const withStage = markSessionStageOutcome(
+            s,
+            stageToMeta(currentStage),
+            { completed: true }
+          );
+          return markSessionCompleted(withStage, {
+            completed: true,
+            cleanCompletion: !moduleHadThreeStrikesRef.current,
+          });
+        });
+
         setJustCompletedModule(true);
         const updatedProfiles = recordStageProgress(
           activeProfileIdRef.current,
@@ -1328,6 +1480,17 @@ export default function Home() {
     setMessages(newMessages);
     setIsLoadingTutor(true);
 
+    mutateActiveSession((s) =>
+      appendSessionTurn(s, {
+        role: "student",
+        view: "STAGE",
+        stageNumber: currentStage.stageNumber,
+        content: inputText,
+        source: circuitBreakerEvent === "NONE" ? undefined : "check-action",
+        circuitBreakerEvent,
+      })
+    );
+
     try {
       const res = await fetch("/api/tutor", {
         method: "POST",
@@ -1359,6 +1522,19 @@ export default function Home() {
         setCurrentSpeech(data.speech);
         setCoachNote(data.coachNote);
         if (data.usedProvider) setProviderUsed(data.usedProvider);
+
+        mutateActiveSession((s) =>
+          appendSessionTurn(s, {
+            role: "tutor",
+            view: "STAGE",
+            stageNumber: currentStage.stageNumber,
+            content: data.speech,
+            source: "llm",
+            circuitBreakerEvent,
+            coachNote: data.coachNote,
+            providerUsed: data.usedProvider,
+          })
+        );
 
         setMessages((prev) => {
           const updated = [
@@ -1442,9 +1618,11 @@ export default function Home() {
    */
   const deliverDeterministicTurn = (
     outcome: TutorTurnResponse,
-    userTranscript?: string
+    userTranscript?: string,
+    logMeta?: { trapId?: string; circuitBreakerEvent?: CircuitBreakerEvent }
   ) => {
     abortInFlightRequestsAndAudio();
+    const currentStage = activeStageRef.current;
     const updatedMessages = [...messagesRef.current];
     if (userTranscript) {
       updatedMessages.push({ role: "user", content: userTranscript });
@@ -1452,6 +1630,32 @@ export default function Home() {
     updatedMessages.push({ role: "assistant", content: outcome.speech });
     messagesRef.current = updatedMessages;
     setMessages(updatedMessages);
+
+    mutateActiveSession((s) => {
+      let next = s;
+      if (userTranscript) {
+        next = appendSessionTurn(next, {
+          role: "student",
+          view: "STAGE",
+          stageNumber: currentStage.stageNumber,
+          content: userTranscript,
+          source: "check-action",
+          circuitBreakerEvent: logMeta?.circuitBreakerEvent,
+          trapId: logMeta?.trapId,
+        });
+      }
+      return appendSessionTurn(next, {
+        role: "tutor",
+        view: "STAGE",
+        stageNumber: currentStage.stageNumber,
+        content: outcome.speech,
+        source: "deterministic",
+        circuitBreakerEvent: logMeta?.circuitBreakerEvent,
+        coachNote: outcome.coachNote,
+        providerUsed: "0ms Deterministic Referee",
+        trapId: logMeta?.trapId,
+      });
+    });
 
     stageAttemptsRef.current += 1;
     setCurrentSpeech(outcome.speech);
@@ -1488,6 +1692,12 @@ export default function Home() {
         breakerEvent = "BOARD_SOLVED";
       }
 
+      mutateActiveSession((s) =>
+        recordSessionStageCheck(s, stageToMeta(currentStage), {
+          passed: true,
+        })
+      );
+
       // When Key 2 uses MULTIPLE_CHOICE or SHORT_INPUT, display/speak the authored
       // onBoardSolvedSpeech deterministically so the question matches the UI controls.
       if (currentStage.playbook.masteryCheck.type !== "OPEN_SOCRATIC") {
@@ -1514,7 +1724,8 @@ export default function Home() {
             visualAction: promptAction,
             coachNote: promptNote,
           },
-          checkSummary
+          checkSummary,
+          { circuitBreakerEvent: breakerEvent }
         );
         return;
       }
@@ -1531,6 +1742,13 @@ export default function Home() {
       if (hitThreeStrikes) {
         breakerEvent = "THREE_STRIKES";
       }
+      mutateActiveSession((s) =>
+        recordSessionStageCheck(s, stageToMeta(currentStage), {
+          passed: false,
+          hitThreeStrikes,
+          trapId: latestReferee.activeMisconception?.id,
+        })
+      );
     }
 
     const actionContext =
@@ -1549,6 +1767,9 @@ export default function Home() {
   const handleRequestHelp = () => {
     const currentStage = activeStageRef.current;
     maybeSetVideoPeek(currentStage.playbook.videoPeekSec);
+    mutateActiveSession((s) =>
+      recordSessionStageCheck(s, stageToMeta(currentStage), { isHelp: true })
+    );
     const currentBoard = primitiveStateRef.current;
     const queuedActions = pendingActionsRef.current.splice(0);
     const boardSummary = serializeStageStateForAI(currentStage, currentBoard);
@@ -1577,6 +1798,11 @@ export default function Home() {
     if (outcome.passed) {
       consecutiveErrorsRef.current = 0;
       key2MissCountRef.current = 0;
+      mutateActiveSession((s) =>
+        recordSessionStageCheck(s, stageToMeta(currentStage), {
+          passed: true,
+        })
+      );
       deliverDeterministicTurn(
         {
           speech: outcome.speech,
@@ -1597,7 +1823,14 @@ export default function Home() {
       maybeSetVideoPeek(
         matchedTrap?.videoPeekSec ?? currentStage.playbook.videoPeekSec
       );
-      recordStrikeAndCheckThreeStrikes(currentStage);
+      const hitThreeStrikes = recordStrikeAndCheckThreeStrikes(currentStage);
+      mutateActiveSession((s) =>
+        recordSessionStageCheck(s, stageToMeta(currentStage), {
+          passed: false,
+          hitThreeStrikes,
+          trapId: outcome.triggeredTrapId,
+        })
+      );
       deliverDeterministicTurn(
         {
           speech: outcome.speech,
@@ -1605,7 +1838,11 @@ export default function Home() {
           visualAction: outcome.visualAction,
           coachNote: outcome.coachNote,
         },
-        transcript
+        transcript,
+        {
+          trapId: outcome.triggeredTrapId,
+          circuitBreakerEvent: hitThreeStrikes ? "THREE_STRIKES" : "NONE",
+        }
       );
     }
   };
@@ -1716,6 +1953,16 @@ export default function Home() {
     setIntroMessages(nextIntroMsgs);
     setIsLoadingTutor(true);
 
+    mutateActiveSession((s) =>
+      appendSessionTurn(s, {
+        role: "student",
+        view: "INTRO",
+        stageNumber: cartridge.stages[0]?.stageNumber ?? 1,
+        content: inputText,
+        source: "intro-qa",
+      })
+    );
+
     try {
       const res = await fetch("/api/tutor", {
         method: "POST",
@@ -1749,6 +1996,18 @@ export default function Home() {
         ];
         introMessagesRef.current = updated;
         setIntroMessages(updated);
+
+        mutateActiveSession((s) =>
+          appendSessionTurn(s, {
+            role: "tutor",
+            view: "INTRO",
+            stageNumber: cartridge.stages[0]?.stageNumber ?? 1,
+            content: data.speech,
+            source: "intro-qa",
+            coachNote: data.coachNote || "Stage 0 Q&A",
+            providerUsed: data.usedProvider,
+          })
+        );
 
         // Speak reply without auto-advancing beats; student stays paused until Resume/Next
         speakText(data.speech, {
@@ -1790,6 +2049,30 @@ export default function Home() {
       );
     }
 
+    const opt =
+      intro.comprehensionCheck.type === "MULTIPLE_CHOICE"
+        ? intro.comprehensionCheck.options.find((o) => o.id === optionId)
+        : undefined;
+    const stageNum = activeCartridgeRef.current.stages[0]?.stageNumber ?? 1;
+    mutateActiveSession((s) => {
+      const withStudent = appendSessionTurn(s, {
+        role: "student",
+        view: "INTRO",
+        stageNumber: stageNum,
+        content: `[Stage 0 Quick Check: "${opt?.label || optionId}"]`,
+        source: "intro-check",
+      });
+      return appendSessionTurn(withStudent, {
+        role: "tutor",
+        view: "INTRO",
+        stageNumber: stageNum,
+        content: res.speech,
+        source: "intro-check",
+        coachNote: res.coachNote,
+        providerUsed: "0ms Quick Check",
+      });
+    });
+
     setCurrentSpeech(res.speech);
     setCoachNote(res.coachNote);
     setProviderUsed("0ms Quick Check");
@@ -1811,6 +2094,25 @@ export default function Home() {
         if (outcome.handled) {
           abortInFlightRequestsAndAudio();
           if (outcome.passed) setIntroCheckPassed(true);
+          const stageNum = activeCartridgeRef.current.stages[0]?.stageNumber ?? 1;
+          mutateActiveSession((s) => {
+            const withStudent = appendSessionTurn(s, {
+              role: "student",
+              view: "INTRO",
+              stageNumber: stageNum,
+              content: inputText,
+              source: "intro-check",
+            });
+            return appendSessionTurn(withStudent, {
+              role: "tutor",
+              view: "INTRO",
+              stageNumber: stageNum,
+              content: outcome.speech,
+              source: "intro-check",
+              coachNote: outcome.coachNote,
+              providerUsed: "0ms Quick Check",
+            });
+          });
           setCurrentSpeech(outcome.speech);
           setCoachNote(outcome.coachNote);
           setProviderUsed("0ms Quick Check");
@@ -1867,14 +2169,21 @@ export default function Home() {
     });
   };
 
-  const resetToStage = (cartridge: TutorCartridge, targetStageNum: number) => {
+  const resetToStage = (
+    cartridge: TutorCartridge,
+    targetStageNum: number,
+    options?: { forceNewSession?: boolean }
+  ) => {
+    flushActiveStageElapsedTime();
+    const switchingModule =
+      cartridge.manifest.id !== activeCartridgeRef.current.manifest.id;
     pendingActionsRef.current = [];
     boardSolvedTriggeredRef.current = false;
     consecutiveErrorsRef.current = 0;
     stageAttemptsRef.current = 0;
     key2MissCountRef.current = 0;
     if (
-      cartridge.manifest.id !== activeCartridgeRef.current.manifest.id ||
+      switchingModule ||
       targetStageNum === cartridge.stages[0].stageNumber
     ) {
       moduleHadThreeStrikesRef.current = false;
@@ -1908,6 +2217,15 @@ export default function Home() {
     hasStartedPracticeRef.current = true;
     stageSpeechRef.current = STAGE_COACH_NUDGE;
     stageCoachNoteRef.current = targetStage.playbook.coachNote;
+
+    ensureActiveSessionEntry({
+      forceNew: switchingModule || Boolean(options?.forceNewSession),
+      cartridgeOverride: cartridge,
+    });
+    mutateActiveSession(
+      (s) => ensureStageDiagnostic(s, stageToMeta(targetStage)).session
+    );
+    stageEnteredAtMsRef.current = Date.now();
 
     setActiveCartridge(cartridge);
     setActiveView("STAGE");
@@ -2014,13 +2332,16 @@ export default function Home() {
     cartridge: TutorCartridge,
     options?: { resumeStageNumber?: number }
   ) => {
+    flushActiveStageElapsedTime();
     const firstStageNum = cartridge.stages[0]?.stageNumber ?? 1;
     const targetResume = options?.resumeStageNumber;
     if (
       !cartridge.introLesson ||
       (targetResume !== undefined && targetResume > firstStageNum)
     ) {
-      resetToStage(cartridge, targetResume ?? firstStageNum);
+      resetToStage(cartridge, targetResume ?? firstStageNum, {
+        forceNewSession: true,
+      });
       return;
     }
 
@@ -2054,6 +2375,8 @@ export default function Home() {
     hasStartedPracticeRef.current = false;
     stageSpeechRef.current = STAGE_COACH_NUDGE;
     stageCoachNoteRef.current = firstStage.playbook.coachNote;
+
+    ensureActiveSessionEntry({ forceNew: true, cartridgeOverride: cartridge });
 
     setActiveCartridge(cartridge);
     setStageNumber(firstStage.stageNumber);
@@ -2116,6 +2439,8 @@ export default function Home() {
     targetProfileId: string,
     updatedProfilesOverride?: ChildProfile[]
   ) => {
+    flushActiveStageElapsedTime();
+    activeSessionRef.current = null;
     persistActiveProfileId(targetProfileId);
     setActiveProfileId(targetProfileId);
     activeProfileIdRef.current = targetProfileId;
@@ -2154,6 +2479,11 @@ export default function Home() {
 
   const handleSkipStage = () => {
     const cartridge = activeCartridgeRef.current;
+    const currentStage = activeStageRef.current;
+    flushActiveStageElapsedTime();
+    mutateActiveSession((s) =>
+      markSessionStageOutcome(s, stageToMeta(currentStage), { skipped: true })
+    );
     const currentIdx = cartridge.stages.findIndex(
       (s) => s.stageNumber === stageNumberRef.current
     );
@@ -2176,6 +2506,13 @@ export default function Home() {
     }
   };
 
+  const openAdminConsole = (tab: AdminConsoleTab = "learners") => {
+    flushActiveStageElapsedTime();
+    setSessionLogs(loadSessionLogs());
+    setAdminConsoleInitialTab(tab);
+    setShowAdminConsoleModal(true);
+  };
+
   const handleToggleAdminMode = () => {
     const next = !isAdminMode;
     setIsAdminMode(next);
@@ -2188,6 +2525,7 @@ export default function Home() {
     const cartridge = activeCartridgeRef.current;
     if (!cartridge.introLesson) return;
     if (activeViewRef.current === "STAGE") {
+      flushActiveStageElapsedTime();
       stageSpeechRef.current = currentSpeech;
       stageCoachNoteRef.current = coachNote;
     }
@@ -2223,6 +2561,10 @@ export default function Home() {
     setIsAutoplayBlocked(false);
     activeViewRef.current = "STAGE";
     setActiveView("STAGE");
+    stageEnteredAtMsRef.current = Date.now();
+    mutateActiveSession(
+      (s) => ensureStageDiagnostic(s, stageToMeta(activeStageRef.current)).session
+    );
 
     if (!hasStartedPracticeRef.current) {
       hasStartedPracticeRef.current = true;
@@ -2585,13 +2927,28 @@ export default function Home() {
                         type="button"
                         onClick={() => {
                           setShowAdminMenu(false);
-                          setAdminConsoleInitialTab("learners");
-                          setShowAdminConsoleModal(true);
+                          openAdminConsole("learners");
                         }}
                         className="flex w-full items-center gap-2 rounded-xl bg-indigo-50 px-2.5 py-2 text-left text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                       >
                         <Shield className="h-4 w-4 text-indigo-600" />
                         <span>Admin &amp; Family Console</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowAdminMenu(false);
+                          openAdminConsole("sessions");
+                        }}
+                        className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      >
+                        <span className="flex items-center gap-2">
+                          <Activity className="h-4 w-4 text-indigo-500" />
+                          <span>Session Logs Inspector</span>
+                        </span>
+                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-600">
+                          {sessionLogs.length}
+                        </span>
                       </button>
                       <button
                         type="button"
@@ -2665,8 +3022,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => {
-                    setAdminConsoleInitialTab("learners");
-                    setShowAdminConsoleModal(true);
+                    openAdminConsole("learners");
                   }}
                   className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
                 >
@@ -3199,8 +3555,7 @@ export default function Home() {
         tracks={tracks}
         onSelectProfile={(id) => switchToChildWorkspace(id)}
         onOpenParentHub={() => {
-          setAdminConsoleInitialTab("learners");
-          setShowAdminConsoleModal(true);
+          openAdminConsole("learners");
         }}
       />
 
@@ -3217,8 +3572,15 @@ export default function Home() {
         moduleSummaries={moduleSummaries}
         activeCartridgeId={activeCartridge.manifest.id}
         curriculumOverrides={curriculumOverrides}
+        sessionLogs={sessionLogs}
         suggestedChapter={suggestedPlacement.chapter}
         suggestedOrder={suggestedPlacement.order}
+        onDeleteSessionLog={(sessionId) => {
+          setSessionLogs(deleteSessionLog(sessionId));
+        }}
+        onClearSessionLogs={() => {
+          setSessionLogs(clearSessionLogs());
+        }}
         onOpenAsChild={(id) => {
           setShowAdminConsoleModal(false);
           switchToChildWorkspace(id);
