@@ -350,6 +350,11 @@ export function AdminSessionsTab({
                         <span className="truncate text-sm font-black text-slate-800">
                           {session.moduleTitle}
                         </span>
+                        {session.stepKind === "paper-checkpoint" && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                            ✏️ Paper
+                          </span>
+                        )}
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-600">
                           {session.profileName}
                         </span>

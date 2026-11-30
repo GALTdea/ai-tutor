@@ -24,7 +24,11 @@ import {
   ResolvedModuleSummary,
   trackCatalogRepository,
 } from "@/lib/cartridge/trackRepository";
-import { isLocalContentPdfUrl, TrackSpec } from "@/lib/cartridge/trackSchema";
+import {
+  isLocalContentPdfUrl,
+  TrackSpec,
+  TrackStepSpec,
+} from "@/lib/cartridge/trackSchema";
 import { ChildProfile } from "@/lib/profile/profileStore";
 import {
   BookOpen,
@@ -55,6 +59,7 @@ interface ModuleLibraryModalProps {
   activeTrackId: string | null;
   moduleSummaries: ResolvedModuleSummary[];
   activeCartridgeId: string;
+  activePaperCheckpointId?: string | null;
   activeProfile?: ChildProfile;
   curriculumOverrides: Record<string, CurriculumOverride>;
   onOverridesChange: (
@@ -63,6 +68,11 @@ interface ModuleLibraryModalProps {
   onSelectModule: (
     moduleId: string,
     trackId?: string | null,
+    options?: { smartResume?: boolean }
+  ) => Promise<void> | void;
+  onSelectTrackStep?: (
+    step: TrackStepSpec,
+    trackId: string,
     options?: { smartResume?: boolean }
   ) => Promise<void> | void;
   onCustomCartridgesChange: (updated: TutorCartridge[]) => void;
@@ -84,10 +94,12 @@ export function ModuleLibraryModal({
   activeTrackId,
   moduleSummaries,
   activeCartridgeId,
+  activePaperCheckpointId = null,
   activeProfile,
   curriculumOverrides,
   onOverridesChange,
   onSelectModule,
+  onSelectTrackStep,
   onCustomCartridgesChange,
 }: ModuleLibraryModalProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -142,6 +154,25 @@ export function ModuleLibraryModal({
     setLaunchingModuleId(moduleId);
     try {
       await onSelectModule(moduleId, trackId, options);
+      onClose();
+    } finally {
+      setLaunchingModuleId(null);
+    }
+  };
+
+  const handleLaunchTrackStep = async (
+    step: TrackStepSpec,
+    trackId: string,
+    options?: { smartResume?: boolean }
+  ) => {
+    const stepKey = step.type === "module" ? step.moduleId : step.id;
+    setLaunchingModuleId(stepKey);
+    try {
+      if (onSelectTrackStep) {
+        await onSelectTrackStep(step, trackId, options);
+      } else if (step.type === "module") {
+        await onSelectModule(step.moduleId, trackId, options);
+      }
       onClose();
     } finally {
       setLaunchingModuleId(null);
@@ -393,13 +424,13 @@ export function ModuleLibraryModal({
                           </div>
                         </div>
 
-                        {progress.nextModuleId && (
+                        {progress.nextStep && (
                           <button
                             type="button"
                             disabled={launchingModuleId !== null}
                             onClick={() =>
-                              handleLaunchModule(
-                                progress.nextModuleId!,
+                              handleLaunchTrackStep(
+                                progress.nextStep!,
                                 track.manifest.id,
                                 { smartResume: true }
                               )
@@ -436,15 +467,22 @@ export function ModuleLibraryModal({
                           {progress.steps.map((step, idx) => {
                             const isPlayingStep =
                               isCurrentTrack &&
-                              step.moduleId === activeCartridgeId;
+                              (step.stepType === "paper_checkpoint"
+                                ? step.stepId === activePaperCheckpointId
+                                : !activePaperCheckpointId &&
+                                  step.moduleId === activeCartridgeId);
+                            const trackStepSpec: TrackStepSpec =
+                              step.stepType === "paper_checkpoint" && step.checkpoint
+                                ? step.checkpoint
+                                : { type: "module", moduleId: step.moduleId };
                             return (
                               <button
-                                key={step.moduleId}
+                                key={`${step.stepType}:${step.stepId}`}
                                 type="button"
                                 disabled={launchingModuleId !== null}
                                 onClick={() =>
-                                  handleLaunchModule(
-                                    step.moduleId,
+                                  handleLaunchTrackStep(
+                                    trackStepSpec,
                                     track.manifest.id,
                                     { smartResume: !step.completed }
                                   )
@@ -475,6 +513,9 @@ export function ModuleLibraryModal({
                                   <div className="min-w-0 flex-1">
                                     <div className="text-[10px] font-black uppercase text-slate-400">
                                       Step {idx + 1}
+                                      {step.stepType === "paper_checkpoint"
+                                        ? " · Paper Checkpoint"
+                                        : ""}
                                       {step.isLocalDraft ? " · Local Draft" : ""}
                                     </div>
                                     <div className="text-sm font-black text-slate-800 leading-snug">

@@ -4,11 +4,16 @@ import React, { useEffect, useState } from "react";
 import { ChildProfile, getAssignedTracksForProfile } from "@/lib/profile/profileStore";
 import { ResolvedModuleSummary } from "@/lib/cartridge/trackRepository";
 import {
+  getResolvedTrackSteps,
   isSafePdfUrl,
+  PaperCheckpointStep,
+  syncTrackModuleIdsFromSteps,
   TrackPdfAttachment,
   TrackPdfCategory,
   TrackSpec,
+  TrackStepSpec,
 } from "@/lib/cartridge/trackSchema";
+import { MasteryCheck } from "@/lib/cartridge/schema";
 import {
   buildExportableCatalogIndex,
   deleteSandboxTrack,
@@ -30,6 +35,7 @@ import {
   Edit3,
   FileText,
   Layers,
+  PenTool,
   Play,
   Plus,
   RotateCcw,
@@ -66,8 +72,73 @@ interface TrackFormState {
   subject: string;
   estimatedMinutes: string;
   tagsText: string;
-  moduleIds: string[];
+  steps: TrackStepSpec[];
   pdfs: TrackPdfAttachment[];
+}
+
+interface PaperDraftForm {
+  editingIndex: number | null;
+  id: string;
+  title: string;
+  subtitle: string;
+  pdfId: string;
+  pageHint: string;
+  estimatedMinutes: string;
+  instructionsText: string;
+  exampleTip: string;
+  debriefPrompt: string;
+  masteryVibe: string;
+  reflectionMode: "OPEN_SOCRATIC" | "SHORT_INPUT";
+  acceptedValuesText: string;
+  celebrationSpeech: string;
+}
+
+function buildEmptyPaperDraft(): PaperDraftForm {
+  return {
+    editingIndex: null,
+    id: "",
+    title: "",
+    subtitle: "",
+    pdfId: "",
+    pageHint: "",
+    estimatedMinutes: "5",
+    instructionsText:
+      "Draw two tens-frames on your paper.\nShow one way to break the number apart and write the matching equation.",
+    exampleTip: "",
+    debriefPrompt:
+      "Nice pencil work! Tell me what you drew on paper and how you split the number.",
+    masteryVibe:
+      "The student explains in her own words how she composed or decomposed the quantity on paper.",
+    reflectionMode: "OPEN_SOCRATIC",
+    acceptedValuesText: "",
+    celebrationSpeech: "Awesome paper work! Let's keep going.",
+  };
+}
+
+function checkpointToPaperDraft(
+  cp: PaperCheckpointStep,
+  editingIndex: number
+): PaperDraftForm {
+  return {
+    editingIndex,
+    id: cp.id,
+    title: cp.title,
+    subtitle: cp.subtitle || "",
+    pdfId: cp.pdfId || "",
+    pageHint: cp.pageHint || "",
+    estimatedMinutes: String(cp.estimatedMinutes ?? 5),
+    instructionsText: cp.instructions.join("\n"),
+    exampleTip: cp.exampleTip || "",
+    debriefPrompt: cp.debriefPrompt,
+    masteryVibe: cp.masteryVibe,
+    reflectionMode:
+      cp.masteryCheck.type === "SHORT_INPUT" ? "SHORT_INPUT" : "OPEN_SOCRATIC",
+    acceptedValuesText:
+      cp.masteryCheck.type === "SHORT_INPUT"
+        ? cp.masteryCheck.acceptedValues.join(", ")
+        : "",
+    celebrationSpeech: cp.masteryCelebrationSpeech,
+  };
 }
 
 function buildEmptyForm(seedModuleId?: string | null): TrackFormState {
@@ -83,7 +154,7 @@ function buildEmptyForm(seedModuleId?: string | null): TrackFormState {
     subject: "Math",
     estimatedMinutes: "45",
     tagsText: "skill-sprint",
-    moduleIds: seedModuleId ? [seedModuleId] : [],
+    steps: seedModuleId ? [{ type: "module", moduleId: seedModuleId }] : [],
     pdfs: [],
   };
 }
@@ -103,7 +174,7 @@ function trackToForm(track: TrackSpec): TrackFormState {
       ? String(track.manifest.estimatedMinutes)
       : "45",
     tagsText: track.manifest.tags.join(", "),
-    moduleIds: [...track.moduleIds],
+    steps: getResolvedTrackSteps(track),
     pdfs: track.pdfs.map((p) => ({ ...p })),
   };
 }
@@ -121,6 +192,8 @@ export function AdminTracksTab({
 }: AdminTracksTabProps) {
   const [form, setForm] = useState<TrackFormState | null>(null);
   const [moduleToAdd, setModuleToAdd] = useState<string>("");
+  const [paperDraft, setPaperDraft] = useState<PaperDraftForm | null>(null);
+  const [paperError, setPaperError] = useState<string | null>(null);
   const [pdfTitle, setPdfTitle] = useState("");
   const [pdfUrl, setPdfUrl] = useState("");
   const [pdfCategory, setPdfCategory] =
@@ -150,6 +223,8 @@ export function AdminTracksTab({
   const openCreateForm = () => {
     setForm(buildEmptyForm());
     setModuleToAdd("");
+    setPaperDraft(null);
+    setPaperError(null);
     setFormErrors([]);
     setPdfError(null);
     setConfirmDeleteId(null);
@@ -158,6 +233,8 @@ export function AdminTracksTab({
   const openEditForm = (track: TrackSpec) => {
     setForm(trackToForm(track));
     setModuleToAdd("");
+    setPaperDraft(null);
+    setPaperError(null);
     setFormErrors([]);
     setPdfError(null);
     setConfirmDeleteId(null);
@@ -165,26 +242,129 @@ export function AdminTracksTab({
 
   const handleAddModuleStep = () => {
     if (!form || !moduleToAdd) return;
-    if (form.moduleIds.includes(moduleToAdd)) return;
-    setForm({ ...form, moduleIds: [...form.moduleIds, moduleToAdd] });
+    if (
+      form.steps.some(
+        (s) => s.type === "module" && s.moduleId === moduleToAdd
+      )
+    ) {
+      return;
+    }
+    setForm({
+      ...form,
+      steps: [...form.steps, { type: "module", moduleId: moduleToAdd }],
+    });
     setModuleToAdd("");
+  };
+
+  const handleSavePaperDraft = () => {
+    if (!form || !paperDraft) return;
+    setPaperError(null);
+    const title = paperDraft.title.trim();
+    if (!title) {
+      setPaperError("Please enter a Paper Checkpoint title.");
+      return;
+    }
+    const instructions = paperDraft.instructionsText
+      .split("\n")
+      .map((l) => l.trim())
+      .filter(Boolean)
+      .slice(0, 6);
+    if (instructions.length === 0) {
+      setPaperError("Add at least one paper instruction line.");
+      return;
+    }
+    const debriefPrompt = paperDraft.debriefPrompt.trim();
+    if (!debriefPrompt) {
+      setPaperError("Please enter a Coach Mia debrief question.");
+      return;
+    }
+
+    const baseId =
+      slugifyTrackId(paperDraft.id || title) ||
+      `paper-checkpoint-${form.steps.length + 1}`;
+    const duplicate = form.steps.some(
+      (s, idx) =>
+        idx !== paperDraft.editingIndex &&
+        s.type === "paper_checkpoint" &&
+        s.id === baseId
+    );
+    const resolvedCpId = duplicate
+      ? `${baseId}-${form.steps.length + 1}`
+      : baseId;
+
+    let masteryCheck: MasteryCheck = { type: "OPEN_SOCRATIC" };
+    if (paperDraft.reflectionMode === "SHORT_INPUT") {
+      const acceptedValues = paperDraft.acceptedValuesText
+        .split(",")
+        .map((v) => v.trim())
+        .filter(Boolean);
+      if (acceptedValues.length === 0) {
+        setPaperError(
+          "Enter at least one accepted short answer (comma-separated) or choose Socratic Debrief."
+        );
+        return;
+      }
+      const firstNum = Number(acceptedValues[0]);
+      masteryCheck = {
+        type: "SHORT_INPUT",
+        question: debriefPrompt,
+        acceptedValues,
+        numericEquivalent: Number.isFinite(firstNum) ? firstNum : undefined,
+        escalateToLLMOnMiss: true,
+      };
+    }
+
+    const mins = Number(paperDraft.estimatedMinutes);
+    const checkpointStep: PaperCheckpointStep = {
+      type: "paper_checkpoint",
+      id: resolvedCpId,
+      title,
+      subtitle: paperDraft.subtitle.trim() || undefined,
+      icon: "✏️",
+      pdfId: paperDraft.pdfId || undefined,
+      pageHint: paperDraft.pageHint.trim() || undefined,
+      estimatedMinutes:
+        Number.isFinite(mins) && mins >= 1 ? Math.round(mins) : 5,
+      instructions,
+      exampleTip: paperDraft.exampleTip.trim() || undefined,
+      debriefPrompt,
+      masteryVibe:
+        paperDraft.masteryVibe.trim() ||
+        "The student explains her paper strategy clearly.",
+      masteryCheck,
+      masteryCelebrationSpeech:
+        paperDraft.celebrationSpeech.trim() ||
+        "Awesome pencil-and-paper work! Let's keep going.",
+      trapCards: [],
+      coachNote: "Paper Checkpoint",
+    };
+
+    const nextSteps =
+      paperDraft.editingIndex !== null
+        ? form.steps.map((s, idx) =>
+            idx === paperDraft.editingIndex ? checkpointStep : s
+          )
+        : [...form.steps, checkpointStep];
+
+    setForm({ ...form, steps: nextSteps });
+    setPaperDraft(null);
   };
 
   const handleMoveStep = (idx: number, dir: -1 | 1) => {
     if (!form) return;
     const target = idx + dir;
-    if (target < 0 || target >= form.moduleIds.length) return;
-    const next = [...form.moduleIds];
+    if (target < 0 || target >= form.steps.length) return;
+    const next = [...form.steps];
     const [item] = next.splice(idx, 1);
     next.splice(target, 0, item);
-    setForm({ ...form, moduleIds: next });
+    setForm({ ...form, steps: next });
   };
 
-  const handleRemoveStep = (modId: string) => {
+  const handleRemoveStep = (idxToRemove: number) => {
     if (!form) return;
     setForm({
       ...form,
-      moduleIds: form.moduleIds.filter((id) => id !== modId),
+      steps: form.steps.filter((_, idx) => idx !== idxToRemove),
     });
   };
 
@@ -265,7 +445,10 @@ export function AdminTracksTab({
           .map((t) => t.trim())
           .filter(Boolean),
       },
-      moduleIds: form.moduleIds,
+      moduleIds: syncTrackModuleIdsFromSteps(form.steps),
+      steps: form.steps.some((s) => s.type === "paper_checkpoint")
+        ? form.steps
+        : undefined,
       pdfs: form.pdfs,
     };
 
@@ -313,7 +496,9 @@ export function AdminTracksTab({
   };
 
   const availableModulesForForm = form
-    ? moduleSummaries.filter((m) => !form.moduleIds.includes(m.id))
+    ? moduleSummaries.filter(
+        (m) => !form.steps.some((s) => s.type === "module" && s.moduleId === m.id)
+      )
     : [];
 
   return (
@@ -588,40 +773,69 @@ export function AdminTracksTab({
             </div>
           </div>
 
-          {/* Module Step Composer */}
+          {/* Track Step Composer (Modules & Paper Checkpoints) */}
           <div className="rounded-2xl border border-indigo-200 bg-white p-4 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-xs font-black text-slate-800">
-                  Ordered Modules ({form.moduleIds.length}) *
+                  Ordered Track Steps ({form.steps.length}) *
                 </div>
                 <div className="text-[11px] font-semibold text-slate-400">
-                  Combine published modules and standalone local drafts in sequence.
+                  Mix digital modules (published or local drafts) with pencil-and-paper checkpoints.
                 </div>
               </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPaperError(null);
+                  setPaperDraft(buildEmptyPaperDraft());
+                }}
+                className="flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-100 cursor-pointer"
+              >
+                <PenTool className="h-3.5 w-3.5" />
+                + Add Paper Checkpoint
+              </button>
             </div>
 
-            {form.moduleIds.length === 0 ? (
+            {form.steps.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-3 text-center text-xs font-bold text-slate-500">
-                No modules added yet — pick at least one module below.
+                No steps added yet — append a module or paper checkpoint below.
               </div>
             ) : (
               <div className="space-y-1.5">
-                {form.moduleIds.map((modId, idx) => {
-                  const mod = moduleMap.get(modId);
+                {form.steps.map((step, idx) => {
+                  const mod =
+                    step.type === "module"
+                      ? moduleMap.get(step.moduleId)
+                      : undefined;
                   return (
                     <div
-                      key={modId}
+                      key={
+                        step.type === "module"
+                          ? `mod:${step.moduleId}`
+                          : `cp:${step.id}`
+                      }
                       className="flex items-center justify-between gap-2 rounded-xl border border-[#E7E2D8] bg-[#FCFBF8] px-3 py-2 text-xs"
                     >
                       <div className="flex items-center gap-2 min-w-0">
                         <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-black text-white">
                           {idx + 1}
                         </span>
-                        <span>{mod?.icon || "🧩"}</span>
-                        <span className="truncate font-black text-slate-800">
-                          {mod?.title || modId}
+                        <span>
+                          {step.type === "paper_checkpoint"
+                            ? step.icon || "✏️"
+                            : mod?.icon || "🧩"}
                         </span>
+                        <span className="truncate font-black text-slate-800">
+                          {step.type === "paper_checkpoint"
+                            ? step.title
+                            : mod?.title || step.moduleId}
+                        </span>
+                        {step.type === "paper_checkpoint" && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                            Paper Checkpoint
+                          </span>
+                        )}
                         {mod?.isLocalDraft && (
                           <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950">
                             Local Draft
@@ -629,6 +843,19 @@ export function AdminTracksTab({
                         )}
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
+                        {step.type === "paper_checkpoint" && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPaperError(null);
+                              setPaperDraft(checkpointToPaperDraft(step, idx));
+                            }}
+                            className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                            title="Edit paper checkpoint"
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={idx === 0}
@@ -640,7 +867,7 @@ export function AdminTracksTab({
                         </button>
                         <button
                           type="button"
-                          disabled={idx === form.moduleIds.length - 1}
+                          disabled={idx === form.steps.length - 1}
                           onClick={() => handleMoveStep(idx, 1)}
                           className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 hover:bg-slate-50 disabled:opacity-30 cursor-pointer"
                           title="Move step down"
@@ -649,7 +876,7 @@ export function AdminTracksTab({
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleRemoveStep(modId)}
+                          onClick={() => handleRemoveStep(idx)}
                           className="rounded-lg border border-rose-200 bg-rose-50 p-1 text-rose-600 hover:bg-rose-100 cursor-pointer"
                           title="Remove from Track"
                         >
@@ -659,6 +886,155 @@ export function AdminTracksTab({
                     </div>
                   );
                 })}
+              </div>
+            )}
+
+            {/* Inline Paper Checkpoint Sub-Editor */}
+            {paperDraft && (
+              <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/50 p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-black text-amber-950">
+                    ✏️{" "}
+                    {paperDraft.editingIndex !== null
+                      ? "Edit Paper Checkpoint"
+                      : "New Paper Checkpoint"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setPaperDraft(null)}
+                    className="text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={paperDraft.title}
+                    onChange={(e) =>
+                      setPaperDraft({ ...paperDraft, title: e.target.value })
+                    }
+                    placeholder="Title (e.g., Draw Tens-Frames on Paper)"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800"
+                  />
+                  <input
+                    value={paperDraft.subtitle}
+                    onChange={(e) =>
+                      setPaperDraft({ ...paperDraft, subtitle: e.target.value })
+                    }
+                    placeholder="Subtitle (optional)"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  />
+                  <select
+                    value={paperDraft.pdfId}
+                    onChange={(e) =>
+                      setPaperDraft({ ...paperDraft, pdfId: e.target.value })
+                    }
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                  >
+                    <option value="">No linked PDF (blank notebook)</option>
+                    {form.pdfs.map((pdf) => (
+                      <option key={pdf.id} value={pdf.id}>
+                        PDF: {pdf.title}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    value={paperDraft.pageHint}
+                    onChange={(e) =>
+                      setPaperDraft({ ...paperDraft, pageHint: e.target.value })
+                    }
+                    placeholder="Page hint (e.g., Field Guide p. 2)"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[10px] font-black uppercase text-amber-900">
+                    Pencil &amp; Paper Instructions (one step per line, up to 6)
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={paperDraft.instructionsText}
+                    onChange={(e) =>
+                      setPaperDraft({
+                        ...paperDraft,
+                        instructionsText: e.target.value,
+                      })
+                    }
+                    className="w-full rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+                  />
+                </div>
+
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={paperDraft.debriefPrompt}
+                    onChange={(e) =>
+                      setPaperDraft({
+                        ...paperDraft,
+                        debriefPrompt: e.target.value,
+                      })
+                    }
+                    placeholder="Coach Mia debrief question"
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800"
+                  />
+                  <select
+                    value={paperDraft.reflectionMode}
+                    onChange={(e) =>
+                      setPaperDraft({
+                        ...paperDraft,
+                        reflectionMode: e.target.value as
+                          | "OPEN_SOCRATIC"
+                          | "SHORT_INPUT",
+                      })
+                    }
+                    className="rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700"
+                  >
+                    <option value="OPEN_SOCRATIC">
+                      Socratic Verbal Debrief (AI / Fallback)
+                    </option>
+                    <option value="SHORT_INPUT">
+                      Deterministic Short Answer Check
+                    </option>
+                  </select>
+                </div>
+
+                {paperDraft.reflectionMode === "SHORT_INPUT" && (
+                  <input
+                    value={paperDraft.acceptedValuesText}
+                    onChange={(e) =>
+                      setPaperDraft({
+                        ...paperDraft,
+                        acceptedValuesText: e.target.value,
+                      })
+                    }
+                    placeholder="Accepted answers (comma-separated, e.g., 47, forty-seven)"
+                    className="w-full rounded-xl border border-amber-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-800"
+                  />
+                )}
+
+                {paperError && (
+                  <p className="text-xs font-bold text-rose-600">{paperError}</p>
+                )}
+
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPaperDraft(null)}
+                    className="rounded-xl px-3 py-1.5 text-xs font-bold text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSavePaperDraft}
+                    className="rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-black text-white hover:bg-amber-700 cursor-pointer"
+                  >
+                    {paperDraft.editingIndex !== null
+                      ? "Update Checkpoint"
+                      : "Add Checkpoint to Track"}
+                  </button>
+                </div>
               </div>
             )}
 
@@ -682,7 +1058,7 @@ export function AdminTracksTab({
                 className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-black text-indigo-700 hover:bg-indigo-100 disabled:opacity-40 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add Step
+                Add Module
               </button>
             </div>
           </div>
@@ -921,20 +1297,44 @@ export function AdminTracksTab({
                   </div>
                 </div>
 
-                {/* Ordered Module Chips */}
+                {/* Ordered Step Chips (Modules & Paper Checkpoints) */}
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {track.moduleIds.map((modId, idx) => {
-                    const mod = moduleMap.get(modId);
+                  {getResolvedTrackSteps(track).map((step, idx) => {
+                    const mod =
+                      step.type === "module"
+                        ? moduleMap.get(step.moduleId)
+                        : undefined;
                     return (
                       <span
-                        key={modId}
-                        className="inline-flex items-center gap-1 rounded-xl border border-[#E7E2D8] bg-[#FCFBF8] px-2.5 py-1 text-[11px] font-bold text-slate-700"
+                        key={
+                          step.type === "module"
+                            ? `mod:${step.moduleId}`
+                            : `cp:${step.id}`
+                        }
+                        className={`inline-flex items-center gap-1 rounded-xl border px-2.5 py-1 text-[11px] font-bold ${
+                          step.type === "paper_checkpoint"
+                            ? "border-amber-200 bg-amber-50/70 text-amber-950"
+                            : "border-[#E7E2D8] bg-[#FCFBF8] text-slate-700"
+                        }`}
                       >
                         <span className="font-black text-indigo-600">
                           {idx + 1}.
                         </span>
-                        <span>{mod?.icon || "🧩"}</span>
-                        <span>{mod?.title || modId}</span>
+                        <span>
+                          {step.type === "paper_checkpoint"
+                            ? step.icon || "✏️"
+                            : mod?.icon || "🧩"}
+                        </span>
+                        <span>
+                          {step.type === "paper_checkpoint"
+                            ? step.title
+                            : mod?.title || step.moduleId}
+                        </span>
+                        {step.type === "paper_checkpoint" && (
+                          <span className="rounded bg-amber-200/80 px-1 text-[9px] font-black text-amber-950">
+                            Paper
+                          </span>
+                        )}
                         {mod?.isLocalDraft && (
                           <span className="rounded bg-amber-200 px-1 text-[9px] font-black text-amber-950">
                             Draft

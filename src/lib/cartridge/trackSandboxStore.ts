@@ -2,8 +2,11 @@ import { z } from "zod";
 import { TutorCartridge } from "./schema";
 import {
   CatalogModuleSummary,
+  getResolvedTrackSteps,
+  getTrackModuleIds,
   parseTrackCatalogIndex,
   parseTrackSpec,
+  syncTrackModuleIdsFromSteps,
   TrackCatalogIndex,
   TrackSpec,
   TrackSpecSchema,
@@ -219,7 +222,16 @@ export function addModuleToTrackSpec(
   track: TrackSpec,
   moduleId: string
 ): TrackSpec {
-  if (track.moduleIds.includes(moduleId)) return track;
+  const currentModIds = getTrackModuleIds(track);
+  if (currentModIds.includes(moduleId)) return track;
+  if (track.steps && track.steps.length > 0) {
+    const nextSteps = [...track.steps, { type: "module" as const, moduleId }];
+    return {
+      ...track,
+      steps: nextSteps,
+      moduleIds: syncTrackModuleIdsFromSteps(nextSteps),
+    };
+  }
   return {
     ...track,
     moduleIds: [...track.moduleIds, moduleId],
@@ -230,6 +242,16 @@ export function removeModuleFromTrackSpec(
   track: TrackSpec,
   moduleId: string
 ): TrackSpec {
+  if (track.steps && track.steps.length > 0) {
+    const nextSteps = track.steps.filter(
+      (s) => !(s.type === "module" && s.moduleId === moduleId)
+    );
+    return {
+      ...track,
+      steps: nextSteps,
+      moduleIds: syncTrackModuleIdsFromSteps(nextSteps),
+    };
+  }
   return {
     ...track,
     moduleIds: track.moduleIds.filter((id) => id !== moduleId),
@@ -241,6 +263,25 @@ export function moveModuleInTrackSpec(
   index: number,
   direction: -1 | 1
 ): TrackSpec {
+  if (track.steps && track.steps.length > 0) {
+    const targetIdx = index + direction;
+    if (
+      index < 0 ||
+      index >= track.steps.length ||
+      targetIdx < 0 ||
+      targetIdx >= track.steps.length
+    ) {
+      return track;
+    }
+    const nextSteps = [...track.steps];
+    const [moved] = nextSteps.splice(index, 1);
+    nextSteps.splice(targetIdx, 0, moved);
+    return {
+      ...track,
+      steps: nextSteps,
+      moduleIds: syncTrackModuleIdsFromSteps(nextSteps),
+    };
+  }
   const targetIdx = index + direction;
   if (
     index < 0 ||
@@ -264,11 +305,12 @@ export function getTrackMembershipsForModules(
 ): Record<string, TrackSpec[]> {
   const membership: Record<string, TrackSpec[]> = {};
   for (const track of tracks) {
-    for (const moduleId of track.moduleIds) {
-      if (!membership[moduleId]) {
-        membership[moduleId] = [];
+    for (const step of getResolvedTrackSteps(track)) {
+      if (step.type !== "module") continue;
+      if (!membership[step.moduleId]) {
+        membership[step.moduleId] = [];
       }
-      membership[moduleId].push(track);
+      membership[step.moduleId].push(track);
     }
   }
   return membership;
@@ -290,7 +332,7 @@ export function buildExportableCatalogIndex(
   const summaryMap = new Map(moduleSummaries.map((m) => [m.id, m]));
   const referencedModuleIds = new Set<string>();
   for (const track of mergedTracks) {
-    for (const modId of track.moduleIds) {
+    for (const modId of getTrackModuleIds(track)) {
       referencedModuleIds.add(modId);
     }
   }

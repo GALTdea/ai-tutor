@@ -3,14 +3,18 @@ import { parseCartridge, TutorCartridge } from "./schema";
 import { loadCustomCartridges } from "./libraryStore";
 import {
   CatalogModuleSummary,
+  getResolvedTrackSteps,
+  PaperCheckpointStep,
   parseTrackCatalogIndex,
   TrackCatalogIndex,
   TrackSpec,
+  TrackStepSpec,
 } from "./trackSchema";
 import {
   ChildProfile,
   getModuleLearningStatus,
   getNextUncompletedModuleId,
+  isTrackStepCompleted,
   ModuleLearningBadge,
 } from "@/lib/profile/profileStore";
 import {
@@ -41,12 +45,15 @@ export interface ResolvedModuleSummary {
 }
 
 export interface TrackStepProgress {
+  stepType: "module" | "paper_checkpoint";
+  stepId: string;
   moduleId: string;
   title: string;
   icon: string;
   completed: boolean;
   badge: ModuleLearningBadge;
   isLocalDraft: boolean;
+  checkpoint?: PaperCheckpointStep;
 }
 
 export interface TrackProgressSummary {
@@ -55,6 +62,7 @@ export interface TrackProgressSummary {
   completedCount: number;
   totalCount: number;
   nextModuleId: string | null;
+  nextStep: TrackStepSpec | null;
   nextStepIndex: number;
   isTrackCompleted: boolean;
 }
@@ -214,18 +222,35 @@ export function computeTrackProgress(
   profile?: ChildProfile
 ): TrackProgressSummary {
   const summaryMap = new Map(summaries.map((s) => [s.id, s]));
-  const steps: TrackStepProgress[] = track.moduleIds.map((moduleId) => {
-    const summary = summaryMap.get(moduleId);
-    const completed = Boolean(profile?.moduleProgress[moduleId]?.completed);
+  const resolvedSteps = getResolvedTrackSteps(track);
+  const steps: TrackStepProgress[] = resolvedSteps.map((step) => {
+    const completed = isTrackStepCompleted(track.manifest.id, step, profile);
+    if (step.type === "paper_checkpoint") {
+      return {
+        stepType: "paper_checkpoint",
+        stepId: step.id,
+        moduleId: step.id,
+        title: step.title,
+        icon: step.icon || "✏️",
+        completed,
+        badge: completed ? "mastered" : "new",
+        isLocalDraft: false,
+        checkpoint: step,
+      };
+    }
+
+    const summary = summaryMap.get(step.moduleId);
     const badge = getModuleLearningStatus(profile, {
       manifest: {
-        id: moduleId,
+        id: step.moduleId,
         skills: summary?.skills || [],
       },
     });
     return {
-      moduleId,
-      title: summary?.title || moduleId,
+      stepType: "module",
+      stepId: step.moduleId,
+      moduleId: step.moduleId,
+      title: summary?.title || step.moduleId,
       icon: summary?.icon || "🧩",
       completed,
       badge,
@@ -240,7 +265,8 @@ export function computeTrackProgress(
     steps,
     completedCount: resume.completedCount,
     totalCount: steps.length,
-    nextModuleId: resume.moduleId ?? null,
+    nextModuleId: resume.moduleId || null,
+    nextStep: resume.step,
     nextStepIndex: resume.stepIndex,
     isTrackCompleted: resume.isComplete,
   };

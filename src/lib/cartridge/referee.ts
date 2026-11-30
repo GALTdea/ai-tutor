@@ -20,8 +20,10 @@ import {
   SequenceTrackBoardState,
   SequenceTrackStage,
   StageSpec,
+  TrapCard,
   VisualActionType,
 } from "./schema";
+import type { PaperCheckpointStep } from "./trackSchema";
 
 export interface MisconceptionMatch {
   id: string;
@@ -1018,17 +1020,23 @@ export function parseNumericFractionOrDecimal(raw: string): number | null {
   return null;
 }
 
-/**
- * Evaluates Key 2 student responses deterministically when the active stage
- * uses MULTIPLE_CHOICE or SHORT_INPUT.
- */
-export function evaluateKey2Deterministic(
-  stage: StageSpec,
+interface MasteryCheckCoreParams {
+  check: MasteryCheck;
+  trapCards: TrapCard[];
+  celebrationSpeech: string;
+  celebrationVisualAction: VisualActionType;
+  celebrationCoachNote: string;
+  celebrate: boolean;
+  advanceStage: boolean;
+  shortMissFallback: string;
+}
+
+function evaluateMasteryCheckCore(
+  params: MasteryCheckCoreParams,
   input: { optionId?: string; text?: string },
   missCount: number = 0
 ): Key2EvaluationResult {
-  const { playbook } = stage;
-  const check = playbook.masteryCheck;
+  const { check, trapCards } = params;
 
   if (check.type === "OPEN_SOCRATIC") {
     return {
@@ -1053,8 +1061,6 @@ export function evaluateKey2Deterministic(
         : undefined;
     const chosen = byId ?? byLabel;
 
-    // If the student typed a freeform question/comment (no optionId and didn't match an option label),
-    // allow /api/tutor to respond naturally instead of treating it as a broken click.
     if (!input.optionId && !chosen) {
       return {
         handled: false,
@@ -1069,33 +1075,31 @@ export function evaluateKey2Deterministic(
       return {
         handled: true,
         passed: true,
-        speech: playbook.masteryCelebrationSpeech,
-        visualAction: playbook.masteryVisualAction,
-        coachNote: playbook.masteryCoachNote,
-        celebrate: playbook.masteryCelebrate,
-        advanceStage: playbook.masteryAdvanceStage,
+        speech: params.celebrationSpeech,
+        visualAction: params.celebrationVisualAction,
+        coachNote: params.celebrationCoachNote,
+        celebrate: params.celebrate,
+        advanceStage: params.advanceStage,
       };
     }
 
-    // Safeguard: MULTIPLE_CHOICE option clicks ALWAYS return handled: true
     const matchedTrap =
       (chosen?.trapId
-        ? playbook.trapCards.find((t) => t.id === chosen.trapId)
-        : undefined) ?? playbook.trapCards[0];
+        ? trapCards.find((t) => t.id === chosen.trapId)
+        : undefined) ?? trapCards[0];
 
     return {
       handled: true,
       passed: false,
       speech:
         matchedTrap?.teacherMove ??
-        "Not quite! Take another look at the board and try a different choice.",
+        "Not quite! Take another look and try a different choice.",
       visualAction: matchedTrap?.visualAction ?? "NONE",
       coachNote: matchedTrap ? "Diagnostic Trap Hint" : "Try Another Choice",
       triggeredTrapId: matchedTrap?.id ?? chosen?.trapId,
     };
   }
 
-  // SHORT_INPUT
   const rawText = (input.text ?? "").trim();
   const normalized = normalizeShortAnswer(rawText);
   if (!normalized) {
@@ -1121,15 +1125,14 @@ export function evaluateKey2Deterministic(
     return {
       handled: true,
       passed: true,
-      speech: playbook.masteryCelebrationSpeech,
-      visualAction: playbook.masteryVisualAction,
-      coachNote: playbook.masteryCoachNote,
-      celebrate: playbook.masteryCelebrate,
-      advanceStage: playbook.masteryAdvanceStage,
+      speech: params.celebrationSpeech,
+      visualAction: params.celebrationVisualAction,
+      coachNote: params.celebrationCoachNote,
+      celebrate: params.celebrate,
+      advanceStage: params.advanceStage,
     };
   }
 
-  // Escalate to live LLM if student typed a genuine question/thought or hit 2nd miss
   const wordCount = normalized.split(/\s+/).filter(Boolean).length;
   const looksLikeQuestionOrThought = rawText.includes("?") || wordCount > 3;
   if (
@@ -1146,20 +1149,71 @@ export function evaluateKey2Deterministic(
   }
 
   const fallbackTrap =
-    playbook.trapCards.length > 0
-      ? playbook.trapCards[missCount % playbook.trapCards.length]
+    trapCards.length > 0
+      ? trapCards[missCount % trapCards.length]
       : undefined;
 
   return {
     handled: true,
     passed: false,
-    speech:
-      fallbackTrap?.teacherMove ??
-      "Not quite! Double-check the numbers on your board and try once more.",
+    speech: fallbackTrap?.teacherMove ?? params.shortMissFallback,
     visualAction: fallbackTrap?.visualAction ?? "NONE",
     coachNote: fallbackTrap ? "Diagnostic Hint" : "Try Again",
     triggeredTrapId: fallbackTrap?.id,
   };
+}
+
+/**
+ * Evaluates Key 2 student responses deterministically when the active stage
+ * uses MULTIPLE_CHOICE or SHORT_INPUT.
+ */
+export function evaluateKey2Deterministic(
+  stage: StageSpec,
+  input: { optionId?: string; text?: string },
+  missCount: number = 0
+): Key2EvaluationResult {
+  const { playbook } = stage;
+  return evaluateMasteryCheckCore(
+    {
+      check: playbook.masteryCheck,
+      trapCards: playbook.trapCards,
+      celebrationSpeech: playbook.masteryCelebrationSpeech,
+      celebrationVisualAction: playbook.masteryVisualAction,
+      celebrationCoachNote: playbook.masteryCoachNote,
+      celebrate: playbook.masteryCelebrate,
+      advanceStage: playbook.masteryAdvanceStage,
+      shortMissFallback:
+        "Not quite! Double-check the numbers on your board and try once more.",
+    },
+    input,
+    missCount
+  );
+}
+
+/**
+ * Evaluates deterministic MULTIPLE_CHOICE / SHORT_INPUT debrief answers
+ * on a Track PAPER_CHECKPOINT step.
+ */
+export function evaluatePaperCheckpointDeterministic(
+  step: PaperCheckpointStep,
+  input: { optionId?: string; text?: string },
+  missCount: number = 0
+): Key2EvaluationResult {
+  return evaluateMasteryCheckCore(
+    {
+      check: step.masteryCheck,
+      trapCards: step.trapCards,
+      celebrationSpeech: step.masteryCelebrationSpeech,
+      celebrationVisualAction: "ADVANCE_STAGE",
+      celebrationCoachNote: "Paper Checkpoint Mastered!",
+      celebrate: true,
+      advanceStage: true,
+      shortMissFallback:
+        "Check your pencil work on paper again and give it another try!",
+    },
+    input,
+    missCount
+  );
 }
 
 /**

@@ -7,6 +7,7 @@ import {
   TutorCartridge,
   TutorTurnResponse,
 } from "./schema";
+import type { PaperCheckpointStep } from "./trackSchema";
 
 /**
  * Lightweight Deterministic Fallback Engine (No API Key Mode).
@@ -163,5 +164,58 @@ export function evaluateIntroScriptedFallback(
     visualAction: "NONE",
     celebrate: false,
     coachNote: "Stage 0 Concept Helper",
+  };
+}
+
+/**
+ * Offline / No-API-Key fallback for Track PAPER_CHECKPOINT debriefs & hints.
+ */
+export function evaluatePaperCheckpointScriptedFallback(
+  step: PaperCheckpointStep,
+  lastUserMessage: string,
+  paperReady: boolean,
+  attemptCount: number = 0
+): TutorTurnResponse {
+  const normalized = lastUserMessage.trim().toLowerCase();
+  const isSystemTrigger =
+    normalized.startsWith("[help / hint") ||
+    normalized.startsWith("[paper checkpoint");
+
+  if (!paperReady) {
+    const tip = step.exampleTip || step.instructions[0];
+    return {
+      speech: tip
+        ? `Take your time with your pencil! Here's a hint: ${tip} Tap "I Finished My Paper Work" when you're ready to share!`
+        : `Take your time sketching on paper, then tap "I Finished My Paper Work" when you're ready!`,
+      stage: 1,
+      visualAction: "NONE",
+      celebrate: false,
+      coachNote: "Paper Work Hint",
+    };
+  }
+
+  if (!isSystemTrigger && normalized.split(/\s+/).filter(Boolean).length >= 3) {
+    return {
+      speech: step.masteryCelebrationSpeech,
+      stage: 1,
+      visualAction: "ADVANCE_STAGE",
+      celebrate: true,
+      coachNote: "Paper Checkpoint Mastered!",
+    };
+  }
+
+  const trap =
+    step.trapCards.length > 0
+      ? step.trapCards[attemptCount % step.trapCards.length]
+      : undefined;
+  return {
+    speech:
+      attemptCount > 0 && trap
+        ? trap.teacherMove
+        : step.debriefPrompt,
+    stage: 1,
+    visualAction: "NONE",
+    celebrate: false,
+    coachNote: step.coachNote || "Paper Debrief",
   };
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MasteryCheckSchema, TrapCardSchema } from "./schema";
 
 /**
  * Validates PDF attachment URLs for Tracks.
@@ -80,17 +81,113 @@ export const TrackManifestSchema = z.object({
 
 export type TrackManifest = z.infer<typeof TrackManifestSchema>;
 
+export const TrackModuleStepSchema = z.object({
+  type: z.literal("module"),
+  moduleId: z.string().min(1),
+});
+
+export type TrackModuleStep = z.infer<typeof TrackModuleStepSchema>;
+
+export const PaperCheckpointStepSchema = z.object({
+  type: z.literal("paper_checkpoint"),
+  id: z
+    .string()
+    .min(1)
+    .regex(
+      /^[a-z0-9-]+$/,
+      "Checkpoint id must use lowercase letters, numbers, and hyphens"
+    ),
+  title: z.string().min(1),
+  subtitle: z.string().optional(),
+  icon: z.string().min(1).default("✏️"),
+  pdfId: z.string().min(1).optional(),
+  pageHint: z.string().optional(),
+  estimatedMinutes: z.number().int().min(1).max(60).default(5),
+  instructions: z
+    .array(z.string().min(1))
+    .min(1, "Paper checkpoint must include at least one instruction step")
+    .max(6),
+  exampleTip: z.string().optional(),
+  debriefPrompt: z.string().min(1),
+  masteryVibe: z
+    .string()
+    .min(1)
+    .default(
+      "The student explains clearly what she drew or solved on paper and why her strategy works."
+    ),
+  masteryCheck: MasteryCheckSchema.default({ type: "OPEN_SOCRATIC" }),
+  masteryCelebrationSpeech: z
+    .string()
+    .min(1)
+    .default("Awesome pencil-and-paper work! Ready for the next step."),
+  trapCards: z.array(TrapCardSchema).default([]),
+  coachNote: z.string().min(1).default("Paper Checkpoint"),
+});
+
+export type PaperCheckpointStep = z.infer<typeof PaperCheckpointStepSchema>;
+
+export const TrackStepSpecSchema = z.discriminatedUnion("type", [
+  TrackModuleStepSchema,
+  PaperCheckpointStepSchema,
+]);
+
+export type TrackStepSpec = z.infer<typeof TrackStepSpecSchema>;
+
+export function syncTrackModuleIdsFromSteps(steps: TrackStepSpec[]): string[] {
+  const seen = new Set<string>();
+  const ids: string[] = [];
+  for (const step of steps) {
+    if (step.type === "module" && !seen.has(step.moduleId)) {
+      seen.add(step.moduleId);
+      ids.push(step.moduleId);
+    }
+  }
+  return ids;
+}
+
+export function getResolvedTrackSteps(track: {
+  moduleIds: string[];
+  steps?: TrackStepSpec[];
+}): TrackStepSpec[] {
+  if (track.steps && track.steps.length > 0) {
+    return track.steps;
+  }
+  return track.moduleIds.map((moduleId) => ({
+    type: "module" as const,
+    moduleId,
+  }));
+}
+
+export function getTrackModuleIds(track: {
+  moduleIds: string[];
+  steps?: TrackStepSpec[];
+}): string[] {
+  return syncTrackModuleIdsFromSteps(getResolvedTrackSteps(track));
+}
+
+export function getTrackStepKey(step: TrackStepSpec): string {
+  return step.type === "module" ? `module:${step.moduleId}` : `cp:${step.id}`;
+}
+
 export const TrackSpecSchema = z
   .object({
     schemaVersion: z.literal("1.0").default("1.0"),
     format: TrackFormatSchema.default("skill-sprint"),
     manifest: TrackManifestSchema,
-    moduleIds: z
-      .array(z.string().min(1))
-      .min(1, "Track must reference at least one moduleId"),
+    moduleIds: z.array(z.string().min(1)).default([]),
+    steps: z.array(TrackStepSpecSchema).optional(),
     pdfs: z.array(TrackPdfAttachmentSchema).default([]),
   })
   .superRefine((track, ctx) => {
+    const resolvedSteps = getResolvedTrackSteps(track);
+    if (resolvedSteps.length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["moduleIds"],
+        message: `Track "${track.manifest.id}" must include at least one module or paper checkpoint step.`,
+      });
+    }
+
     const seenModules = new Set<string>();
     track.moduleIds.forEach((id, idx) => {
       if (seenModules.has(id)) {
@@ -104,6 +201,7 @@ export const TrackSpecSchema = z
     });
 
     const seenPdfs = new Set<string>();
+    const pdfIds = new Set<string>();
     track.pdfs.forEach((pdf, idx) => {
       if (seenPdfs.has(pdf.id)) {
         ctx.addIssue({
@@ -113,7 +211,41 @@ export const TrackSpecSchema = z
         });
       }
       seenPdfs.add(pdf.id);
+      pdfIds.add(pdf.id);
     });
+
+    if (track.steps) {
+      const seenStepModules = new Set<string>();
+      const seenCheckpoints = new Set<string>();
+      track.steps.forEach((step, idx) => {
+        if (step.type === "module") {
+          if (seenStepModules.has(step.moduleId)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["steps", idx, "moduleId"],
+              message: `Duplicate module step "${step.moduleId}" inside track "${track.manifest.id}".`,
+            });
+          }
+          seenStepModules.add(step.moduleId);
+        } else {
+          if (seenCheckpoints.has(step.id)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["steps", idx, "id"],
+              message: `Duplicate paper checkpoint id "${step.id}" inside track "${track.manifest.id}".`,
+            });
+          }
+          seenCheckpoints.add(step.id);
+          if (step.pdfId && !pdfIds.has(step.pdfId)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["steps", idx, "pdfId"],
+              message: `Paper checkpoint "${step.id}" references unknown pdfId "${step.pdfId}".`,
+            });
+          }
+        }
+      });
+    }
   });
 
 export type TrackSpec = z.infer<typeof TrackSpecSchema>;
@@ -185,6 +317,18 @@ export const TrackCatalogIndexSchema = z
           });
         }
       });
+
+      if (track.steps) {
+        track.steps.forEach((step, sIdx) => {
+          if (step.type === "module" && !moduleIds.has(step.moduleId)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["tracks", tIdx, "steps", sIdx, "moduleId"],
+              message: `Track "${track.manifest.id}" step references unknown moduleId "${step.moduleId}" missing from moduleSummaries.`,
+            });
+          }
+        });
+      }
     });
   });
 

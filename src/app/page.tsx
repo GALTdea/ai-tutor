@@ -15,6 +15,7 @@ import {
 import {
   evaluateComprehensionCheck,
   evaluateKey2Deterministic,
+  evaluatePaperCheckpointDeterministic,
   evaluateReferee,
   serializeIntroBeatVisual,
   serializeStageStateForAI,
@@ -31,7 +32,13 @@ import {
   resolveModulePriority,
   trackCatalogRepository,
 } from "@/lib/cartridge/trackRepository";
-import { TrackCatalogIndex, TrackSpec } from "@/lib/cartridge/trackSchema";
+import {
+  getResolvedTrackSteps,
+  PaperCheckpointStep,
+  TrackCatalogIndex,
+  TrackSpec,
+  TrackStepSpec,
+} from "@/lib/cartridge/trackSchema";
 import {
   createEmptyTrackSandbox,
   loadTrackSandbox,
@@ -45,7 +52,9 @@ import {
   getAssignedTracksForProfile,
   getNextUncompletedModuleId,
   getResumeStageNumber,
+  isTrackStepCompleted,
   loadProfileState,
+  recordPaperCheckpointCompletion,
   recordStageProgress,
   recordThreeStrikeDeficit,
   removeDeletedTrackFromProfiles,
@@ -75,6 +84,7 @@ import {
   HumanVideoHandle,
   HumanVideoScene,
 } from "@/components/scenes/HumanVideoScene";
+import { PaperCheckpointScene } from "@/components/scenes/PaperCheckpointScene";
 import { VideoPeekPip } from "@/components/VideoPeekPip";
 import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
 import {
@@ -229,6 +239,10 @@ export default function Home() {
     createEmptyTrackSandbox()
   );
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
+  const [activePaperCheckpointId, setActivePaperCheckpointId] = useState<
+    string | null
+  >(null);
+  const [paperReady, setPaperReady] = useState(false);
   const [isLoadingModule, setIsLoadingModule] = useState(false);
   const [showLibraryModal, setShowLibraryModal] = useState(false);
   const [libraryInitialTab, setLibraryInitialTab] = useState<
@@ -241,6 +255,7 @@ export default function Home() {
     trackTitle: string;
     completedStepNum: number;
     nextStepNum: number;
+    step: TrackStepSpec;
     moduleId: string;
     title: string;
     icon: string;
@@ -339,13 +354,54 @@ export default function Home() {
     [tracks, activeTrackId]
   );
 
+  const activeTrackSteps = useMemo(
+    () => (activeTrack ? getResolvedTrackSteps(activeTrack) : []),
+    [activeTrack]
+  );
+
+  const activePaperCheckpoint: PaperCheckpointStep | null = useMemo(() => {
+    if (!activePaperCheckpointId) return null;
+    const found = activeTrackSteps.find(
+      (s) => s.type === "paper_checkpoint" && s.id === activePaperCheckpointId
+    );
+    return found?.type === "paper_checkpoint" ? found : null;
+  }, [activeTrackSteps, activePaperCheckpointId]);
+
   const nextTrackModuleSummary = useMemo(() => {
     if (!activeTrack) return null;
-    const idx = activeTrack.moduleIds.indexOf(activeCartridge.manifest.id);
-    if (idx === -1 || idx + 1 >= activeTrack.moduleIds.length) return null;
-    const nextId = activeTrack.moduleIds[idx + 1];
-    return moduleSummaries.find((m) => m.id === nextId) ?? null;
-  }, [activeTrack, activeCartridge.manifest.id, moduleSummaries]);
+    const idx = activePaperCheckpoint
+      ? activeTrackSteps.findIndex(
+          (s) =>
+            s.type === "paper_checkpoint" && s.id === activePaperCheckpoint.id
+        )
+      : activeTrackSteps.findIndex(
+          (s) =>
+            s.type === "module" && s.moduleId === activeCartridge.manifest.id
+        );
+    if (idx === -1 || idx + 1 >= activeTrackSteps.length) return null;
+    const nextStep = activeTrackSteps[idx + 1];
+    if (nextStep.type === "paper_checkpoint") {
+      return {
+        step: nextStep,
+        id: nextStep.id,
+        title: nextStep.title,
+        icon: nextStep.icon || "✏️",
+      };
+    }
+    const mod = moduleSummaries.find((m) => m.id === nextStep.moduleId);
+    return {
+      step: nextStep,
+      id: nextStep.moduleId,
+      title: mod?.title || nextStep.moduleId,
+      icon: mod?.icon || "🧩",
+    };
+  }, [
+    activeTrack,
+    activeTrackSteps,
+    activePaperCheckpoint,
+    activeCartridge.manifest.id,
+    moduleSummaries,
+  ]);
 
   const nextUpRecommendation = useMemo(
     () =>
@@ -440,6 +496,12 @@ export default function Home() {
   const activeProfileIdRef = useRef(activeProfile.id);
   const activeProfileRef = useRef(activeProfile);
   const activeTrackRef = useRef<TrackSpec | null>(null);
+  const activePaperCheckpointIdRef = useRef<string | null>(null);
+  const activePaperCheckpointRef = useRef<PaperCheckpointStep | null>(null);
+  const paperReadyRef = useRef(false);
+  const paperCheckpointMessagesRef = useRef<
+    { role: "user" | "assistant"; content: string }[]
+  >([]);
   const moduleSummariesRef = useRef(moduleSummaries);
   const studentContextRef = useRef(studentContext);
 
@@ -453,6 +515,9 @@ export default function Home() {
   activeProfileIdRef.current = activeProfile.id;
   activeProfileRef.current = activeProfile;
   activeTrackRef.current = activeTrack;
+  activePaperCheckpointIdRef.current = activePaperCheckpointId;
+  activePaperCheckpointRef.current = activePaperCheckpoint;
+  paperReadyRef.current = paperReady;
   moduleSummariesRef.current = moduleSummaries;
   studentContextRef.current = studentContext;
   activeViewRef.current = activeView;
@@ -505,32 +570,42 @@ export default function Home() {
           setActiveTrackId(defaultTrack.manifest.id);
           activeTrackRef.current = defaultTrack;
 
+          const bootSteps = getResolvedTrackSteps(defaultTrack);
           const resume = getNextUncompletedModuleId(defaultTrack, bootProfile);
-          const isCurrentInTrack = defaultTrack.moduleIds.includes(
-            activeCartridgeRef.current.manifest.id
+          const isCurrentInTrack = bootSteps.some(
+            (s) =>
+              s.type === "module" &&
+              s.moduleId === activeCartridgeRef.current.manifest.id
           );
-          const hasAnyProgress = defaultTrack.moduleIds.some((id) =>
-            Boolean(bootProfile?.moduleProgress[id])
+          const hasAnyProgress = bootSteps.some((s) =>
+            s.type === "module"
+              ? Boolean(bootProfile?.moduleProgress[s.moduleId])
+              : isTrackStepCompleted(defaultTrack.manifest.id, s, bootProfile)
           );
-          const targetModId =
-            hasAnyProgress && !resume.isComplete
-              ? resume.moduleId
+          const targetStep: TrackStepSpec | undefined =
+            hasAnyProgress && !resume.isComplete && resume.step
+              ? resume.step
               : !isCurrentInTrack
-                ? defaultTrack.moduleIds[0]
-                : activeCartridgeRef.current.manifest.id;
+                ? bootSteps[0]
+                : {
+                    type: "module",
+                    moduleId: activeCartridgeRef.current.manifest.id,
+                  };
           const bootStageResume = getResumeStageNumber(
             activeCartridgeRef.current,
             bootProfile
           );
 
           if (
-            targetModId !== activeCartridgeRef.current.manifest.id ||
-            (hasAnyProgress &&
-              !resume.isComplete &&
-              bootStageResume !== stageNumberRef.current)
+            targetStep &&
+            (targetStep.type === "paper_checkpoint" ||
+              targetStep.moduleId !== activeCartridgeRef.current.manifest.id ||
+              (hasAnyProgress &&
+                !resume.isComplete &&
+                bootStageResume !== stageNumberRef.current))
           ) {
             hasBootResumedRef.current = true;
-            void launchModuleById(targetModId, defaultTrack.manifest.id, {
+            void launchTrackStep(targetStep, defaultTrack.manifest.id, {
               smartResume: true,
               profileOverride: bootProfile,
               skipPersistActiveTrack: true,
@@ -614,20 +689,28 @@ export default function Home() {
       if (
         document.visibilityState === "hidden" &&
         activeSessionRef.current &&
-        activeViewRef.current === "STAGE"
+        (activePaperCheckpointRef.current !== null ||
+          activeViewRef.current === "STAGE")
       ) {
         const deltaSec = Math.round(
           (Date.now() - stageEnteredAtMsRef.current) / 1000
         );
         if (deltaSec > 0) {
+          const cp = activePaperCheckpointRef.current;
           const st = activeStageRef.current;
           const updated = recordStageTimeDelta(
             activeSessionRef.current,
-            {
-              stageNumber: st.stageNumber,
-              stageTitle: st.title,
-              primitive: st.primitive,
-            },
+            cp
+              ? {
+                  stageNumber: 1,
+                  stageTitle: cp.title,
+                  primitive: "PAPER_CHECKPOINT",
+                }
+              : {
+                  stageNumber: st.stageNumber,
+                  stageTitle: st.title,
+                  primitive: st.primitive,
+                },
             deltaSec
           );
           activeSessionRef.current = updated;
@@ -1202,21 +1285,27 @@ export default function Home() {
   const ensureActiveSessionEntry = (options?: {
     forceNew?: boolean;
     cartridgeOverride?: TutorCartridge;
+    paperCheckpointOverride?: PaperCheckpointStep;
     profileOverride?: ChildProfile;
     trackOverride?: TrackSpec | null;
   }): SessionLogEntry => {
     const profile = options?.profileOverride ?? activeProfileRef.current;
+    const cp = options?.paperCheckpointOverride ?? activePaperCheckpointRef.current;
     const cartridge = options?.cartridgeOverride ?? activeCartridgeRef.current;
     const track =
       options?.trackOverride !== undefined
         ? options.trackOverride
         : activeTrackRef.current;
+    const targetModuleId = cp ? cp.id : cartridge.manifest.id;
+    const targetModuleTitle = cp ? cp.title : cartridge.manifest.title;
+    const targetStepKind = cp ? "paper-checkpoint" : "module";
     const existing = activeSessionRef.current;
     if (
       !options?.forceNew &&
       existing &&
       existing.profileId === profile.id &&
-      existing.moduleId === cartridge.manifest.id
+      existing.moduleId === targetModuleId &&
+      existing.stepKind === targetStepKind
     ) {
       return existing;
     }
@@ -1226,9 +1315,9 @@ export default function Home() {
       profileName: profile.name,
       trackId: track?.manifest.id,
       trackTitle: track?.manifest.title,
-      moduleId: cartridge.manifest.id,
-      moduleTitle: cartridge.manifest.title,
-      stepKind: "module",
+      moduleId: targetModuleId,
+      moduleTitle: targetModuleTitle,
+      stepKind: targetStepKind,
     });
     activeSessionRef.current = created;
     stageEnteredAtMsRef.current = Date.now();
@@ -1247,7 +1336,8 @@ export default function Home() {
 
   const flushActiveStageElapsedTime = () => {
     const currentSession = activeSessionRef.current;
-    if (!currentSession || activeViewRef.current !== "STAGE") {
+    const cp = activePaperCheckpointRef.current;
+    if (!currentSession || (!cp && activeViewRef.current !== "STAGE")) {
       stageEnteredAtMsRef.current = Date.now();
       return;
     }
@@ -1256,13 +1346,73 @@ export default function Home() {
     );
     stageEnteredAtMsRef.current = Date.now();
     if (deltaSec <= 0) return;
-    const updated = recordStageTimeDelta(
-      currentSession,
-      stageToMeta(activeStageRef.current),
-      deltaSec
-    );
+    const meta: StageMetaInput = cp
+      ? {
+          stageNumber: 1,
+          stageTitle: cp.title,
+          primitive: "PAPER_CHECKPOINT",
+        }
+      : stageToMeta(activeStageRef.current);
+    const updated = recordStageTimeDelta(currentSession, meta, deltaSec);
     activeSessionRef.current = updated;
     setSessionLogs(saveSessionLog(updated));
+  };
+
+  const scheduleTrackAutoAdvance = (
+    currentTrack: TrackSpec,
+    completedStepKey: string,
+    updatedActiveProfile?: ChildProfile
+  ) => {
+    const nextInfo = getNextUncompletedModuleId(
+      currentTrack,
+      updatedActiveProfile
+    );
+    if (nextInfo.isComplete || !nextInfo.step) return;
+    const nextKey =
+      nextInfo.step.type === "paper_checkpoint"
+        ? nextInfo.step.id
+        : nextInfo.step.moduleId;
+    if (nextKey === completedStepKey) return;
+
+    const steps = getResolvedTrackSteps(currentTrack);
+    const completedIdx = steps.findIndex((s) =>
+      s.type === "paper_checkpoint"
+        ? s.id === completedStepKey
+        : s.moduleId === completedStepKey
+    );
+    const completedStepNum = Math.max(1, completedIdx + 1);
+    const nextSummary =
+      nextInfo.step.type === "module"
+        ? moduleSummariesRef.current.find((m) => m.id === nextKey)
+        : null;
+    const target = {
+      trackId: currentTrack.manifest.id,
+      trackTitle: currentTrack.manifest.title,
+      completedStepNum,
+      nextStepNum: nextInfo.stepIndex + 1,
+      step: nextInfo.step,
+      moduleId: nextKey,
+      title:
+        nextInfo.step.type === "paper_checkpoint"
+          ? nextInfo.step.title
+          : nextSummary?.title || nextKey,
+      icon:
+        nextInfo.step.type === "paper_checkpoint"
+          ? nextInfo.step.icon || "✏️"
+          : nextSummary?.icon || "🧩",
+    };
+    setAutoAdvanceTarget(target);
+    if (trackAdvanceTimerRef.current) {
+      clearTimeout(trackAdvanceTimerRef.current);
+    }
+    trackAdvanceTimerRef.current = setTimeout(() => {
+      trackAdvanceTimerRef.current = null;
+      setAutoAdvanceTarget(null);
+      void launchTrackStep(target.step, target.trackId, {
+        smartResume: true,
+        profileOverride: updatedActiveProfile,
+      });
+    }, 3200);
   };
 
   // Applies a validated VisualAction or stage change onto PrimitiveBoardState
@@ -1399,40 +1549,11 @@ export default function Home() {
 
         const currentTrack = activeTrackRef.current;
         if (currentTrack) {
-          const nextInfo = getNextUncompletedModuleId(
+          scheduleTrackAutoAdvance(
             currentTrack,
+            cartridge.manifest.id,
             updatedActiveProfile
           );
-          if (!nextInfo.isComplete && nextInfo.moduleId !== cartridge.manifest.id) {
-            const nextSummary = moduleSummariesRef.current.find(
-              (m) => m.id === nextInfo.moduleId
-            );
-            const completedStepNum = Math.max(
-              1,
-              currentTrack.moduleIds.indexOf(cartridge.manifest.id) + 1
-            );
-            const target = {
-              trackId: currentTrack.manifest.id,
-              trackTitle: currentTrack.manifest.title,
-              completedStepNum,
-              nextStepNum: nextInfo.stepIndex + 1,
-              moduleId: nextInfo.moduleId,
-              title: nextSummary?.title || nextInfo.moduleId,
-              icon: nextSummary?.icon || "🧩",
-            };
-            setAutoAdvanceTarget(target);
-            if (trackAdvanceTimerRef.current) {
-              clearTimeout(trackAdvanceTimerRef.current);
-            }
-            trackAdvanceTimerRef.current = setTimeout(() => {
-              trackAdvanceTimerRef.current = null;
-              setAutoAdvanceTarget(null);
-              void launchModuleById(target.moduleId, target.trackId, {
-                smartResume: true,
-                profileOverride: updatedActiveProfile,
-              });
-            }, 3200);
-          }
         }
       }
       if (action !== "NONE") {
@@ -1454,6 +1575,200 @@ export default function Home() {
         });
       } catch {
         // ignore
+      }
+    }
+  };
+
+  const completeActivePaperCheckpoint = (
+    step: PaperCheckpointStep,
+    speech: string,
+    coachNoteLabel: string
+  ) => {
+    const currentTrack = activeTrackRef.current;
+    if (!currentTrack) return;
+
+    flushActiveStageElapsedTime();
+    const cpMeta: StageMetaInput = {
+      stageNumber: 1,
+      stageTitle: step.title,
+      primitive: "PAPER_CHECKPOINT",
+    };
+    mutateActiveSession((s) => {
+      const withStage = markSessionStageOutcome(s, cpMeta, { completed: true });
+      return markSessionCompleted(withStage, {
+        completed: true,
+        cleanCompletion: !moduleHadThreeStrikesRef.current,
+      });
+    });
+
+    setJustCompletedModule(true);
+    const updatedProfiles = recordPaperCheckpointCompletion(
+      activeProfileIdRef.current,
+      currentTrack.manifest.id,
+      step.id,
+      !moduleHadThreeStrikesRef.current
+    );
+    setProfiles(updatedProfiles);
+    const updatedActiveProfile =
+      updatedProfiles.find((p) => p.id === activeProfileIdRef.current) ||
+      updatedProfiles[0];
+    if (updatedActiveProfile) {
+      activeProfileRef.current = updatedActiveProfile;
+    }
+
+    setCurrentSpeech(speech);
+    setCoachNote(coachNoteLabel);
+    try {
+      confetti({
+        particleCount: 90,
+        spread: 80,
+        origin: { y: 0.65 },
+        colors: ["#6366F1", "#F59E0B", "#10B981", "#EC4899", "#3B82F6"],
+      });
+    } catch {
+      // ignore
+    }
+
+    scheduleTrackAutoAdvance(currentTrack, step.id, updatedActiveProfile);
+  };
+
+  const handleMarkPaperReady = () => {
+    const step = activePaperCheckpointRef.current;
+    if (!step) return;
+    abortInFlightRequestsAndAudio();
+    paperReadyRef.current = true;
+    setPaperReady(true);
+    setTriedOptionIds([]);
+    key2MissCountRef.current = 0;
+
+    const cpMeta: StageMetaInput = {
+      stageNumber: 1,
+      stageTitle: step.title,
+      primitive: "PAPER_CHECKPOINT",
+    };
+    mutateActiveSession((s) => {
+      let next = recordSessionStageCheck(s, cpMeta, { passed: true });
+      next = appendSessionTurn(next, {
+        role: "student",
+        view: "STAGE",
+        stageNumber: 1,
+        content: "[I Finished My Paper Work]",
+        source: "check-action",
+      });
+      return appendSessionTurn(next, {
+        role: "tutor",
+        view: "STAGE",
+        stageNumber: 1,
+        content: step.debriefPrompt,
+        source: "deterministic",
+        coachNote: step.coachNote || "Paper Debrief",
+        providerUsed: "0ms Paper Checkpoint",
+      });
+    });
+
+    paperCheckpointMessagesRef.current = [
+      ...paperCheckpointMessagesRef.current,
+      { role: "assistant", content: step.debriefPrompt },
+    ];
+    setCurrentSpeech(step.debriefPrompt);
+    setCoachNote(step.coachNote || "Paper Debrief");
+    setProviderUsed("Paper Checkpoint Ready");
+    speakText(step.debriefPrompt);
+  };
+
+  const sendPaperCheckpointTurn = async (inputText: string) => {
+    const step = activePaperCheckpointRef.current;
+    const track = activeTrackRef.current;
+    if (!step || !track) return;
+
+    abortInFlightRequestsAndAudio();
+    const controller = new AbortController();
+    tutorAbortRef.current = controller;
+    const { geminiKey: gKey, openaiKey: oKey } = keysRef.current;
+
+    const nextMsgs = [
+      ...paperCheckpointMessagesRef.current,
+      { role: "user" as const, content: inputText },
+    ];
+    paperCheckpointMessagesRef.current = nextMsgs;
+    setIsLoadingTutor(true);
+
+    mutateActiveSession((s) =>
+      appendSessionTurn(s, {
+        role: "student",
+        view: "STAGE",
+        stageNumber: 1,
+        content: inputText,
+      })
+    );
+
+    try {
+      const res = await fetch("/api/tutor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: nextMsgs,
+          paperCheckpointContext: {
+            trackTitle: track.manifest.title,
+            step,
+            paperReady: paperReadyRef.current,
+          },
+          attemptCount: stageAttemptsRef.current,
+          studentContext: studentContextRef.current,
+          geminiKey: gKey,
+          openaiKey: oKey,
+          provider: gKey ? "gemini" : oKey ? "openai" : "gemini",
+        }),
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (res.ok) {
+        const data: TutorTurnResponse & { usedProvider?: string } =
+          await res.json();
+        if (controller.signal.aborted) return;
+
+        stageAttemptsRef.current += 1;
+        setCurrentSpeech(data.speech);
+        setCoachNote(data.coachNote);
+        if (data.usedProvider) setProviderUsed(data.usedProvider);
+
+        paperCheckpointMessagesRef.current = [
+          ...nextMsgs,
+          { role: "assistant", content: data.speech },
+        ];
+        mutateActiveSession((s) =>
+          appendSessionTurn(s, {
+            role: "tutor",
+            view: "STAGE",
+            stageNumber: 1,
+            content: data.speech,
+            source: "llm",
+            coachNote: data.coachNote,
+            providerUsed: data.usedProvider,
+          })
+        );
+
+        speakText(data.speech);
+        if (
+          paperReadyRef.current &&
+          (data.celebrate || data.visualAction === "ADVANCE_STAGE")
+        ) {
+          completeActivePaperCheckpoint(
+            step,
+            data.speech,
+            data.coachNote || "Paper Checkpoint Mastered!"
+          );
+        }
+      }
+    } catch (err: any) {
+      if (err?.name !== "AbortError") {
+        console.error(err);
+      }
+    } finally {
+      if (!controller.signal.aborted) {
+        setIsLoadingTutor(false);
       }
     }
   };
@@ -1765,6 +2080,25 @@ export default function Home() {
    * the board or adding a wrong-check strike.
    */
   const handleRequestHelp = () => {
+    const cp = activePaperCheckpointRef.current;
+    if (cp) {
+      mutateActiveSession((s) =>
+        recordSessionStageCheck(
+          s,
+          {
+            stageNumber: 1,
+            stageTitle: cp.title,
+            primitive: "PAPER_CHECKPOINT",
+          },
+          { isHelp: true }
+        )
+      );
+      void sendPaperCheckpointTurn(
+        `[Help / Hint requested — Give one brief Socratic clue for this paper checkpoint without giving away the answer.]`
+      );
+      return;
+    }
+
     const currentStage = activeStageRef.current;
     maybeSetVideoPeek(currentStage.playbook.videoPeekSec);
     mutateActiveSession((s) =>
@@ -1847,7 +2181,110 @@ export default function Home() {
     }
   };
 
+  const applyPaperCheckpointDeterministicOutcome = (
+    step: PaperCheckpointStep,
+    outcome: ReturnType<typeof evaluatePaperCheckpointDeterministic>,
+    transcript: string
+  ) => {
+    abortInFlightRequestsAndAudio();
+    const cpMeta: StageMetaInput = {
+      stageNumber: 1,
+      stageTitle: step.title,
+      primitive: "PAPER_CHECKPOINT",
+    };
+    paperCheckpointMessagesRef.current = [
+      ...paperCheckpointMessagesRef.current,
+      { role: "user", content: transcript },
+      { role: "assistant", content: outcome.speech },
+    ];
+    stageAttemptsRef.current += 1;
+    setProviderUsed("0ms Paper Checkpoint");
+
+    if (outcome.passed) {
+      consecutiveErrorsRef.current = 0;
+      key2MissCountRef.current = 0;
+      mutateActiveSession((s) => {
+        let next = recordSessionStageCheck(s, cpMeta, { passed: true });
+        next = appendSessionTurn(next, {
+          role: "student",
+          view: "STAGE",
+          stageNumber: 1,
+          content: transcript,
+          source: "check-action",
+        });
+        return appendSessionTurn(next, {
+          role: "tutor",
+          view: "STAGE",
+          stageNumber: 1,
+          content: outcome.speech,
+          source: "deterministic",
+          coachNote: outcome.coachNote,
+          providerUsed: "0ms Paper Checkpoint",
+        });
+      });
+      speakText(outcome.speech);
+      completeActivePaperCheckpoint(step, outcome.speech, outcome.coachNote);
+    } else {
+      key2MissCountRef.current += 1;
+      consecutiveErrorsRef.current += 1;
+      const hitThreeStrikes = consecutiveErrorsRef.current >= 3;
+      if (hitThreeStrikes) {
+        moduleHadThreeStrikesRef.current = true;
+      }
+      mutateActiveSession((s) => {
+        let next = recordSessionStageCheck(s, cpMeta, {
+          passed: false,
+          hitThreeStrikes,
+          trapId: outcome.triggeredTrapId,
+        });
+        next = appendSessionTurn(next, {
+          role: "student",
+          view: "STAGE",
+          stageNumber: 1,
+          content: transcript,
+          source: "check-action",
+          trapId: outcome.triggeredTrapId,
+        });
+        return appendSessionTurn(next, {
+          role: "tutor",
+          view: "STAGE",
+          stageNumber: 1,
+          content: outcome.speech,
+          source: "deterministic",
+          coachNote: outcome.coachNote,
+          providerUsed: "0ms Paper Checkpoint",
+          trapId: outcome.triggeredTrapId,
+        });
+      });
+      setCurrentSpeech(outcome.speech);
+      setCoachNote(outcome.coachNote);
+      speakText(outcome.speech);
+    }
+  };
+
   const handleSelectMasteryOption = (optionId: string) => {
+    const cp = activePaperCheckpointRef.current;
+    if (cp) {
+      const check = cp.masteryCheck;
+      const opt =
+        check.type === "MULTIPLE_CHOICE"
+          ? check.options.find((o) => o.id === optionId)
+          : undefined;
+      const transcript = `[Selected choice: "${opt?.label || optionId}"]`;
+      const outcome = evaluatePaperCheckpointDeterministic(
+        cp,
+        { optionId },
+        key2MissCountRef.current
+      );
+      if (!outcome.passed) {
+        setTriedOptionIds((prev) =>
+          prev.includes(optionId) ? prev : [...prev, optionId]
+        );
+      }
+      applyPaperCheckpointDeterministicOutcome(cp, outcome, transcript);
+      return;
+    }
+
     const currentStage = activeStageRef.current;
     const check = currentStage.playbook.masteryCheck;
     const opt =
@@ -2080,6 +2517,26 @@ export default function Home() {
   };
 
   const handleImmediateStudentInput = (inputText: string) => {
+    const cp = activePaperCheckpointRef.current;
+    if (cp) {
+      if (
+        paperReadyRef.current &&
+        cp.masteryCheck.type !== "OPEN_SOCRATIC"
+      ) {
+        const outcome = evaluatePaperCheckpointDeterministic(
+          cp,
+          { text: inputText },
+          key2MissCountRef.current
+        );
+        if (outcome.handled) {
+          applyPaperCheckpointDeterministicOutcome(cp, outcome, inputText);
+          return;
+        }
+      }
+      void sendPaperCheckpointTurn(inputText);
+      return;
+    }
+
     if (activeViewRef.current === "INTRO") {
       const intro = activeCartridgeRef.current.introLesson;
       if (
@@ -2403,6 +2860,13 @@ export default function Home() {
     try {
       const resolved = await trackCatalogRepository.getModule(moduleId);
       if (!resolved) return;
+      setActivePaperCheckpointId(null);
+      activePaperCheckpointIdRef.current = null;
+      activePaperCheckpointRef.current = null;
+      setPaperReady(false);
+      paperReadyRef.current = false;
+      paperCheckpointMessagesRef.current = [];
+
       const profileForResume =
         options?.profileOverride ?? activeProfileRef.current;
       let resolvedNextTrackId: string | null | undefined = nextTrackId;
@@ -2410,7 +2874,9 @@ export default function Home() {
         setActiveTrackId(nextTrackId);
       } else if (
         activeTrackRef.current &&
-        !activeTrackRef.current.moduleIds.includes(resolved.manifest.id)
+        !getResolvedTrackSteps(activeTrackRef.current).some(
+          (s) => s.type === "module" && s.moduleId === resolved.manifest.id
+        )
       ) {
         setActiveTrackId(null);
         resolvedNextTrackId = null;
@@ -2435,6 +2901,75 @@ export default function Home() {
     }
   };
 
+  const launchTrackStep = async (
+    step: TrackStepSpec,
+    trackId: string,
+    options?: {
+      smartResume?: boolean;
+      profileOverride?: ChildProfile;
+      skipPersistActiveTrack?: boolean;
+    }
+  ) => {
+    if (step.type === "module") {
+      await launchModuleById(step.moduleId, trackId, options);
+      return;
+    }
+
+    flushActiveStageElapsedTime();
+    abortInFlightRequestsAndAudio();
+    handleCancelAutoAdvance();
+
+    const profileForStep =
+      options?.profileOverride ?? activeProfileRef.current;
+    const track = tracks.find((t) => t.manifest.id === trackId) ?? activeTrackRef.current;
+    setActiveTrackId(trackId);
+    if (
+      !options?.skipPersistActiveTrack &&
+      profileForStep
+    ) {
+      const updatedProfiles = setChildActiveTrack(profileForStep.id, trackId);
+      setProfiles(updatedProfiles);
+    }
+
+    activePaperCheckpointIdRef.current = step.id;
+    activePaperCheckpointRef.current = step;
+    paperReadyRef.current = false;
+    paperCheckpointMessagesRef.current = [];
+    consecutiveErrorsRef.current = 0;
+    stageAttemptsRef.current = 0;
+    key2MissCountRef.current = 0;
+    moduleHadThreeStrikesRef.current = false;
+
+    setActivePaperCheckpointId(step.id);
+    setPaperReady(false);
+    setJustCompletedModule(false);
+    setTriedOptionIds([]);
+    setIsVideoPeekOpen(false);
+    setActiveVideoPeekSec(undefined);
+
+    ensureActiveSessionEntry({
+      forceNew: true,
+      paperCheckpointOverride: step,
+      profileOverride: profileForStep,
+      trackOverride: track,
+    });
+    mutateActiveSession(
+      (s) =>
+        ensureStageDiagnostic(s, {
+          stageNumber: 1,
+          stageTitle: step.title,
+          primitive: "PAPER_CHECKPOINT",
+        }).session
+    );
+    stageEnteredAtMsRef.current = Date.now();
+
+    const introSpeech = `Grab your pencil and paper for "${step.title}"! Tap I Finished My Paper Work when you're ready to share.`;
+    setCurrentSpeech(introSpeech);
+    setCoachNote(step.coachNote || "Paper Checkpoint");
+    setProviderUsed("Paper Checkpoint");
+    speakText(introSpeech);
+  };
+
   const switchToChildWorkspace = (
     targetProfileId: string,
     updatedProfilesOverride?: ChildProfile[]
@@ -2454,9 +2989,10 @@ export default function Home() {
       const targetTrack = resolveProfileActiveTrack(tracks, targetProfile);
       if (targetTrack) {
         const resume = getNextUncompletedModuleId(targetTrack, targetProfile);
-        const targetModId = resume.moduleId || targetTrack.moduleIds[0];
-        if (targetModId) {
-          void launchModuleById(targetModId, targetTrack.manifest.id, {
+        const targetStep =
+          resume.step ?? getResolvedTrackSteps(targetTrack)[0];
+        if (targetStep) {
+          void launchTrackStep(targetStep, targetTrack.manifest.id, {
             smartResume: true,
             profileOverride: targetProfile,
             skipPersistActiveTrack: true,
@@ -2464,6 +3000,9 @@ export default function Home() {
           return;
         }
       }
+      setActivePaperCheckpointId(null);
+      activePaperCheckpointIdRef.current = null;
+      activePaperCheckpointRef.current = null;
       setActiveTrackId(null);
       activeTrackRef.current = null;
     }
@@ -2478,6 +3017,33 @@ export default function Home() {
   };
 
   const handleSkipStage = () => {
+    const cp = activePaperCheckpointRef.current;
+    const currentTrack = activeTrackRef.current;
+    if (cp && currentTrack) {
+      flushActiveStageElapsedTime();
+      mutateActiveSession((s) =>
+        markSessionStageOutcome(
+          s,
+          {
+            stageNumber: 1,
+            stageTitle: cp.title,
+            primitive: "PAPER_CHECKPOINT",
+          },
+          { skipped: true }
+        )
+      );
+      const steps = getResolvedTrackSteps(currentTrack);
+      const cpIdx = steps.findIndex(
+        (s) => s.type === "paper_checkpoint" && s.id === cp.id
+      );
+      if (cpIdx !== -1 && cpIdx + 1 < steps.length) {
+        void launchTrackStep(steps[cpIdx + 1], currentTrack.manifest.id, {
+          smartResume: true,
+        });
+      }
+      return;
+    }
+
     const cartridge = activeCartridgeRef.current;
     const currentStage = activeStageRef.current;
     flushActiveStageElapsedTime();
@@ -2494,12 +3060,13 @@ export default function Home() {
     }
 
     // Final stage Skip guardrail: move to next Track step WITHOUT marking this module completed
-    const currentTrack = activeTrackRef.current;
     if (currentTrack) {
-      const trackIdx = currentTrack.moduleIds.indexOf(cartridge.manifest.id);
-      if (trackIdx !== -1 && trackIdx + 1 < currentTrack.moduleIds.length) {
-        const nextModuleId = currentTrack.moduleIds[trackIdx + 1];
-        void launchModuleById(nextModuleId, currentTrack.manifest.id, {
+      const steps = getResolvedTrackSteps(currentTrack);
+      const trackIdx = steps.findIndex(
+        (s) => s.type === "module" && s.moduleId === cartridge.manifest.id
+      );
+      if (trackIdx !== -1 && trackIdx + 1 < steps.length) {
+        void launchTrackStep(steps[trackIdx + 1], currentTrack.manifest.id, {
           smartResume: true,
         });
       }
@@ -2735,20 +3302,30 @@ export default function Home() {
   const hasNextStageInModule =
     currentStageIdx !== -1 && currentStageIdx + 1 < activeCartridge.stages.length;
   const currentTrackIdx = activeTrack
-    ? activeTrack.moduleIds.indexOf(activeCartridge.manifest.id)
+    ? activePaperCheckpoint
+      ? activeTrackSteps.findIndex(
+          (s) =>
+            s.type === "paper_checkpoint" && s.id === activePaperCheckpoint.id
+        )
+      : activeTrackSteps.findIndex(
+          (s) =>
+            s.type === "module" && s.moduleId === activeCartridge.manifest.id
+        )
     : -1;
-  const nextTrackStepModuleId =
+  const nextTrackStep =
     activeTrack &&
     currentTrackIdx !== -1 &&
-    currentTrackIdx + 1 < activeTrack.moduleIds.length
-      ? activeTrack.moduleIds[currentTrackIdx + 1]
+    currentTrackIdx + 1 < activeTrackSteps.length
+      ? activeTrackSteps[currentTrackIdx + 1]
       : null;
-  const canSkipStage =
-    activeView === "STAGE" &&
-    (hasNextStageInModule || Boolean(nextTrackStepModuleId));
+  const canSkipStage = activePaperCheckpoint
+    ? Boolean(nextTrackStep)
+    : activeView === "STAGE" &&
+      (hasNextStageInModule || Boolean(nextTrackStep));
   const activeTrackProgress = activeTrack
     ? getNextUncompletedModuleId(activeTrack, activeProfile)
     : null;
+  const activeTrackTotalSteps = activeTrackSteps.length;
 
   return (
     <main className="min-h-screen canvas-dot-grid flex flex-col overflow-x-hidden">
@@ -2780,13 +3357,13 @@ export default function Home() {
                     {activeTrackProgress && (
                       <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
                         {activeTrackProgress.completedCount}/
-                        {activeTrack.moduleIds.length} Done
+                        {activeTrackTotalSteps} Done
                       </span>
                     )}
                   </div>
                   <p className="truncate text-xs font-bold text-slate-400">
                     Step {Math.max(1, currentTrackIdx + 1)} of{" "}
-                    {activeTrack.moduleIds.length} &bull;{" "}
+                    {activeTrackTotalSteps} &bull;{" "}
                     {activeTrack.manifest.gradeLevel}
                   </p>
                 </div>
@@ -3035,22 +3612,44 @@ export default function Home() {
               <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2.5">
                 {/* Segmented Step Progress Nodes */}
                 <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[240px]">
-                  {activeTrack.moduleIds.map((modId, idx) => {
-                    const summary = moduleSummaries.find((m) => m.id === modId);
-                    const isStepCompleted = Boolean(
-                      activeProfile?.moduleProgress[modId]?.completed
+                  {activeTrackSteps.map((step, idx) => {
+                    const isStepCompleted = isTrackStepCompleted(
+                      activeTrack.manifest.id,
+                      step,
+                      activeProfile
                     );
                     const isCurrentStep =
-                      modId === activeCartridge.manifest.id;
+                      step.type === "paper_checkpoint"
+                        ? activePaperCheckpoint?.id === step.id
+                        : !activePaperCheckpoint &&
+                          step.moduleId === activeCartridge.manifest.id;
+                    const summary =
+                      step.type === "module"
+                        ? moduleSummaries.find((m) => m.id === step.moduleId)
+                        : undefined;
+                    const stepTitle =
+                      step.type === "paper_checkpoint"
+                        ? step.title
+                        : summary?.title || step.moduleId;
+                    const stepIcon =
+                      step.type === "paper_checkpoint"
+                        ? step.icon || "✏️"
+                        : summary?.icon || "🧩";
                     return (
-                      <React.Fragment key={modId}>
+                      <React.Fragment
+                        key={
+                          step.type === "paper_checkpoint"
+                            ? `cp:${step.id}`
+                            : `mod:${step.moduleId}`
+                        }
+                      >
                         <button
                           type="button"
                           disabled={isLoadingModule}
-                          title={`Step ${idx + 1}: ${summary?.title || modId}${isStepCompleted ? " (Completed — click to redo)" : ""}`}
+                          title={`Step ${idx + 1}: ${stepTitle}${isStepCompleted ? " (Completed — click to redo)" : ""}`}
                           onClick={() =>
-                            void launchModuleById(
-                              modId,
+                            void launchTrackStep(
+                              step,
                               activeTrack.manifest.id,
                               { smartResume: !isStepCompleted }
                             )
@@ -3074,12 +3673,12 @@ export default function Home() {
                           >
                             {isStepCompleted ? "✓" : idx + 1}
                           </span>
-                          <span>{summary?.icon || "🧩"}</span>
+                          <span>{stepIcon}</span>
                           <span className="max-w-[150px] truncate">
-                            {summary?.title.split(":")[0] || modId}
+                            {stepTitle.split(":")[0]}
                           </span>
                         </button>
-                        {idx + 1 < activeTrack.moduleIds.length && (
+                        {idx + 1 < activeTrackSteps.length && (
                           <span className="text-slate-300 text-xs font-black">
                             →
                           </span>
@@ -3112,6 +3711,30 @@ export default function Home() {
             )}
 
             {/* Nested Active Module + Challenge Stepper */}
+            {activePaperCheckpoint ? (
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-lg shrink-0">
+                    {activePaperCheckpoint.icon || "✏️"}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="truncate text-sm font-black text-slate-800">
+                        {activePaperCheckpoint.title}
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
+                        Paper Checkpoint
+                      </span>
+                    </div>
+                    {activePaperCheckpoint.subtitle && (
+                      <p className="truncate text-[11px] font-semibold text-slate-400">
+                        {activePaperCheckpoint.subtitle}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div className="flex flex-wrap items-center justify-between gap-2.5">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-lg shrink-0">
@@ -3203,6 +3826,7 @@ export default function Home() {
                 })}
               </div>
             </div>
+            )}
           </div>
         </div>
       </header>
@@ -3216,30 +3840,69 @@ export default function Home() {
             <div className="rounded-3xl border-2 border-indigo-200/80 bg-white/95 px-5 py-4 shadow-sm">
               <div className="flex flex-wrap items-center gap-2 mb-1.5">
                 <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
-                  {activeView === "INTRO"
-                    ? "Your Mission · Lesson"
-                    : `Your Mission · Challenge ${activeStage.stageNumber}`}
+                  {activePaperCheckpoint
+                    ? "Your Mission · Paper Checkpoint"
+                    : activeView === "INTRO"
+                      ? "Your Mission · Lesson"
+                      : `Your Mission · Challenge ${activeStage.stageNumber}`}
                 </span>
                 <span className="text-xs font-black text-indigo-900/75">
-                  {activeView === "INTRO" && activeCartridge.introLesson
-                    ? activeCartridge.introLesson.title
-                    : activeStage.title}
+                  {activePaperCheckpoint
+                    ? activePaperCheckpoint.title
+                    : activeView === "INTRO" && activeCartridge.introLesson
+                      ? activeCartridge.introLesson.title
+                      : activeStage.title}
                 </span>
               </div>
               <p className="text-[18px] md:text-[20px] font-semibold leading-snug text-slate-900">
-                {activeView === "INTRO" && activeCartridge.introLesson
-                  ? activeCartridge.introLesson.type === "HUMAN_VIDEO"
-                    ? activeCartridge.introLesson.coachPrompt ||
-                      "Watch this short lesson, then click Start Practice when you're ready!"
-                    : activeCartridge.manifest.description
-                  : activeStage.playbook.initialSpeech}
+                {activePaperCheckpoint
+                  ? paperReady
+                    ? activePaperCheckpoint.debriefPrompt
+                    : activePaperCheckpoint.instructions[0]
+                  : activeView === "INTRO" && activeCartridge.introLesson
+                    ? activeCartridge.introLesson.type === "HUMAN_VIDEO"
+                      ? activeCartridge.introLesson.coachPrompt ||
+                        "Watch this short lesson, then click Start Practice when you're ready!"
+                      : activeCartridge.manifest.description
+                    : activeStage.playbook.initialSpeech}
               </p>
             </div>
 
-            {/* Interactive Canvas or Stage 0 Concept Theater */}
+            {/* Interactive Canvas, Paper Checkpoint, or Stage 0 Concept Theater */}
             <div className="flex justify-center">
               <AnimatePresence mode="wait">
-                {activeView === "INTRO" &&
+                {activePaperCheckpoint ? (
+                  <motion.div
+                    key={`paper-${activePaperCheckpoint.id}`}
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.25 }}
+                    className="w-full"
+                  >
+                    <PaperCheckpointScene
+                      step={activePaperCheckpoint}
+                      linkedPdf={
+                        activeTrack?.pdfs.find(
+                          (p) => p.id === activePaperCheckpoint.pdfId
+                        ) ??
+                        activeTrack?.pdfs[0] ??
+                        null
+                      }
+                      paperReady={paperReady}
+                      completed={
+                        activeTrack
+                          ? isTrackStepCompleted(
+                              activeTrack.manifest.id,
+                              activePaperCheckpoint,
+                              activeProfile
+                            )
+                          : false
+                      }
+                      onMarkPaperReady={handleMarkPaperReady}
+                    />
+                  </motion.div>
+                ) : activeView === "INTRO" &&
                 activeCartridge.introLesson?.type === "AI_STORYBOARD" ? (
                   <motion.div
                     key={`${activeCartridge.manifest.id}-intro`}
@@ -3336,7 +3999,7 @@ export default function Home() {
                     onClick={() => {
                       const target = autoAdvanceTarget;
                       handleCancelAutoAdvance();
-                      void launchModuleById(target.moduleId, target.trackId, {
+                      void launchTrackStep(target.step, target.trackId, {
                         smartResume: true,
                       });
                     }}
@@ -3363,13 +4026,16 @@ export default function Home() {
                 </span>
                 <button
                   type="button"
-                  onClick={() =>
-                    void launchModuleById(
-                      activeTrack.moduleIds[0],
-                      activeTrack.manifest.id,
-                      { smartResume: true }
-                    )
-                  }
+                  onClick={() => {
+                    const firstStep = activeTrackSteps[0];
+                    if (firstStep) {
+                      void launchTrackStep(
+                        firstStep,
+                        activeTrack.manifest.id,
+                        { smartResume: true }
+                      );
+                    }
+                  }}
                   className="tactile-btn-primary rounded-xl px-3.5 py-1.5 text-xs font-black text-white cursor-pointer"
                 >
                   Redo Track
@@ -3379,8 +4045,8 @@ export default function Home() {
               <button
                 type="button"
                 onClick={() =>
-                  void launchModuleById(
-                    nextTrackModuleSummary.id,
+                  void launchTrackStep(
+                    nextTrackModuleSummary.step,
                     activeTrack.manifest.id,
                     { smartResume: true }
                   )
@@ -3419,13 +4085,21 @@ export default function Home() {
               listening={isListening}
               interim={interimText}
               muted={isVoiceMuted}
-              showCheckBoardButton={activeView === "STAGE"}
-              masteryCheck={activeStage.playbook.masteryCheck}
+              showCheckBoardButton={
+                activeView === "STAGE" && !activePaperCheckpoint
+              }
+              masteryCheck={
+                activePaperCheckpoint
+                  ? activePaperCheckpoint.masteryCheck
+                  : activeStage.playbook.masteryCheck
+              }
               key2Ready={
-                activeView === "STAGE" &&
-                !refereeResult.activeMisconception &&
-                (!refereeResult.requiresBoardGoal ||
-                  (refereeResult.boardGoalReached && hasCheckedBoard))
+                activePaperCheckpoint
+                  ? paperReady
+                  : activeView === "STAGE" &&
+                    !refereeResult.activeMisconception &&
+                    (!refereeResult.requiresBoardGoal ||
+                      (refereeResult.boardGoalReached && hasCheckedBoard))
               }
               triedOptionIds={triedOptionIds}
               onSelectOption={handleSelectMasteryOption}
@@ -3434,13 +4108,13 @@ export default function Home() {
               onMic={handleToggleMic}
               onSubmit={(t) => handleImmediateStudentInput(t)}
               onReplay={() => {
-                if (activeView === "INTRO") {
+                if (activeView === "INTRO" && !activePaperCheckpoint) {
                   playIntroBeat(introBeatIndex);
                 } else {
                   speakText(currentSpeech);
                 }
               }}
-              isIntroView={activeView === "INTRO"}
+              isIntroView={activeView === "INTRO" && !activePaperCheckpoint}
               introKind={activeCartridge.introLesson?.type}
               introComprehensionCheck={
                 activeCartridge.introLesson?.type === "HUMAN_VIDEO"
@@ -3516,10 +4190,12 @@ export default function Home() {
         activeTrackId={activeTrackId}
         moduleSummaries={moduleSummaries}
         activeCartridgeId={activeCartridge.manifest.id}
+        activePaperCheckpointId={activePaperCheckpointId}
         activeProfile={activeProfile}
         curriculumOverrides={curriculumOverrides}
         onOverridesChange={setCurriculumOverrides}
         onSelectModule={launchModuleById}
+        onSelectTrackStep={launchTrackStep}
         onCustomCartridgesChange={(updated) => {
           setCustomCartridges(updated);
           const currentId = activeCartridge.manifest.id;
@@ -3595,9 +4271,9 @@ export default function Home() {
         }}
         onPlayTrack={(track) => {
           const resume = getNextUncompletedModuleId(track, activeProfile);
-          const targetModId = resume.moduleId || track.moduleIds[0];
-          if (targetModId) {
-            void launchModuleById(targetModId, track.manifest.id, {
+          const targetStep = resume.step ?? getResolvedTrackSteps(track)[0];
+          if (targetStep) {
+            void launchTrackStep(targetStep, track.manifest.id, {
               smartResume: true,
             });
           }
@@ -3615,6 +4291,9 @@ export default function Home() {
             );
             setProfiles(cleanedProfiles);
             if (activeTrackId === deletedTrackId) {
+              setActivePaperCheckpointId(null);
+              activePaperCheckpointIdRef.current = null;
+              activePaperCheckpointRef.current = null;
               const updatedActive = cleanedProfiles.find(
                 (p) => p.id === activeProfile.id
               );
@@ -3623,10 +4302,10 @@ export default function Home() {
                 updatedActive
               );
               if (fallbackTrack) {
-                const targetModId = fallbackTrack.moduleIds[0];
-                if (targetModId) {
-                  void launchModuleById(
-                    targetModId,
+                const firstStep = getResolvedTrackSteps(fallbackTrack)[0];
+                if (firstStep) {
+                  void launchTrackStep(
+                    firstStep,
                     fallbackTrack.manifest.id,
                     {
                       smartResume: true,
@@ -3657,15 +4336,19 @@ export default function Home() {
                   nextTrack,
                   updatedActive
                 );
-                const targetModId = resume.moduleId || nextTrack.moduleIds[0];
-                if (targetModId) {
-                  void launchModuleById(targetModId, nextTrack.manifest.id, {
+                const targetStep =
+                  resume.step ?? getResolvedTrackSteps(nextTrack)[0];
+                if (targetStep) {
+                  void launchTrackStep(targetStep, nextTrack.manifest.id, {
                     smartResume: true,
                     profileOverride: updatedActive,
                     skipPersistActiveTrack: true,
                   });
                 }
               } else {
+                setActivePaperCheckpointId(null);
+                activePaperCheckpointIdRef.current = null;
+                activePaperCheckpointRef.current = null;
                 setActiveTrackId(null);
                 activeTrackRef.current = null;
               }

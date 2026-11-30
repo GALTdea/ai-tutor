@@ -3,6 +3,7 @@ import { getBuiltInCartridge } from "@/cartridges";
 import {
   buildCartridgeSystemPrompt,
   buildIntroSystemPrompt,
+  buildPaperCheckpointSystemPrompt,
 } from "@/lib/cartridge/promptBuilder";
 import { evaluateReferee, RefereeResult } from "@/lib/cartridge/referee";
 import {
@@ -15,8 +16,13 @@ import {
   TutorTurnResponse,
 } from "@/lib/cartridge/schema";
 import {
+  PaperCheckpointStep,
+  PaperCheckpointStepSchema,
+} from "@/lib/cartridge/trackSchema";
+import {
   evaluateDataDrivenScriptedTurn,
   evaluateIntroScriptedFallback,
+  evaluatePaperCheckpointScriptedFallback,
 } from "@/lib/cartridge/scriptedFallback";
 import { StudentContextCardSchema } from "@/lib/profile/profileStore";
 
@@ -27,6 +33,11 @@ interface TutorRequestPayload {
   stageNumber?: number;
   primitiveState?: PrimitiveBoardState;
   introContext?: IntroTurnContext;
+  paperCheckpointContext?: {
+    trackTitle: string;
+    step: PaperCheckpointStep;
+    paperReady: boolean;
+  };
   circuitBreakerEvent?: CircuitBreakerEvent;
   consecutiveErrors?: number;
   attemptCount?: number;
@@ -123,50 +134,95 @@ export async function POST(req: NextRequest) {
       parsedStudent && parsedStudent.success ? parsedStudent.data : undefined;
 
     const isIntroTurn = Boolean(body.introContext);
-    const cartridge = isIntroTurn
-      ? resolveCartridge(body)
-      : resolveTurnContext(body).cartridge;
-    const stage = isIntroTurn
-      ? cartridge.stages[0]
-      : resolveTurnContext(body).stage;
-    const primitiveState = isIntroTurn
-      ? undefined
-      : resolveTurnContext(body).primitiveState;
+    const parsedPaperStep = body.paperCheckpointContext
+      ? PaperCheckpointStepSchema.safeParse(body.paperCheckpointContext.step)
+      : null;
+    if (body.paperCheckpointContext && !parsedPaperStep?.success) {
+      throw new Error("Invalid paperCheckpointContext payload.");
+    }
+    const isPaperCheckpointTurn = Boolean(parsedPaperStep?.success);
+
+    const cartridge =
+      isIntroTurn
+        ? resolveCartridge(body)
+        : isPaperCheckpointTurn
+          ? undefined
+          : resolveTurnContext(body).cartridge;
+    const stage =
+      isIntroTurn && cartridge
+        ? cartridge.stages[0]
+        : isPaperCheckpointTurn
+          ? undefined
+          : resolveTurnContext(body).stage;
+    const primitiveState =
+      isIntroTurn || isPaperCheckpointTurn
+        ? undefined
+        : resolveTurnContext(body).primitiveState;
 
     const lastUserMessage =
       messages[messages.length - 1]?.content?.toLowerCase() || "";
-    const refereeResult = primitiveState
+    const refereeResult = primitiveState && stage
       ? evaluateReferee(stage, primitiveState, lastUserMessage)
       : {
-          boardGoalReached: false,
-          requiresBoardGoal: false,
+          boardGoalReached: isPaperCheckpointTurn
+            ? Boolean(body.paperCheckpointContext?.paperReady)
+            : false,
+          requiresBoardGoal: isPaperCheckpointTurn,
           activeMisconception: null,
           bonusNudge: null,
           isAsymmetricSolved: false,
-          statusLabel: "Stage 0 Concept Lesson",
+          statusLabel: isPaperCheckpointTurn
+            ? body.paperCheckpointContext?.paperReady
+              ? "PAPER_READY"
+              : "PAPER_WORKING"
+            : "Stage 0 Concept Lesson",
         };
-    const systemPrompt = body.introContext
+    const systemPrompt = body.introContext && cartridge
       ? buildIntroSystemPrompt(cartridge, body.introContext, studentContext)
-      : buildCartridgeSystemPrompt(
-          cartridge,
-          stage,
-          primitiveState!,
-          refereeResult,
-          circuitBreakerEvent,
-          consecutiveErrors,
-          studentContext
-        );
+      : isPaperCheckpointTurn && parsedPaperStep?.success
+        ? buildPaperCheckpointSystemPrompt(
+            body.paperCheckpointContext!.trackTitle,
+            parsedPaperStep.data,
+            Boolean(body.paperCheckpointContext?.paperReady),
+            studentContext
+          )
+        : buildCartridgeSystemPrompt(
+            cartridge!,
+            stage!,
+            primitiveState!,
+            refereeResult,
+            circuitBreakerEvent,
+            consecutiveErrors,
+            studentContext
+          );
 
     const clampTurnOutput = (parsed: TutorTurnResponse): TutorTurnResponse => {
       if (isIntroTurn) {
         return {
           ...parsed,
-          stage: stage.stageNumber,
+          stage: stage?.stageNumber ?? 1,
           visualAction: "NONE",
           celebrate: false,
         };
       }
-      return enforceTwoKeyStageGate(parsed, stage, refereeResult);
+      if (isPaperCheckpointTurn) {
+        const paperReady = Boolean(body.paperCheckpointContext?.paperReady);
+        if (!paperReady) {
+          return {
+            ...parsed,
+            stage: 1,
+            visualAction: "NONE",
+            celebrate: false,
+          };
+        }
+        return {
+          ...parsed,
+          stage: 1,
+          visualAction:
+            parsed.visualAction === "ADVANCE_STAGE" ? "ADVANCE_STAGE" : "NONE",
+        };
+      }
+      return enforceTwoKeyStageGate(parsed, stage!, refereeResult);
     };
 
     const activeGeminiKey =
@@ -297,17 +353,25 @@ export async function POST(req: NextRequest) {
     }
 
     // 3. Lightweight Deterministic Playbook Fallback (no API key needed)
-    const fallback = body.introContext
-      ? evaluateIntroScriptedFallback(cartridge, body.introContext)
-      : evaluateDataDrivenScriptedTurn(
-          cartridge,
-          stage,
-          primitiveState!,
-          refereeResult,
-          lastUserMessage,
-          circuitBreakerEvent,
-          attemptCount
-        );
+    const fallback =
+      body.introContext && cartridge
+        ? evaluateIntroScriptedFallback(cartridge, body.introContext)
+        : isPaperCheckpointTurn && parsedPaperStep?.success
+          ? evaluatePaperCheckpointScriptedFallback(
+              parsedPaperStep.data,
+              lastUserMessage,
+              Boolean(body.paperCheckpointContext?.paperReady),
+              attemptCount
+            )
+          : evaluateDataDrivenScriptedTurn(
+              cartridge!,
+              stage!,
+              primitiveState!,
+              refereeResult,
+              lastUserMessage,
+              circuitBreakerEvent,
+              attemptCount
+            );
 
     return NextResponse.json({
       ...fallback,

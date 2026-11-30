@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { StageSpec, TutorCartridge } from "@/lib/cartridge/schema";
-import type { TrackSpec } from "@/lib/cartridge/trackSchema";
+import {
+  getResolvedTrackSteps,
+  TrackSpec,
+  TrackStepSpec,
+} from "@/lib/cartridge/trackSchema";
 
 const PROFILES_STORAGE_KEY = "wondermath_child_profiles_v1";
 const ACTIVE_PROFILE_STORAGE_KEY = "wondermath_active_profile_v1";
@@ -33,6 +37,22 @@ export const ModuleProgressSchema = z.object({
 
 export type ModuleProgress = z.infer<typeof ModuleProgressSchema>;
 
+export const CheckpointProgressSchema = z.object({
+  checkpointId: z.string().min(1),
+  completed: z.boolean().default(false),
+  cleanCompletion: z.boolean().default(true),
+  completedAt: z.string().min(1),
+});
+
+export type CheckpointProgress = z.infer<typeof CheckpointProgressSchema>;
+
+export function makeCheckpointProgressKey(
+  trackId: string,
+  checkpointId: string
+): string {
+  return `${trackId}:${checkpointId}`;
+}
+
 export const ChildProfileSchema = z.object({
   id: z.string().min(1),
   familyId: z.string().min(1).default(DEFAULT_FAMILY_ID),
@@ -49,6 +69,9 @@ export const ChildProfileSchema = z.object({
   masteredSkills: z.array(z.string()).default([]),
   activeDeficits: z.array(ActiveDeficitSchema).default([]),
   moduleProgress: z.record(z.string(), ModuleProgressSchema).default({}),
+  checkpointProgress: z
+    .record(z.string(), CheckpointProgressSchema)
+    .default({}),
   stats: z
     .object({
       stagesCompleted: z.number().int().min(0).default(0),
@@ -91,6 +114,7 @@ export function createDefaultSeedProfiles(): ChildProfile[] {
       masteredSkills: [],
       activeDeficits: [],
       moduleProgress: {},
+      checkpointProgress: {},
       stats: { stagesCompleted: 0, threeStrikeCount: 0 },
     },
     {
@@ -104,6 +128,7 @@ export function createDefaultSeedProfiles(): ChildProfile[] {
       masteredSkills: [],
       activeDeficits: [],
       moduleProgress: {},
+      checkpointProgress: {},
       stats: { stagesCompleted: 0, threeStrikeCount: 0 },
     },
   ];
@@ -230,6 +255,7 @@ export function upsertChildProfile(input: {
     masteredSkills: [],
     activeDeficits: [],
     moduleProgress: {},
+    checkpointProgress: {},
     stats: { stagesCompleted: 0, threeStrikeCount: 0 },
   };
   const next = [...existing, created];
@@ -258,6 +284,7 @@ export function resetChildLivingStats(id: string): ChildProfile[] {
           masteredSkills: [],
           activeDeficits: [],
           moduleProgress: {},
+          checkpointProgress: {},
           stats: { stagesCompleted: 0, threeStrikeCount: 0 },
           updatedAt: now,
         }
@@ -481,21 +508,79 @@ export function getModuleLearningStatus(
   return "new";
 }
 
+export function recordPaperCheckpointCompletion(
+  profileId: string,
+  trackId: string,
+  checkpointId: string,
+  cleanCompletion: boolean = true
+): ChildProfile[] {
+  const existing = repo.loadAll();
+  const idx = existing.findIndex((p) => p.id === profileId);
+  if (idx === -1) return existing;
+
+  const profile = existing[idx];
+  const now = new Date().toISOString();
+  const key = makeCheckpointProgressKey(trackId, checkpointId);
+  const prev = profile.checkpointProgress?.[key];
+  const wasAlreadyCompleted = Boolean(prev?.completed);
+
+  const updated: ChildProfile = {
+    ...profile,
+    checkpointProgress: {
+      ...(profile.checkpointProgress ?? {}),
+      [key]: {
+        checkpointId,
+        completed: true,
+        cleanCompletion:
+          Boolean(cleanCompletion) && (prev ? prev.cleanCompletion : true),
+        completedAt: now,
+      },
+    },
+    stats: {
+      ...profile.stats,
+      stagesCompleted: wasAlreadyCompleted
+        ? profile.stats.stagesCompleted
+        : profile.stats.stagesCompleted + 1,
+    },
+    updatedAt: now,
+  };
+
+  const next = [...existing];
+  next[idx] = updated;
+  repo.saveAll(next);
+  return next;
+}
+
+export function isTrackStepCompleted(
+  trackId: string,
+  step: TrackStepSpec,
+  profile?: ChildProfile
+): boolean {
+  if (!profile) return false;
+  if (step.type === "module") {
+    return Boolean(profile.moduleProgress[step.moduleId]?.completed);
+  }
+  const key = makeCheckpointProgressKey(trackId, step.id);
+  return Boolean(profile.checkpointProgress?.[key]?.completed);
+}
+
 export function getNextUncompletedModuleId(
   track: TrackSpec,
   profile?: ChildProfile
 ): {
   moduleId: string;
+  step: TrackStepSpec | null;
   stepIndex: number;
   isComplete: boolean;
   completedCount: number;
+  totalCount: number;
 } {
-  const ids = track.moduleIds;
+  const steps = getResolvedTrackSteps(track);
   let completedCount = 0;
   let firstUncompletedIdx = -1;
 
-  ids.forEach((id, idx) => {
-    const isDone = Boolean(profile?.moduleProgress[id]?.completed);
+  steps.forEach((step, idx) => {
+    const isDone = isTrackStepCompleted(track.manifest.id, step, profile);
     if (isDone) {
       completedCount += 1;
     } else if (firstUncompletedIdx === -1) {
@@ -503,20 +588,37 @@ export function getNextUncompletedModuleId(
     }
   });
 
-  if (firstUncompletedIdx === -1) {
+  if (steps.length === 0) {
     return {
-      moduleId: ids[0],
+      moduleId: "",
+      step: null,
       stepIndex: 0,
-      isComplete: ids.length > 0 && completedCount === ids.length,
-      completedCount,
+      isComplete: false,
+      completedCount: 0,
+      totalCount: 0,
     };
   }
 
+  if (firstUncompletedIdx === -1) {
+    const firstStep = steps[0];
+    return {
+      moduleId: firstStep.type === "module" ? firstStep.moduleId : firstStep.id,
+      step: firstStep,
+      stepIndex: 0,
+      isComplete: completedCount === steps.length,
+      completedCount,
+      totalCount: steps.length,
+    };
+  }
+
+  const nextStep = steps[firstUncompletedIdx];
   return {
-    moduleId: ids[firstUncompletedIdx],
+    moduleId: nextStep.type === "module" ? nextStep.moduleId : nextStep.id,
+    step: nextStep,
     stepIndex: firstUncompletedIdx,
     isComplete: false,
     completedCount,
+    totalCount: steps.length,
   };
 }
 

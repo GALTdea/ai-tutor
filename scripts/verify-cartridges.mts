@@ -10,19 +10,27 @@ import { cleanChapterLabel, parseIntroVideoUrl } from "../src/lib/cartridge/vide
 import {
   evaluateComprehensionCheck,
   evaluateKey2Deterministic,
+  evaluatePaperCheckpointDeterministic,
   evaluateReferee,
   serializeIntroBeatVisual,
   serializeStageStateForAI,
 } from "../src/lib/cartridge/referee";
-import { buildIntroSystemPrompt } from "../src/lib/cartridge/promptBuilder";
+import {
+  buildIntroSystemPrompt,
+  buildPaperCheckpointSystemPrompt,
+} from "../src/lib/cartridge/promptBuilder";
 import {
   evaluateDataDrivenScriptedTurn,
   evaluateIntroScriptedFallback,
+  evaluatePaperCheckpointScriptedFallback,
 } from "../src/lib/cartridge/scriptedFallback";
 import {
+  getResolvedTrackSteps,
   isSafePdfUrl,
+  PaperCheckpointStep,
   parseTrackCatalogIndex,
   parseTrackSpec,
+  syncTrackModuleIdsFromSteps,
   TrackCatalogIndex,
 } from "../src/lib/cartridge/trackSchema";
 import {
@@ -48,6 +56,7 @@ import {
   getAssignedTracksForProfile,
   getNextUncompletedModuleId,
   getResumeStageNumber,
+  makeCheckpointProgressKey,
   ModuleProgressSchema,
   resolveProfileActiveTrack,
   stripDeletedTrackFromProfile,
@@ -1742,6 +1751,158 @@ test("Phase 10A: Session Log store tracks checks, 3-strikes, timing, turns, and 
   const exportOne = buildSessionLogExportPayload(list, `sess-${MAX_SESSION_LOGS + 4}`);
   assert.equal(SessionLogExportPayloadSchema.safeParse(exportOne).success, true);
   assert.equal(exportOne.sessionCount, 1);
+});
+
+test("Phase 10B: PAPER_CHECKPOINT Track steps, progress, deterministic/prompt debriefs & session logging", () => {
+  const checkpointStep: PaperCheckpointStep = {
+    type: "paper_checkpoint",
+    id: "tens-frame-sketch",
+    title: "Sketch 47 on Tens-Frames",
+    subtitle: "Draw & decompose on paper",
+    icon: "✏️",
+    pdfId: "ns-guide",
+    pageHint: "Field Guide p. 2",
+    estimatedMinutes: 5,
+    instructions: [
+      "Draw 4 full tens-frames and 7 extra dots on paper.",
+      "Circle one way to make 50 by borrowing 3 dots.",
+    ],
+    exampleTip: "Remember: 1 full tens-frame equals 10!",
+    debriefPrompt: "How many tens and ones did you draw for 47?",
+    masteryVibe: "Student states 4 tens and 7 ones.",
+    masteryCheck: {
+      type: "SHORT_INPUT",
+      question: "How many full tens-frames did you draw?",
+      acceptedValues: ["4", "four"],
+      numericEquivalent: 4,
+      escalateToLLMOnMiss: true,
+    },
+    masteryCelebrationSpeech: "Spot on! 4 tens and 7 ones makes 47.",
+    trapCards: [],
+    coachNote: "Paper Checkpoint",
+  };
+
+  const hybridTrackRes = parseTrackSpec({
+    schemaVersion: "1.0",
+    format: "skill-sprint",
+    manifest: {
+      id: "number-sense-hybrid",
+      title: "Number Sense Hybrid Sprint",
+      description: "Modules + paper checkpoints",
+      icon: "✏️",
+      gradeLevel: "3rd Grade",
+      subject: "Math",
+      tags: ["number-sense"],
+    },
+    moduleIds: syncTrackModuleIdsFromSteps([
+      { type: "module", moduleId: "oranges" },
+      checkpointStep,
+    ]),
+    steps: [{ type: "module", moduleId: "oranges" }, checkpointStep],
+    pdfs: [
+      {
+        id: "ns-guide",
+        title: "Number Sense Field Guide",
+        url: "/content/tracks/fraction-foundations/pdfs/field-guide.pdf",
+        category: "field-guide",
+      },
+    ],
+  });
+  assert.equal(hybridTrackRes.success, true);
+  if (!hybridTrackRes.success) return;
+
+  const track = hybridTrackRes.data;
+  assert.equal(getResolvedTrackSteps(track).length, 2);
+
+  // Rejects unknown pdfId inside paper_checkpoint
+  const badPdfTrack = parseTrackSpec({
+    ...track,
+    steps: [
+      { type: "module", moduleId: "oranges" },
+      { ...checkpointStep, pdfId: "missing-pdf" },
+    ],
+  });
+  assert.equal(badPdfTrack.success, false);
+
+  // Progress & smart resume advance from completed module -> paper_checkpoint -> complete
+  const baseChild = createDefaultSeedProfiles()[0];
+  const afterMod = {
+    ...baseChild,
+    moduleProgress: {
+      oranges: {
+        cartridgeId: "oranges",
+        highestStageReached: 3,
+        completedStageIds: ["s1", "s2", "s3"],
+        completed: true,
+        cleanCompletion: true,
+        lastPlayedAt: "2026-11-30T12:00:00.000Z",
+      },
+    },
+  };
+  const nextResume = getNextUncompletedModuleId(track, afterMod);
+  assert.equal(nextResume.isComplete, false);
+  assert.equal(nextResume.stepIndex, 1);
+  assert.equal(nextResume.step?.type, "paper_checkpoint");
+
+  const afterCp = {
+    ...afterMod,
+    checkpointProgress: {
+      [makeCheckpointProgressKey(track.manifest.id, checkpointStep.id)]: {
+        checkpointId: checkpointStep.id,
+        completed: true,
+        cleanCompletion: true,
+        completedAt: "2026-11-30T12:05:00.000Z",
+      },
+    },
+  };
+  const summaryDone = computeTrackProgress(track, [], afterCp);
+  assert.equal(summaryDone.completedCount, 2);
+  assert.equal(summaryDone.isTrackCompleted, true);
+
+  // Deterministic check, prompt grounding, and offline fallback
+  const shortPass = evaluatePaperCheckpointDeterministic(checkpointStep, {
+    text: "4",
+  });
+  assert.equal(shortPass.handled, true);
+  assert.equal(shortPass.passed, true);
+
+  const promptStillWorking = buildPaperCheckpointSystemPrompt(
+    track.manifest.title,
+    checkpointStep,
+    false
+  );
+  assert.match(promptStillWorking, /STILL WORKING ON PAPER/);
+
+  const fallbackNotReady = evaluatePaperCheckpointScriptedFallback(
+    checkpointStep,
+    "[Help / Hint requested]",
+    false
+  );
+  assert.equal(fallbackNotReady.celebrate, false);
+  const fallbackReadyPass = evaluatePaperCheckpointScriptedFallback(
+    checkpointStep,
+    "I drew four full tens frames and seven dots",
+    true
+  );
+  assert.equal(fallbackReadyPass.celebrate, true);
+
+  // Paper checkpoint logs cleanly into sessionLogStore
+  let paperSession = createSessionLogEntry({
+    profileId: baseChild.id,
+    profileName: baseChild.name,
+    trackId: track.manifest.id,
+    trackTitle: track.manifest.title,
+    moduleId: checkpointStep.id,
+    moduleTitle: checkpointStep.title,
+    stepKind: "paper-checkpoint",
+  });
+  paperSession = recordStageTimeDelta(
+    paperSession,
+    { stageNumber: 1, stageTitle: checkpointStep.title, primitive: "PAPER_CHECKPOINT" },
+    95
+  );
+  assert.equal(paperSession.stepKind, "paper-checkpoint");
+  assert.equal(paperSession.totalTimeSec, 95);
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);
