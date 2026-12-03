@@ -10,7 +10,7 @@ import {
 import { HOTSPOT_TEMPLATES } from "@/lib/cartridge/hotspotTemplates";
 import { TemplateSvgDiagram } from "@/components/scenes/HotspotCanvasScene";
 import { resolveVisualPack, VisualPackStyles } from "@/components/visualPacks";
-import { ArrowRight, Clock, Gauge, RotateCcw, Sparkles } from "lucide-react";
+import { ArrowRight, Gauge, RotateCcw, Sparkles } from "lucide-react";
 
 export interface ConceptStoryboardSceneProps {
   intro: AiStoryboardIntro;
@@ -65,13 +65,6 @@ const SLICE_PALETTE: Record<
 
 function clamp01(n: number): number {
   return Math.max(0, Math.min(1, n));
-}
-
-function formatDurationLabel(seconds: number): string {
-  const mins = Math.floor(seconds / 60);
-  const secs = seconds % 60;
-  if (mins === 0) return `~${secs}s`;
-  return secs === 0 ? `~${mins} min` : `~${mins}m ${secs}s`;
 }
 
 function formatTickValue(value: number, format: "decimal" | "fraction"): string {
@@ -175,36 +168,15 @@ export function ConceptStoryboardScene({
       : voicedProgress;
 
   const speedOptions: (0.75 | 0.95 | 1)[] = [0.75, 0.95, 1];
+  const nextSpeedRate =
+    speedOptions[(speedOptions.indexOf(playbackRate) + 1) % speedOptions.length];
 
   return (
-    <div className="w-full max-w-5xl space-y-4">
-      {/* Lightweight Theater Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-100 text-xl font-black text-indigo-700 tactile-card">
-            🎬
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[11px] font-black uppercase tracking-wider text-white">
-                Stage 0 · Concept Lesson
-              </span>
-              <span className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-bold text-slate-600">
-                <Clock className="h-3 w-3" />
-                {formatDurationLabel(intro.estimatedSeconds)}
-              </span>
-            </div>
-            <h2 className="mt-0.5 text-lg md:text-xl font-black tracking-tight text-slate-800">
-              {intro.title}
-            </h2>
-          </div>
-        </div>
-      </div>
-
+    <div className="w-full space-y-3">
       {/* Main Theater Card */}
-      <div className={`p-5 md:p-7 space-y-5 tactile-card ${pack.boardContainerClass}`}>
+      <div className={`p-4 md:p-6 space-y-4 tactile-card ${pack.boardContainerClass}`}>
         {/* Top Segmented Progress Bar + Speed & Replay Controls */}
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className={`text-xs font-black uppercase tracking-wider ${pack.subtextClass}`}>
               Beat {beatIndex + 1} of {beats.length}
@@ -212,26 +184,15 @@ export function ConceptStoryboardScene({
 
             <div className="flex flex-wrap items-center gap-2">
               {!muted && (
-                <div className="flex items-center rounded-xl border border-slate-300/70 bg-white/95 p-0.5 text-[11px] font-black text-slate-600">
-                  <Gauge className="mx-1.5 h-3.5 w-3.5 text-indigo-500" />
-                  {speedOptions.map((rate) => {
-                    const active = playbackRate === rate;
-                    return (
-                      <button
-                        key={rate}
-                        type="button"
-                        onClick={() => onChangeSpeed(rate)}
-                        className={`rounded-lg px-2 py-1 transition-colors cursor-pointer ${
-                          active
-                            ? "bg-indigo-600 text-white shadow-sm"
-                            : "text-slate-500 hover:text-slate-800"
-                        }`}
-                      >
-                        {rate === 1 ? "1x" : `${rate}x`}
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  title="Cycle playback speed (0.75x / 0.95x / 1x)"
+                  onClick={() => onChangeSpeed(nextSpeedRate)}
+                  className="flex items-center gap-1.5 rounded-xl border border-slate-300/80 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
+                >
+                  <Gauge className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>{playbackRate === 1 ? "1x" : `${playbackRate}x`}</span>
+                </button>
               )}
 
               <button
@@ -242,7 +203,7 @@ export function ConceptStoryboardScene({
                   setMutedProgress(0);
                   onReplayBeat();
                 }}
-                className="flex items-center gap-1 rounded-xl border border-slate-300/80 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="flex items-center gap-1 rounded-xl border border-slate-300/80 bg-white px-2.5 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 cursor-pointer transition-colors"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Replay Beat

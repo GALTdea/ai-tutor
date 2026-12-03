@@ -73,7 +73,7 @@ This is a **visual grounding drift** caused by two layers operating without awar
 
 ## ISSUE-004: Stage 0 Concept Theater — Chrome Density, Concrete-First Pedagogy, Pacing & Visual Alignment
 
-- **Status:** 🟡 Open — Non-Blocking (Tracked for lightweight cleanup or post-core MVP polish while iterating on modules in parallel)
+- **Status:** 🟡 Partially Resolved — Focus Mode UI Pass Complete (2026-12-02); Pedagogy & Pacing Open
 - **Discovered In:** **Number Sense** Track playtest (2026-11-29/30)
 - **Severity:** Medium-High (Primary pedagogical & UX friction observed during Number Sense testing; interactive primitives themselves were not the bottleneck)
 
@@ -85,8 +85,13 @@ This is a **visual grounding drift** caused by two layers operating without awar
 
 *(Note: Specific examples such as whiteboard-style equations or concrete hooks illustrate the desired teaching tone and visual clarity, not rigid component specs.)*
 
-### 2. Planned Direction (When Picked Up)
-- **UI Chrome Diet (Lightweight Quick Win):** Trim redundant header/banner layers during `activeView === "INTRO"` so the teaching canvas takes center stage cleanly.
-- **Pacing Control:** Give students unhurried breathing room (e.g., optional manual-advance or clearer beat pause cadence) so ideas land before moving on.
-- **Authoring Prompt & Template Guidance (`src/lib/cartridge/builderPrompt.ts`, `docs/05-cartridge-authoring-guide.md`):** Steer Stage 0 authoring toward concrete problem hooks before vocabulary, and emphasize clean, mental-model-aligned visuals over forced template animations.
-- **Schedule:** Intentionally kept non-blocking so core MVP execution proceeds straight through **Phase 10 → Phase 11 → Phase 12** ([docs/04-roadmap.md](./04-roadmap.md)).
+### 2. Resolution Progress & Remaining Direction
+- **✅ Focus Mode UI Pass (Completed 2026-12-02):**
+  - Collapsed the 3-row header + Track Cockpit into a single adaptive slim header (`← Tracks/Library`, `Step (1/N) ▾` popover with Track steps + `Field Guide PDF` links, compact Stage pills, Profile, Sound, and `⚙️` Admin menu) in [src/app/page.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/app/page.tsx).
+  - Hid the duplicate `YOUR MISSION` banner and `Stage 0 · Concept Lesson` sub-header during `INTRO` while preserving a slim persistent mission bar in `STAGE` and `PAPER_CHECKPOINT` modes.
+  - Expanded the desktop/iPad layout to a `70/30` split (`lg:grid-cols-[minmax(0,1fr)_360px]`), collapsed the Storyboard speed selector into a single cycling pill (`0.75x / 0.95x / 1x`) in [src/components/scenes/ConceptStoryboardScene.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/components/scenes/ConceptStoryboardScene.tsx), and unified `< Prev`, `Pause/Resume`, `Next Beat >`, and `Start Practice →` into a centered transport bar directly beneath the `INTRO` viewport.
+  - Streamlined [src/components/TutorDock.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/components/TutorDock.tsx) (`Lesson Guide` / live state subtext, hid redundant `INTRO` replay/coachNote clutter, and kept `TAP TO TALK` + `Ask Coach` keyboard fallback).
+- **🟡 Remaining Content & Pacing Items:**
+  - **Pacing Control:** Give students unhurried breathing room (e.g., optional manual-advance or clearer beat pause cadence) so ideas land before moving on.
+  - **Authoring Prompt & Template Guidance (`src/lib/cartridge/builderPrompt.ts`, `docs/05-cartridge-authoring-guide.md`):** Steer Stage 0 authoring toward concrete problem hooks before vocabulary, and emphasize clean, mental-model-aligned visuals over forced template animations.
+- **Schedule:** Remaining pedagogy/pacing refinements stay non-blocking so core MVP execution proceeds straight through **Phase 11 → Phase 12** ([docs/04-roadmap.md](./04-roadmap.md)).

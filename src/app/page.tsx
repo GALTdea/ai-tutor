@@ -97,13 +97,18 @@ import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
 import {
+  ArrowLeft,
   BookOpen,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   RotateCcw,
   KeyRound,
   Check,
   Volume2,
   VolumeX,
   Play,
+  Pause,
   FileText,
   ExternalLink,
   Layers,
@@ -252,6 +257,7 @@ export default function Home() {
   >("tracks");
   const [isAdminMode, setIsAdminMode] = useState(false);
   const [showAdminMenu, setShowAdminMenu] = useState(false);
+  const [showTrackMenu, setShowTrackMenu] = useState(false);
   const [autoAdvanceTarget, setAutoAdvanceTarget] = useState<{
     trackId: string;
     trackTitle: string;
@@ -3419,110 +3425,330 @@ export default function Home() {
     : null;
   const activeTrackTotalSteps = activeTrackSteps.length;
 
+  const activeIntroBeats =
+    activeCartridge.introLesson?.type === "AI_STORYBOARD"
+      ? activeCartridge.introLesson.beats
+      : null;
+  const hasMoreIntroBeats = Boolean(
+    activeIntroBeats && introBeatIndex + 1 < activeIntroBeats.length
+  );
+  const activeStepShortLabel = activePaperCheckpoint
+    ? activePaperCheckpoint.title.split(":")[0].trim()
+    : activeCartridge.manifest.title.split(":")[0].trim();
+  const activeStepIcon = activePaperCheckpoint
+    ? activePaperCheckpoint.icon || "✏️"
+    : activeCartridge.manifest.icon;
+  const showQuietCoachNote =
+    !(activeView === "INTRO" && !activePaperCheckpoint) && Boolean(coachNote);
+
   return (
     <main className="min-h-screen canvas-dot-grid flex flex-col overflow-x-hidden">
-      {/* Top Studio Header */}
-      <header className="w-full px-4 pt-4 md:px-8">
-        <div className="mx-auto max-w-[1360px] space-y-2.5">
-          {/* Primary Bar: Track Identity (or Standalone Module) + Kid Controls + Parent/Admin Gear */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            {activeTrack ? (
-              <div className="flex items-center gap-3 min-w-0">
-                <div
-                  className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-2xl font-black text-amber-950 tactile-card"
-                  style={{
-                    background:
-                      "linear-gradient(135deg, #FDE68A 0%, #F59E0B 100%)",
+      {/* Adaptive Slim Studio Header */}
+      <header className="w-full px-4 pt-3 md:px-6">
+        <div className="mx-auto max-w-[1400px] space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E7E2D8] bg-white/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+            {/* Left Area: Back to Tracks/Library + Compact Track Step / Module Popover */}
+            <div className="flex items-center gap-1.5 min-w-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowTrackMenu(false);
+                  setLibraryInitialTab(activeTrack ? "tracks" : "library");
+                  setShowLibraryModal(true);
+                }}
+                title={
+                  activeTrack
+                    ? "Browse Learning Tracks & Printable PDFs"
+                    : "Open Module Library"
+                }
+                className="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 cursor-pointer transition-colors shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
+                <span className="max-w-[130px] sm:max-w-[170px] truncate">
+                  {activeTrack ? activeTrack.manifest.title : "Library"}
+                </span>
+              </button>
+
+              <div className="relative min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeTrack || isAdminMode) {
+                      setShowTrackMenu((v) => !v);
+                    } else {
+                      setLibraryInitialTab("library");
+                      setShowLibraryModal(true);
+                    }
                   }}
+                  title={
+                    activePaperCheckpoint
+                      ? activePaperCheckpoint.title
+                      : activeCartridge.manifest.title
+                  }
+                  className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-black transition-colors cursor-pointer ${
+                    showTrackMenu
+                      ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+                      : "border-indigo-200/80 bg-indigo-50/60 text-indigo-900 hover:bg-indigo-100/70"
+                  }`}
                 >
-                  {activeTrack.manifest.icon}
-                </div>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex items-center gap-1 rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-800">
-                      <Layers className="h-3 w-3" />
-                      Track
+                  <span className="shrink-0">{activeStepIcon}</span>
+                  <span className="max-w-[120px] sm:max-w-[160px] truncate">
+                    {activeStepShortLabel}
+                  </span>
+                  {activeTrack && (
+                    <span className="rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-black text-indigo-700">
+                      {Math.max(1, currentTrackIdx + 1)}/{activeTrackTotalSteps}
                     </span>
-                    <h1 className="truncate text-lg md:text-xl font-black tracking-tight text-slate-800">
-                      {activeTrack.manifest.title}
-                    </h1>
-                    {activeTrackProgress && (
-                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-black text-emerald-800">
-                        {activeTrackProgress.completedCount}/
-                        {activeTrackTotalSteps} Done
-                      </span>
-                    )}
-                  </div>
-                  <p className="truncate text-xs font-bold text-slate-400">
-                    Step {Math.max(1, currentTrackIdx + 1)} of{" "}
-                    {activeTrackTotalSteps} &bull;{" "}
-                    {activeTrack.manifest.gradeLevel}
-                  </p>
-                </div>
+                  )}
+                  {(activeTrack || isAdminMode) && (
+                    <ChevronDown className="h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                  )}
+                </button>
+
+                {showTrackMenu && (
+                  <>
+                    <div
+                      className="fixed inset-0 z-30"
+                      onClick={() => setShowTrackMenu(false)}
+                    />
+                    <div className="absolute left-0 top-11 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border-2 border-[#E7E2D8] bg-white p-2.5 shadow-xl space-y-2">
+                      {activeTrack ? (
+                        <>
+                          <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 px-1">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                <Layers className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
+                                <span className="truncate text-xs font-black text-slate-800">
+                                  {activeTrack.manifest.title}
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-semibold text-slate-400">
+                                {activeTrack.manifest.gradeLevel}
+                                {activeTrackProgress
+                                  ? ` · ${activeTrackProgress.completedCount}/${activeTrackTotalSteps} Done`
+                                  : ""}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="space-y-1 max-h-64 overflow-y-auto">
+                            {activeTrackSteps.map((step, idx) => {
+                              const isStepCompleted = isTrackStepCompleted(
+                                activeTrack.manifest.id,
+                                step,
+                                activeProfile
+                              );
+                              const isCurrentStep =
+                                step.type === "paper_checkpoint"
+                                  ? activePaperCheckpoint?.id === step.id
+                                  : !activePaperCheckpoint &&
+                                    step.moduleId === activeCartridge.manifest.id;
+                              const summary =
+                                step.type === "module"
+                                  ? moduleSummaries.find(
+                                      (m) => m.id === step.moduleId
+                                    )
+                                  : undefined;
+                              const stepTitle =
+                                step.type === "paper_checkpoint"
+                                  ? step.title
+                                  : summary?.title || step.moduleId;
+                              const stepIcon =
+                                step.type === "paper_checkpoint"
+                                  ? step.icon || "✏️"
+                                  : summary?.icon || "🧩";
+                              return (
+                                <button
+                                  key={
+                                    step.type === "paper_checkpoint"
+                                      ? `cp:${step.id}`
+                                      : `mod:${step.moduleId}`
+                                  }
+                                  type="button"
+                                  disabled={isLoadingModule}
+                                  onClick={() => {
+                                    setShowTrackMenu(false);
+                                    void launchTrackStep(
+                                      step,
+                                      activeTrack.manifest.id,
+                                      { smartResume: !isStepCompleted }
+                                    );
+                                  }}
+                                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold transition-colors cursor-pointer ${
+                                    isCurrentStep
+                                      ? "bg-indigo-600 text-white"
+                                      : isStepCompleted
+                                        ? "bg-emerald-50 text-emerald-900 hover:bg-emerald-100"
+                                        : "text-slate-700 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span
+                                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-black ${
+                                      isCurrentStep
+                                        ? "bg-white/25 text-white"
+                                        : isStepCompleted
+                                          ? "bg-emerald-500 text-white"
+                                          : "bg-slate-200 text-slate-600"
+                                    }`}
+                                  >
+                                    {isStepCompleted ? "✓" : idx + 1}
+                                  </span>
+                                  <span className="shrink-0">{stepIcon}</span>
+                                  <span className="min-w-0 flex-1 truncate">
+                                    {stepTitle}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+
+                          {activeTrack.pdfs.length > 0 && (
+                            <div className="border-t border-slate-100 pt-2 space-y-1">
+                              {activeTrack.pdfs.map((pdf) => (
+                                <a
+                                  key={pdf.id}
+                                  href={pdf.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={() => setShowTrackMenu(false)}
+                                  className="flex w-full items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs font-black text-amber-900 hover:bg-amber-100"
+                                >
+                                  <span className="flex items-center gap-1.5 min-w-0">
+                                    <FileText className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                                    <span className="truncate">
+                                      {pdf.title || "Field Guide PDF"}
+                                    </span>
+                                  </span>
+                                  <ExternalLink className="h-3 w-3 shrink-0 text-amber-600" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </>
+                      ) : (
+                        isAdminMode && (
+                          <div className="space-y-1">
+                            <div className="px-2 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
+                              Quick Switch Module
+                            </div>
+                            {quickSwitchCartridges.map((cartridge) => {
+                              const isSelected =
+                                cartridge.manifest.id ===
+                                activeCartridge.manifest.id;
+                              return (
+                                <button
+                                  key={cartridge.manifest.id}
+                                  type="button"
+                                  onClick={() => {
+                                    setShowTrackMenu(false);
+                                    void launchModuleById(cartridge.manifest.id);
+                                  }}
+                                  className={`flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-black transition-colors cursor-pointer ${
+                                    isSelected
+                                      ? "bg-indigo-600 text-white"
+                                      : "text-slate-700 hover:bg-slate-50"
+                                  }`}
+                                >
+                                  <span className="shrink-0">
+                                    {cartridge.manifest.icon}
+                                  </span>
+                                  <span className="truncate">
+                                    {cartridge.manifest.title}
+                                  </span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Center Area: Compact Stage Stepper Pills (full label on active pill, compact numbers on inactive) */}
+            {activePaperCheckpoint ? (
+              <div className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-900">
+                <span>{activePaperCheckpoint.icon || "✏️"}</span>
+                <span>Paper Checkpoint</span>
               </div>
             ) : (
-              <div className="flex items-center gap-3">
-                <div
-                  className="flex h-11 w-11 items-center justify-center rounded-2xl text-xl font-black text-amber-950 tactile-card"
-                  style={{
-                    background:
-                      "linear-gradient(135deg, #FDE68A 0%, #F59E0B 100%)",
-                  }}
-                >
-                  {activeCartridge.manifest.icon}
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h1 className="text-lg md:text-xl font-black tracking-tight text-slate-800">
-                      {activeCartridge.manifest.title}
-                    </h1>
-                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-black text-amber-800">
-                      {activeCartridge.manifest.gradeLevel}
-                    </span>
-                  </div>
-                  <p className="text-xs font-bold text-slate-400">
-                    {activeCartridge.manifest.subtitle}
-                  </p>
-                </div>
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                {activeCartridge.introLesson && (
+                  <button
+                    type="button"
+                    title="Watch or review the Stage 0 Concept Lesson"
+                    onClick={() => {
+                      if (activeView === "INTRO") {
+                        if (activeCartridge.introLesson?.type === "HUMAN_VIDEO") {
+                          enterHumanVideoIntro(activeCartridge);
+                        } else {
+                          playIntroBeat(0);
+                        }
+                      } else {
+                        openIntroReview();
+                      }
+                    }}
+                    className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-black transition-all cursor-pointer ${
+                      activeView === "INTRO"
+                        ? "tactile-btn-primary text-white shadow-sm"
+                        : hasStartedPracticeRef.current
+                          ? "bg-emerald-500 text-white shadow-sm hover:bg-emerald-600"
+                          : "border border-slate-200 bg-slate-50 text-slate-600 hover:text-indigo-700"
+                    }`}
+                  >
+                    <Play className="h-3 w-3 shrink-0 fill-current" />
+                    <span>0</span>
+                    {activeView === "INTRO" && <span>Intro</span>}
+                  </button>
+                )}
+                {activeCartridge.stages.map((s) => {
+                  const active =
+                    activeView === "STAGE" && stageNumber === s.stageNumber;
+                  const done = completedStageIdSet.has(s.id);
+                  return (
+                    <button
+                      key={s.id}
+                      type="button"
+                      title={
+                        done
+                          ? `${s.title} (Completed — click to redo)`
+                          : s.title
+                      }
+                      onClick={() => {
+                        if (activeView === "INTRO") {
+                          exitIntroToStage(s.stageNumber);
+                        } else {
+                          resetToStage(activeCartridge, s.stageNumber);
+                        }
+                      }}
+                      className={`flex h-8 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-black transition-all cursor-pointer ${
+                        active
+                          ? "tactile-btn-primary text-white shadow-sm"
+                          : done
+                            ? "bg-emerald-500 text-white shadow-sm hover:bg-emerald-600"
+                            : "border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-800"
+                      }`}
+                    >
+                      {done ? (
+                        <Check className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
+                      ) : (
+                        <span>{s.stageNumber}</span>
+                      )}
+                      {active && <span>{s.tabLabel}</span>}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
-            {/* Right-Side Kid Controls & Parent/Admin Menu */}
-            <div className="flex items-center gap-2">
-              {isAdminMode && !activeTrack && (
-                <div className="hidden lg:flex items-center rounded-2xl bg-white/80 p-1 tactile-card">
-                  {quickSwitchCartridges.map((cartridge) => {
-                    const isSelected =
-                      cartridge.manifest.id === activeCartridge.manifest.id;
-                    const shortLabel =
-                      cartridge.manifest.id === "oranges"
-                        ? "Oranges"
-                        : cartridge.manifest.id === "bars"
-                          ? "Bars"
-                          : cartridge.manifest.title.split(":")[0].trim();
-                    return (
-                      <button
-                        key={cartridge.manifest.id}
-                        title={cartridge.manifest.title}
-                        onClick={() => void launchModuleById(cartridge.manifest.id)}
-                        className={`flex items-center gap-1 max-w-[160px] rounded-xl px-2.5 py-1.5 text-xs font-black transition-all cursor-pointer ${
-                          isSelected
-                            ? "bg-indigo-500 text-white shadow-sm"
-                            : "text-slate-400 hover:text-slate-600"
-                        }`}
-                      >
-                        <span className="shrink-0">{cartridge.manifest.icon}</span>
-                        <span className="truncate">{shortLabel}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-
+            {/* Right Area: Profile Pill + Sound Toggle + Parent/Admin Gear */}
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 onClick={() => setShowProfileModal(true)}
                 title="Switch learner profile or view strengths"
-                className="flex h-10 items-center gap-1.5 rounded-2xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-black text-amber-950 tactile-card hover:bg-amber-100 cursor-pointer"
+                className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 text-xs font-black text-amber-950 hover:bg-amber-100 cursor-pointer transition-colors"
               >
                 <span>{activeProfile.avatar}</span>
                 <span className="hidden sm:inline">{activeProfile.name}</span>
@@ -3535,10 +3761,10 @@ export default function Home() {
                     ? "Unmute Tutor Voice"
                     : "Silence Voice (Read-Along Mode)"
                 }
-                className={`flex h-10 items-center gap-1.5 rounded-2xl px-3 text-xs font-black tactile-card cursor-pointer transition-colors ${
+                className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-black cursor-pointer transition-colors ${
                   isVoiceMuted
-                    ? "bg-rose-50 text-rose-600 border-rose-200"
-                    : "bg-white text-slate-700 hover:bg-slate-50"
+                    ? "bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100"
+                    : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                 }`}
               >
                 {isVoiceMuted ? (
@@ -3546,23 +3772,8 @@ export default function Home() {
                 ) : (
                   <Volume2 className="h-4 w-4 text-emerald-600" />
                 )}
-                <span className="hidden md:inline">
+                <span className="hidden xl:inline">
                   {isVoiceMuted ? "Muted" : "Sound On"}
-                </span>
-              </button>
-
-              <button
-                onClick={() => {
-                  setLibraryInitialTab("tracks");
-                  setShowLibraryModal(true);
-                }}
-                title="Browse Learning Tracks & Printable PDFs"
-                className="flex h-10 items-center gap-1.5 rounded-2xl bg-white px-3.5 text-xs font-black text-slate-700 tactile-card hover:bg-slate-50 cursor-pointer"
-              >
-                <BookOpen className="h-4 w-4 text-indigo-500" />
-                <span>Library</span>
-                <span className="rounded-full bg-indigo-100 px-1.5 py-0.5 text-[10px] font-black text-indigo-700">
-                  {isAdminMode ? moduleSummaries.length : assignedTracks.length}
                 </span>
               </button>
 
@@ -3573,10 +3784,10 @@ export default function Home() {
                   onClick={() => setShowAdminMenu((v) => !v)}
                   title="Parent & Admin Tools"
                   aria-label="Parent and Admin Menu"
-                  className={`flex h-10 w-10 items-center justify-center rounded-2xl tactile-card cursor-pointer transition-colors ${
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl border cursor-pointer transition-colors ${
                     isAdminMode || showAdminMenu
                       ? "bg-indigo-50 text-indigo-700 border-indigo-300"
-                      : "bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
                   }`}
                 >
                   <Settings className="h-4 w-4" />
@@ -3588,7 +3799,7 @@ export default function Home() {
                       className="fixed inset-0 z-30"
                       onClick={() => setShowAdminMenu(false)}
                     />
-                    <div className="absolute right-0 top-12 z-40 w-64 rounded-2xl border-2 border-[#E7E2D8] bg-white p-2 shadow-xl space-y-1">
+                    <div className="absolute right-0 top-11 z-40 w-64 rounded-2xl border-2 border-[#E7E2D8] bg-white p-2 shadow-xl space-y-1">
                       <div className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
                         Parent / Admin Tools
                       </div>
@@ -3681,284 +3892,47 @@ export default function Home() {
             </div>
           </div>
 
-          {/* Unmistakable Track Cockpit Card: Segmented Steps + PDF + Nested Challenge Pills */}
-          <div className="rounded-3xl border-2 border-[#E7E2D8] bg-white/90 px-4 py-3 shadow-sm space-y-2.5">
-            {!activeTrack && !isAdminMode && tracks.length > 0 && assignedTracks.length === 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 text-xs font-semibold text-amber-900">
-                <span>
-                  No Learning Tracks assigned to {activeProfile.name} yet.
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    openAdminConsole("learners");
-                  }}
-                  className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
-                >
-                  <Shield className="h-3.5 w-3.5" />
-                  Assign Tracks in Admin Console
-                </button>
-              </div>
-            )}
-            {activeTrack && (
-              <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-slate-100 pb-2.5">
-                {/* Segmented Step Progress Nodes */}
-                <div className="flex flex-wrap items-center gap-1.5 flex-1 min-w-[240px]">
-                  {activeTrackSteps.map((step, idx) => {
-                    const isStepCompleted = isTrackStepCompleted(
-                      activeTrack.manifest.id,
-                      step,
-                      activeProfile
-                    );
-                    const isCurrentStep =
-                      step.type === "paper_checkpoint"
-                        ? activePaperCheckpoint?.id === step.id
-                        : !activePaperCheckpoint &&
-                          step.moduleId === activeCartridge.manifest.id;
-                    const summary =
-                      step.type === "module"
-                        ? moduleSummaries.find((m) => m.id === step.moduleId)
-                        : undefined;
-                    const stepTitle =
-                      step.type === "paper_checkpoint"
-                        ? step.title
-                        : summary?.title || step.moduleId;
-                    const stepIcon =
-                      step.type === "paper_checkpoint"
-                        ? step.icon || "✏️"
-                        : summary?.icon || "🧩";
-                    return (
-                      <React.Fragment
-                        key={
-                          step.type === "paper_checkpoint"
-                            ? `cp:${step.id}`
-                            : `mod:${step.moduleId}`
-                        }
-                      >
-                        <button
-                          type="button"
-                          disabled={isLoadingModule}
-                          title={`Step ${idx + 1}: ${stepTitle}${isStepCompleted ? " (Completed — click to redo)" : ""}`}
-                          onClick={() =>
-                            void launchTrackStep(
-                              step,
-                              activeTrack.manifest.id,
-                              { smartResume: !isStepCompleted }
-                            )
-                          }
-                          className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1 text-xs font-black transition-all cursor-pointer ${
-                            isCurrentStep
-                              ? "border-indigo-400 bg-indigo-600 text-white shadow-sm"
-                              : isStepCompleted
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                                : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
-                          }`}
-                        >
-                          <span
-                            className={`flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-black ${
-                              isCurrentStep
-                                ? "bg-white/25 text-white"
-                                : isStepCompleted
-                                  ? "bg-emerald-500 text-white"
-                                  : "bg-slate-200 text-slate-600"
-                            }`}
-                          >
-                            {isStepCompleted ? "✓" : idx + 1}
-                          </span>
-                          <span>{stepIcon}</span>
-                          <span className="max-w-[150px] truncate">
-                            {stepTitle.split(":")[0]}
-                          </span>
-                        </button>
-                        {idx + 1 < activeTrackSteps.length && (
-                          <span className="text-slate-300 text-xs font-black">
-                            →
-                          </span>
-                        )}
-                      </React.Fragment>
-                    );
-                  })}
-                </div>
-
-                {/* Non-Destructive Track PDF Links */}
-                {activeTrack.pdfs.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {activeTrack.pdfs.map((pdf) => (
-                      <a
-                        key={pdf.id}
-                        href={pdf.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title={`Open ${pdf.title} in a new tab`}
-                        className="flex items-center gap-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-100"
-                      >
-                        <FileText className="h-3.5 w-3.5 text-amber-700" />
-                        <span>Field Guide PDF</span>
-                        <ExternalLink className="h-3 w-3 text-amber-600" />
-                      </a>
-                    ))}
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Nested Active Module + Challenge Stepper */}
-            {activePaperCheckpoint ? (
-              <div className="flex flex-wrap items-center justify-between gap-2.5">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-lg shrink-0">
-                    {activePaperCheckpoint.icon || "✏️"}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-black text-slate-800">
-                        {activePaperCheckpoint.title}
-                      </span>
-                      <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-900">
-                        Paper Checkpoint
-                      </span>
-                    </div>
-                    {activePaperCheckpoint.subtitle && (
-                      <p className="truncate text-[11px] font-semibold text-slate-400">
-                        {activePaperCheckpoint.subtitle}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ) : (
-            <div className="flex flex-wrap items-center justify-between gap-2.5">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-lg shrink-0">
-                  {activeCartridge.manifest.icon}
-                </span>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-sm font-black text-slate-800">
-                      {activeCartridge.manifest.title}
-                    </span>
-                    {isLoadingModule && (
-                      <span className="text-[11px] font-bold text-indigo-600 animate-pulse">
-                        Loading step…
-                      </span>
-                    )}
-                  </div>
-                  {activeCartridge.manifest.subtitle && (
-                    <p className="truncate text-[11px] font-semibold text-slate-400">
-                      {activeCartridge.manifest.subtitle}
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              {/* Challenge Stepper Pills (with persisted green ✓ on completed stages) */}
-              <div className="flex flex-wrap items-center gap-1.5">
-                {activeCartridge.introLesson && (
-                  <button
-                    type="button"
-                    title="Watch or review the Stage 0 Concept Lesson"
-                    onClick={() => {
-                      if (activeView === "INTRO") {
-                        if (activeCartridge.introLesson?.type === "HUMAN_VIDEO") {
-                          enterHumanVideoIntro(activeCartridge);
-                        } else {
-                          playIntroBeat(0);
-                        }
-                      } else {
-                        openIntroReview();
-                      }
-                    }}
-                    className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-black transition-all cursor-pointer ${
-                      activeView === "INTRO"
-                        ? "tactile-btn-primary text-white scale-105"
-                        : hasStartedPracticeRef.current
-                          ? "bg-emerald-500 text-white shadow-sm"
-                          : "border border-slate-200 bg-slate-50 text-slate-600 hover:text-indigo-700"
-                    }`}
-                  >
-                    <Play className="h-3 w-3 shrink-0 fill-current" />
-                    <span>0 Intro</span>
-                  </button>
-                )}
-                {activeCartridge.stages.map((s) => {
-                  const active =
-                    activeView === "STAGE" && stageNumber === s.stageNumber;
-                  const done = completedStageIdSet.has(s.id);
-                  return (
-                    <button
-                      key={s.id}
-                      title={
-                        done
-                          ? `${s.title} (Completed — click to redo)`
-                          : s.title
-                      }
-                      onClick={() => {
-                        if (activeView === "INTRO") {
-                          exitIntroToStage(s.stageNumber);
-                        } else {
-                          resetToStage(activeCartridge, s.stageNumber);
-                        }
-                      }}
-                      className={`flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 text-xs font-black transition-all cursor-pointer ${
-                        active
-                          ? "tactile-btn-primary text-white scale-105"
-                          : done
-                            ? "bg-emerald-500 text-white shadow-sm hover:bg-emerald-600"
-                            : "border border-slate-200 bg-slate-50 text-slate-500 hover:text-slate-800"
-                      }`}
-                    >
-                      {done ? (
-                        <Check className="h-3.5 w-3.5 shrink-0 stroke-[3]" />
-                      ) : (
-                        <span>{s.stageNumber}</span>
-                      )}
-                      <span className="hidden sm:inline">{s.tabLabel}</span>
-                    </button>
-                  );
-                })}
-              </div>
+          {!activeTrack && !isAdminMode && tracks.length > 0 && assignedTracks.length === 0 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-semibold text-amber-900">
+              <span>
+                No Learning Tracks assigned to {activeProfile.name} yet.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  openAdminConsole("learners");
+                }}
+                className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                Assign Tracks in Admin Console
+              </button>
             </div>
-            )}
-          </div>
+          )}
         </div>
       </header>
 
-      {/* Wide-Screen 2-Column Split Studio (Left: Mission Banner + Canvas, Right: Sticky Coach Mia) */}
-      <section className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-5 md:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left (~66%): Top Mission Banner + Stage Workspace */}
-          <div className="lg:col-span-8 min-w-0 space-y-4">
-            {/* Static Top-of-Canvas Mission / Challenge Banner */}
-            <div className="rounded-3xl border-2 border-indigo-200/80 bg-white/95 px-5 py-4 shadow-sm">
-              <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                <span className="rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
+      {/* Wide-Screen 70/30 Split Studio (Left: Mode-Aware Mission + Canvas + Unified Transport, Right: Sticky Coach Mia Rail) */}
+      <section className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-3 md:px-6 md:py-4">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+          {/* Left (~70%): Persistent Mission Goal (STAGE / PAPER only) + Stage Workspace */}
+          <div className="min-w-0 space-y-3">
+            {(activePaperCheckpoint || activeView === "STAGE") && (
+              <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-indigo-200/80 bg-white/95 px-4 py-2.5 shadow-sm">
+                <span className="shrink-0 rounded-full bg-indigo-600 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-white">
                   {activePaperCheckpoint
-                    ? "Your Mission · Paper Checkpoint"
-                    : activeView === "INTRO"
-                      ? "Your Mission · Lesson"
-                      : `Your Mission · Challenge ${activeStage.stageNumber}`}
+                    ? "Mission · Paper"
+                    : `Challenge ${activeStage.stageNumber}`}
                 </span>
-                <span className="text-xs font-black text-indigo-900/75">
+                <p className="min-w-0 flex-1 text-sm md:text-[15px] font-bold leading-snug text-slate-800">
                   {activePaperCheckpoint
-                    ? activePaperCheckpoint.title
-                    : activeView === "INTRO" && activeCartridge.introLesson
-                      ? activeCartridge.introLesson.title
-                      : activeStage.title}
-                </span>
-              </div>
-              <p className="text-[18px] md:text-[20px] font-semibold leading-snug text-slate-900">
-                {activePaperCheckpoint
-                  ? paperReady
-                    ? activePaperCheckpoint.debriefPrompt
-                    : activePaperCheckpoint.instructions[0]
-                  : activeView === "INTRO" && activeCartridge.introLesson
-                    ? activeCartridge.introLesson.type === "HUMAN_VIDEO"
-                      ? activeCartridge.introLesson.coachPrompt ||
-                        "Watch this short lesson, then click Start Practice when you're ready!"
-                      : activeCartridge.manifest.description
+                    ? paperReady
+                      ? activePaperCheckpoint.debriefPrompt
+                      : activePaperCheckpoint.instructions[0]
                     : activeStage.playbook.initialSpeech}
-              </p>
-            </div>
+                </p>
+              </div>
+            )}
 
             {/* Interactive Canvas, Paper Checkpoint, or Stage 0 Concept Theater */}
             <div className="flex justify-center">
@@ -4074,10 +4048,87 @@ export default function Home() {
                 )}
               </AnimatePresence>
             </div>
+
+            {/* Unified Bottom Transport Bar (Stage 0 Storyboard Intro) */}
+            {activeView === "INTRO" &&
+              !activePaperCheckpoint &&
+              activeCartridge.introLesson?.type === "AI_STORYBOARD" && (
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={handleIntroPrev}
+                    disabled={introBeatIndex <= 0}
+                    className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-black text-slate-700 shadow-sm hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition-colors"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    <span>Prev</span>
+                  </button>
+
+                  {!isVoiceMuted && (
+                    <button
+                      type="button"
+                      onClick={handleIntroTogglePlay}
+                      className={`flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black shadow-sm cursor-pointer transition-colors ${
+                        isAutoplayBlocked || isIntroPaused
+                          ? "tactile-btn-primary text-white"
+                          : "border border-slate-200 bg-white text-slate-800 hover:bg-slate-50"
+                      }`}
+                    >
+                      {isAutoplayBlocked ? (
+                        <>
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          <span>Play Lesson</span>
+                        </>
+                      ) : isIntroPaused ? (
+                        <>
+                          <Play className="h-3.5 w-3.5 fill-current" />
+                          <span>Resume</span>
+                        </>
+                      ) : (
+                        <>
+                          <Pause className="h-3.5 w-3.5" />
+                          <span>Pause</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+
+                  {hasMoreIntroBeats && (
+                    <button
+                      type="button"
+                      onClick={handleIntroNext}
+                      className={`flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-black shadow-sm cursor-pointer transition-colors ${
+                        isVoiceMuted || isIntroPaused || isAutoplayBlocked
+                          ? "tactile-btn-primary text-white"
+                          : "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
+                      }`}
+                    >
+                      <span>Next Beat</span>
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={() => exitIntroToStage()}
+                    className={`flex items-center gap-1 rounded-xl px-4 py-2 text-xs font-black cursor-pointer transition-colors ${
+                      !hasMoreIntroBeats
+                        ? "tactile-btn-emerald text-white shadow-sm"
+                        : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    }`}
+                  >
+                    <span>
+                      {hasStartedPracticeRef.current
+                        ? `Back to Stage ${stageNumber} →`
+                        : "Start Practice →"}
+                    </span>
+                  </button>
+                </div>
+              )}
           </div>
 
-          {/* Right (~34%, sticky on desktop): Coach Mia Sidebar + Transition Banners */}
-          <aside className="lg:col-span-4 lg:sticky lg:top-5 min-w-0 space-y-3">
+          {/* Right (360px sticky on desktop): Coach Mia Rail + Transition Banners */}
+          <aside className="lg:sticky lg:top-4 min-w-0 space-y-3">
             {autoAdvanceTarget ? (
               <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50 p-3.5 shadow-sm space-y-2.5">
                 <div className="text-sm font-black text-emerald-950">
@@ -4242,21 +4293,11 @@ export default function Home() {
               introCheckPassed={introCheckPassed}
               triedIntroOptionIds={triedIntroOptionIds}
               onSelectIntroOption={handleSelectIntroOption}
-              isIntroPaused={isIntroPaused}
-              isAutoplayBlocked={isAutoplayBlocked}
-              canGoPrevBeat={introBeatIndex > 0}
-              hasMoreBeats={
-                activeCartridge.introLesson?.type === "AI_STORYBOARD" &&
-                introBeatIndex + 1 < activeCartridge.introLesson.beats.length
-              }
               introExitLabel={
                 hasStartedPracticeRef.current
                   ? `Back to Stage ${stageNumber} →`
                   : "Start Practice →"
               }
-              onIntroPrev={handleIntroPrev}
-              onIntroNext={handleIntroNext}
-              onIntroTogglePlay={handleIntroTogglePlay}
               onIntroExit={() => exitIntroToStage()}
               onIntroInteractionStart={pauseActiveIntroPlayback}
               videoPeekSec={activeVideoPeekSec}
@@ -4270,18 +4311,20 @@ export default function Home() {
             />
 
             {/* Quiet Coach Pill (Telemetry tucked behind Parent/Admin Mode) */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] font-bold text-slate-400">
-              <span>{coachNote ? `💡 ${coachNote}` : ""}</span>
-              {isAdminMode && (
-                <div className="flex items-center gap-3 font-mono">
-                  <span>🔊 {voiceEngineUsed}</span>
-                  <span className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-                    {providerUsed}
-                  </span>
-                </div>
-              )}
-            </div>
+            {(showQuietCoachNote || isAdminMode) && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2 text-[11px] font-bold text-slate-400">
+                <span>{showQuietCoachNote ? `💡 ${coachNote}` : ""}</span>
+                {isAdminMode && (
+                  <div className="flex items-center gap-3 font-mono">
+                    <span>🔊 {voiceEngineUsed}</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                      {providerUsed}
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
           </aside>
         </div>
       </section>

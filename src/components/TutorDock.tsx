@@ -10,10 +10,7 @@ import {
   Send,
   Sparkles,
   HelpCircle,
-  ChevronLeft,
-  ChevronRight,
   Play,
-  Pause,
   CheckCircle2,
   SkipForward,
 } from "lucide-react";
@@ -43,14 +40,7 @@ interface TutorDockProps {
   introCheckPassed?: boolean;
   triedIntroOptionIds?: string[];
   onSelectIntroOption?: (optionId: string) => void;
-  isIntroPaused?: boolean;
-  isAutoplayBlocked?: boolean;
-  canGoPrevBeat?: boolean;
-  hasMoreBeats?: boolean;
   introExitLabel?: string;
-  onIntroPrev?: () => void;
-  onIntroNext?: () => void;
-  onIntroTogglePlay?: () => void;
   onIntroExit?: () => void;
   onIntroInteractionStart?: () => void;
   videoPeekSec?: number;
@@ -84,14 +74,7 @@ export function TutorDock({
   introCheckPassed = false,
   triedIntroOptionIds = [],
   onSelectIntroOption,
-  isIntroPaused = false,
-  isAutoplayBlocked = false,
-  canGoPrevBeat = false,
-  hasMoreBeats = false,
   introExitLabel = "Start Practice ->",
-  onIntroPrev,
-  onIntroNext,
-  onIntroTogglePlay,
   onIntroExit,
   onIntroInteractionStart,
   videoPeekSec,
@@ -160,41 +143,34 @@ export function TutorDock({
               listening={listening}
             />
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-sm font-black text-slate-800">
-                  Coach Mia
-                </span>
-                <span
-                  className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase tracking-wider ${
-                    listening
-                      ? "bg-rose-100 text-rose-700"
-                      : thinking
-                        ? "bg-amber-100 text-amber-800"
-                        : speaking && !muted
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-indigo-100 text-indigo-700"
-                  }`}
-                >
-                  {listening
-                    ? "Listening"
+              <span className="text-sm font-black text-slate-800">
+                Coach Mia
+              </span>
+              <p
+                className={`text-[11px] font-bold ${
+                  listening
+                    ? "text-rose-600"
                     : thinking
-                      ? "Thinking"
+                      ? "text-amber-600"
                       : speaking && !muted
-                        ? "Speaking"
-                        : isIntroView
-                          ? "Lesson Guide"
-                          : "Socratic Coach"}
-                </span>
-              </div>
-              <p className="text-[11px] font-semibold text-slate-400">
-                {isIntroView
-                  ? "Ask a question anytime"
-                  : "Check work, ask for a hint, or explain why"}
+                        ? "text-emerald-600"
+                        : "text-slate-400"
+                }`}
+              >
+                {listening
+                  ? "Listening…"
+                  : thinking
+                    ? "Thinking…"
+                    : speaking && !muted
+                      ? "Speaking…"
+                      : isIntroView
+                        ? "Lesson Guide"
+                        : "Socratic Coach"}
               </p>
             </div>
           </div>
 
-          {!muted && !(isIntroView && introKind === "HUMAN_VIDEO") && (
+          {!isIntroView && !muted && (
             <button
               onClick={onReplay}
               title="Say it again"
@@ -437,168 +413,114 @@ export function TutorDock({
             </form>
           )}
 
-          {/* Action Bar: Stage 0 Intro Playback OR Check My Work + Help/Hint + Silence Voice */}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {isIntroView ? (
-              introKind === "HUMAN_VIDEO" ? (
-                <button
-                  type="button"
-                  onClick={onIntroExit}
-                  className="tactile-btn-emerald flex items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-black text-white shadow-sm cursor-pointer transition-colors"
-                >
-                  <span>{introExitLabel}</span>
-                </button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={onIntroPrev}
-                    disabled={!canGoPrevBeat}
-                    className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer transition-colors"
-                  >
-                    <ChevronLeft className="h-3.5 w-3.5" />
-                    Prev
-                  </button>
-
-                  {!muted && (
-                    <button
-                      type="button"
-                      onClick={onIntroTogglePlay}
-                      className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                        isAutoplayBlocked || isIntroPaused
-                          ? "bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm"
-                          : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      {isAutoplayBlocked ? (
-                        <>
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          Play Lesson
-                        </>
-                      ) : isIntroPaused ? (
-                        <>
-                          <Play className="h-3.5 w-3.5 fill-current" />
-                          Resume
-                        </>
-                      ) : (
-                        <>
-                          <Pause className="h-3.5 w-3.5" />
-                          Pause
-                        </>
-                      )}
-                    </button>
-                  )}
-
-                  {hasMoreBeats && (
-                    <button
-                      type="button"
-                      onClick={onIntroNext}
-                      className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                        muted || isIntroPaused || isAutoplayBlocked
-                          ? "tactile-btn-primary text-white shadow-sm"
-                          : "border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100"
-                      }`}
-                    >
-                      <span>Next Beat</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </button>
-                  )}
-
+          {/* Action Bar: HUMAN_VIDEO exit CTA OR STAGE Check My Work + Help/Hint + Type/Talk */}
+          {(!isIntroView ||
+            introKind === "HUMAN_VIDEO" ||
+            (showMultipleChoice && !showInlineKeyboard)) && (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {isIntroView ? (
+                introKind === "HUMAN_VIDEO" ? (
                   <button
                     type="button"
                     onClick={onIntroExit}
-                    className={`flex items-center gap-1 rounded-xl px-3.5 py-1.5 text-xs font-black cursor-pointer transition-colors ${
-                      !hasMoreBeats
-                        ? "tactile-btn-emerald text-white shadow-sm"
-                        : "border border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                    }`}
+                    className="tactile-btn-emerald flex items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-black text-white shadow-sm cursor-pointer transition-colors"
                   >
                     <span>{introExitLabel}</span>
                   </button>
-                </>
-              )
-            ) : (
-              showCheckBoardButton && (
-                <>
-                  <button
-                    type="button"
-                    onClick={onCheckBoard}
-                    disabled={thinking}
-                    className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer transition-colors"
-                  >
-                    <Sparkles className="h-3.5 w-3.5" />
-                    Check My Work
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onHelp}
-                    disabled={thinking}
-                    className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
-                  >
-                    <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
-                    Help / Hint
-                  </button>
-                  {videoPeekSec !== undefined && onOpenVideoPeek && (
+                ) : null
+              ) : (
+                showCheckBoardButton && (
+                  <>
                     <button
                       type="button"
-                      onClick={() => onOpenVideoPeek(videoPeekSec)}
-                      className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors"
-                    >
-                      <Play className="h-3.5 w-3.5 fill-current text-rose-600" />
-                      <span>
-                        Peek at {Math.floor(videoPeekSec / 60)}:
-                        {String(videoPeekSec % 60).padStart(2, "0")}
-                      </span>
-                    </button>
-                  )}
-                  {showSkipButton && onSkipStage && (
-                    <button
-                      type="button"
-                      onClick={onSkipStage}
+                      onClick={onCheckBoard}
                       disabled={thinking}
-                      title="Skip this challenge for now"
-                      className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-50 cursor-pointer transition-colors"
+                      className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer transition-colors"
                     >
-                      <span>Skip</span>
-                      <SkipForward className="h-3 w-3" />
+                      <Sparkles className="h-3.5 w-3.5" />
+                      Check My Work
                     </button>
-                  )}
-                </>
-              )
-            )}
+                    <button
+                      type="button"
+                      onClick={onHelp}
+                      disabled={thinking}
+                      className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
+                    >
+                      <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
+                      Help / Hint
+                    </button>
+                    {videoPeekSec !== undefined && onOpenVideoPeek && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenVideoPeek(videoPeekSec)}
+                        className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors"
+                      >
+                        <Play className="h-3.5 w-3.5 fill-current text-rose-600" />
+                        <span>
+                          Peek at {Math.floor(videoPeekSec / 60)}:
+                          {String(videoPeekSec % 60).padStart(2, "0")}
+                        </span>
+                      </button>
+                    )}
+                    {showSkipButton && onSkipStage && (
+                      <button
+                        type="button"
+                        onClick={onSkipStage}
+                        disabled={thinking}
+                        title="Skip this challenge for now"
+                        className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-50 cursor-pointer transition-colors"
+                      >
+                        <span>Skip</span>
+                        <SkipForward className="h-3 w-3" />
+                      </button>
+                    )}
+                  </>
+                )
+              )}
 
-            {!showInlineKeyboard && (
-              <button
-                onClick={() => {
-                  if (isIntroView) onIntroInteractionStart?.();
-                  setTyping(true);
-                }}
-                className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
-                <Keyboard className="h-4 w-4" />{" "}
-                {isIntroView ? "Ask Coach" : "Type instead"}
-              </button>
-            )}
+              {!isIntroView && !showInlineKeyboard && (
+                <button
+                  type="button"
+                  onClick={() => setTyping(true)}
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <Keyboard className="h-4 w-4" /> Type instead
+                </button>
+              )}
 
-            {showMultipleChoice && !showInlineKeyboard && (
-              <button
-                type="button"
-                onClick={onMic}
-                title={listening ? "Stop listening" : "Talk instead"}
-                className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
-                  listening
-                    ? "border-rose-400 bg-rose-500 text-white"
-                    : "border-slate-200 bg-white/80 text-slate-600 hover:bg-white"
-                }`}
-              >
-                <Mic className="h-3.5 w-3.5" />
-                <span>{listening ? "Listening…" : "Talk"}</span>
-              </button>
-            )}
-          </div>
+              {isIntroView && introKind === "HUMAN_VIDEO" && !showInlineKeyboard && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onIntroInteractionStart?.();
+                    setTyping(true);
+                  }}
+                  className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                >
+                  <Keyboard className="h-4 w-4" /> Ask Coach
+                </button>
+              )}
+
+              {showMultipleChoice && !showInlineKeyboard && (
+                <button
+                  type="button"
+                  onClick={onMic}
+                  title={listening ? "Stop listening" : "Talk instead"}
+                  className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                    listening
+                      ? "border-rose-400 bg-rose-500 text-white"
+                      : "border-slate-200 bg-white/80 text-slate-600 hover:bg-white"
+                  }`}
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  <span>{listening ? "Listening…" : "Talk"}</span>
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Large Push-to-Talk Mic (shown in OPEN_SOCRATIC mode when voice is active) */}
+        {/* Large Push-to-Talk Mic + Ask Coach fallback (shown when voice is active and not in MC/SHORT_INPUT) */}
         {!hideLargeMic && (
           <div className="flex flex-col items-center gap-1.5 pt-1">
             <motion.button
@@ -640,6 +562,19 @@ export function TutorDock({
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
               {listening ? "Tap to stop" : "Tap to talk"}
             </span>
+            {isIntroView && introKind !== "HUMAN_VIDEO" && !showInlineKeyboard && (
+              <button
+                type="button"
+                onClick={() => {
+                  onIntroInteractionStart?.();
+                  setTyping(true);
+                }}
+                className="mt-0.5 flex items-center gap-1.5 rounded-xl px-2.5 py-1 text-xs font-bold text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer transition-colors"
+              >
+                <Keyboard className="h-3.5 w-3.5" />
+                <span>Ask Coach</span>
+              </button>
+            )}
           </div>
         )}
       </div>
