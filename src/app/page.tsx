@@ -3444,9 +3444,9 @@ export default function Home() {
   return (
     <main className="min-h-screen canvas-dot-grid flex flex-col overflow-x-hidden">
       {/* Adaptive Slim Studio Header */}
-      <header className="w-full px-4 pt-3 md:px-6">
+      <header className="relative z-40 w-full px-4 pt-3 md:px-6">
         <div className="mx-auto max-w-[1400px] space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E7E2D8] bg-white/90 px-3 py-2 shadow-sm backdrop-blur-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E7E2D8] bg-white/95 px-3 py-2 shadow-sm">
             {/* Left Area: Back to Tracks/Library + Compact Track Step / Module Popover */}
             <div className="flex items-center gap-1.5 min-w-0">
               <button
