@@ -147,6 +147,22 @@ export function AdminModulesTab({
     }
   };
 
+  const handleInstallSamplePizza = async () => {
+    setImportErrors([]);
+    setStatusMessage(null);
+    try {
+      const res = await fetch("/samples/pizza-party.tutor.json");
+      if (!res.ok) {
+        setImportErrors(["Could not load the sample Pizza Party cartridge."]);
+        return;
+      }
+      const text = await res.text();
+      handleInstallRaw(text);
+    } catch {
+      setImportErrors(["Failed to fetch sample cartridge."]);
+    }
+  };
+
   const handleCopyPrompt = async () => {
     try {
       await navigator.clipboard.writeText(CARTRIDGE_BUILDER_PROMPT);
@@ -194,6 +210,13 @@ export function AdminModulesTab({
               className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
               {pasteMode ? "Hide Paste Box" : "Paste JSON"}
+            </button>
+            <button
+              type="button"
+              onClick={handleInstallSamplePizza}
+              className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-100 cursor-pointer"
+            >
+              🍕 Draft Test: Pizza Party
             </button>
             <button
               type="button"

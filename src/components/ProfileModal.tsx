@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Link from "next/link";
 import {
   ChildProfile,
   getAssignedTracksForProfile,
@@ -22,7 +23,7 @@ interface ProfileModalProps {
   activeProfileId: string;
   tracks: TrackSpec[];
   onSelectProfile: (id: string) => void;
-  onOpenParentHub: () => void;
+  onOpenParentHub?: () => void;
 }
 
 export function ProfileModal({
@@ -170,17 +171,17 @@ export function ProfileModal({
             <span className="text-xs font-semibold text-slate-500">
               Need to add a child, create Tracks, or manage modules?
             </span>
-            <button
-              type="button"
+            <Link
+              href="/admin/learners"
               onClick={() => {
                 onClose();
-                onOpenParentHub();
+                onOpenParentHub?.();
               }}
               className="flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-white px-3 py-1.5 text-xs font-black text-indigo-700 hover:bg-indigo-50 cursor-pointer"
             >
               <Shield className="h-3.5 w-3.5" />
               Open Admin Console &rarr;
-            </button>
+            </Link>
           </div>
         </div>
       </div>

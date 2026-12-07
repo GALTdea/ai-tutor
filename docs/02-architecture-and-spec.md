@@ -234,9 +234,9 @@ Published Tracks, shared `.tutor.json` modules, and `.pdf` attachments live unde
 All Track and Module loading goes through a repository abstraction (`src/lib/cartridge/trackRepository.ts`):
 - **`listTracks()` / `getTrack(trackId)`:** Merges the published catalog index from `/content/catalog.json` with the `localStorage` **Local Track Sandbox** (`wondermath_admin_tracks_v1` — storing admin-created/edited Tracks plus deleted/hidden published Track IDs) so newly created or edited Tracks appear immediately across the Admin Console, Learner assignment, and Track Cockpit.
 - **`getModule(moduleId)`:** Resolves from the **Local Draft Sandbox** (`localStorage` `wondermath_custom_cartridges_v1`) first (allowing the creator/admin to paste-import and playtest `.tutor.json` drafts locally before committing), or lazy-fetches `/content/modules/<moduleId>.tutor.json` and validates it via `parseCartridge()` with an in-memory cache.
-- **`listAllModules()` / Sandbox Sync & Export:** Exposes published modules alongside local draft cartridges so the Admin Console and `ModuleLibraryModal` can attach either published or local draft modules into Tracks and export an updated `catalog.json` (plus Track JSON) ready to commit to `public/content/`.
+- **`listAllModules()` / Sandbox Sync & Export:** Exposes published modules alongside local draft cartridges so the Admin Console (`/admin/tracks` and `/admin/modules`) can attach either published or local draft modules into Tracks and export an updated `catalog.json` (plus Track JSON) ready to commit to `public/content/`.
 - **Household Live Deploy (Phase 11) & Cloud Database Seam (Phase 12):**
-  - In **Phase 11**, static `public/content/` deploys directly to production (Vercel) with server-side default AI/TTS keys protected by a lightweight server-side **Household Access Passcode** (HTTP-only cookie in middleware/API routes) + API rate limiting, paired with a client-side **4-digit Admin UI PIN** so children can learn safely on iPads at home. Local Session Diagnostic Logs support one-click JSON export until Phase 12 syncs them to the database.
+  - In **Phase 11**, static `public/content/` deploys directly to production (Vercel) with server-side default AI/TTS keys protected by a lightweight server-side **Household Access Passcode** (HTTP-only cookie in middleware/API routes) + API rate limiting, paired with a client-side **4-digit Admin UI PIN** guarding `src/app/admin/layout.tsx` so children can learn safely on iPads at home. Local Session Diagnostic Logs support one-click JSON export until Phase 12 syncs them to the database.
   - In **Phase 12**, swapping `TrackCatalogRepository` and `ProfileRepository` from static `public/content/` + `localStorage` sandboxes to a remote database + auth backend (Postgres + R2/Blob/Supabase Storage + Parent Auth & Admin RBAC) enables multi-family accounts, live Admin `Draft → Published` catalogs, and cross-device progress/log sync with zero changes to the Track player, stage runtime, or referee.
 
 ### 6.3 `TrackSpec` Schema (`schemaVersion: "1.0"`)
@@ -245,3 +245,26 @@ All Track and Module loading goes through a repository abstraction (`src/lib/car
 - `moduleIds`: Ordered `string[]` referencing modules in the shared pool (`1..N` modules).
 - `pdfs`: Array of `{ id, title, description?, url, category? }` where `url` is validated by Zod to allow either repo-relative `/content/...` `.pdf` paths or safe `https://` URLs (rejecting `javascript:`, `data:`, and malformed URLs).
 - **Phase 10 MVP Extensions (Backward-Compatible):** Extends `TrackSpec` with optional hybrid `PAPER_CHECKPOINT` steps (linking a printable Field Guide PDF task to a structured Socratic/quick-check debrief) and lightweight Quick-Check fluency warm-ups/transfer checks without breaking existing `moduleIds[]` Tracks. Branching `Skill Tree` prerequisites, `Synthesis Boss` roles, and photo-snap Vision grading remain Post-MVP (Phase 13+).
+
+---
+
+## 7. App Router Workspace & Shared State Architecture
+
+Full-screen management workspaces run as dedicated Next.js App Router pages while keeping the active Student Learning Studio (`/`) distraction-free:
+
+### 7.1 Route Tree
+- **`/` ([`src/app/page.tsx`](../src/app/page.tsx)) — Student Learning Studio:** Active stage runtime, Stage 0 Concept Theater / Video, 7 cognitive primitives, `PaperCheckpointScene`, `TutorDock`, `VideoPeekPip`, and `AdminMenuPopover`. Wrapped in `<Suspense>` to resolve URL launch params with strict precedence (`?module=...&standalone=1`, `?track=...&checkpoint=...`, `?track=...&module=...`, `?track=...`) over default profile auto-resume, syncing active step coordinates via `router.replace()` without re-triggering boot, and flushing stage telemetry + aborting TTS/STT/timers on unmount.
+- **`/tracks` ([`src/app/tracks/page.tsx`](../src/app/tracks/page.tsx)) — Learning Tracks Library:** Kid-safe library scoped to `assignedTracks` in Kid Mode (with zero authoring/import controls exposed), displaying Track progress, clickable Redo/Continue steps, printable PDF links, and live learner switching via `ProfileModal`.
+- **`/admin/*` ([`src/app/admin/layout.tsx`](../src/app/admin/layout.tsx)) — Admin & Family Console:** Shared sticky header (`Back to Studio` `/`, `Learning Tracks` `/tracks`, `API Keys`), `usePathname()`-highlighted route tabs, and hydration guard (`isHydrated`):
+  - `/admin` → server redirect to `/admin/learners`
+  - `/admin/learners` → `AdminLearnersTab` (profiles, Track assignment, living profile insights, `"Open as [Learner]"`)
+  - `/admin/tracks` → `AdminTracksTab` (Track Builder, `PAPER_CHECKPOINT` editor, PDF attachments, `catalog.json` export, `?seedModule=` support)
+  - `/admin/modules` → `AdminModulesTab` (consolidated `.tutor.json` Local Draft Sandbox, sample Pizza Party loader, Track membership, chapter/order/skills metadata)
+  - `/admin/sessions` → `AdminSessionsTab` (Session Diagnostic Logs, filters, transcripts, Share/Download JSON)
+  - `/admin/guide` → `CreatorCheatSheet` (3-step authoring guide & AI Builder Prompt copy)
+
+### 7.2 Shared `AppWorkspaceProvider` (`src/providers/AppWorkspaceProvider.tsx`)
+Mounted once in `src/app/layout.tsx`, `AppWorkspaceProvider` keeps cross-route workspace state warm across client navigations and syncs across browser tabs via `window.addEventListener("storage")`:
+- **Persisted Tier-A State:** `profiles`, `activeProfileId`, `catalogIndex`, `trackSandbox`, `customCartridges`, `curriculumOverrides`, `sessionLogs`, `isAdminMode`, `isVoiceMuted`, `geminiKey`, `openaiKey`.
+- **Cross-Store Mutation Cascades:** `updateTrackSandbox` automatically cleans up deleted Track IDs across child profiles (`removeDeletedTrackFromProfiles`).
+- **Lightweight Modals Retained:** `ProfileModal` (kid-safe learner switcher), `ApiKeysDialog` (mounted globally in `AppWorkspaceProvider`), header Track Step popover, `AdminMenuPopover`, and `VideoPeekPip`.

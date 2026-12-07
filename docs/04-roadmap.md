@@ -296,6 +296,20 @@
 
 ---
 
+### Phase 10.5: Modal-to-Route Architecture Refactor (`/` + `/tracks` + `/admin/*`) ✅ COMPLETED
+- **Status:** ✅ Completed (2026-12-07)
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(shared `AppWorkspaceProvider`, deep-link boot priority, and unmount telemetry/audio teardown)* + ⚡ **Argon / Hydrogen (Medium)** *(route shells)*
+- **Goal:** Replace full-screen multi-tab management modals (`AdminConsoleModal`, `ModuleLibraryModal`) with dedicated Next.js App Router pages while keeping `/` as a distraction-free Student Learning Studio and reserving modals/popovers for lightweight single-purpose actions.
+- **Deliverables:**
+  - [x] **1. Shared State & Global Dialogs (`src/providers/AppWorkspaceProvider.tsx`, `src/components/ApiKeysDialog.tsx`, `src/app/layout.tsx`):** Extracted Tier-A workspace state (`profiles`, `catalogIndex`, `trackSandbox`, `customCartridges`, `curriculumOverrides`, `sessionLogs`, preferences, API keys, `storage` cross-tab sync, and cross-store cascades) into `AppWorkspaceProvider` and mounted `ApiKeysDialog` globally.
+  - [x] **2. Standalone `/admin/*` Route Tree (`src/app/admin/layout.tsx`, `src/app/admin/{page,learners,tracks,modules,sessions,guide}/page.tsx`, `src/components/admin/CreatorCheatSheet.tsx`):** Migrated all Admin tabs to URL-driven routes (`/admin` → `/admin/learners`), consolidated `.tutor.json` draft authoring into `/admin/modules` (with Pizza Party sample loader) and `/admin/guide`, and retired `AdminConsoleModal.tsx`.
+  - [x] **3. Kid-Safe `/tracks` Library & Shared `AdminMenuPopover` (`src/app/tracks/page.tsx`, `src/components/AdminMenuPopover.tsx`):** Created standalone `/tracks` scoped to assigned Tracks in Kid Mode with dynamic learner switching and PDF links, and retired `ModuleLibraryModal.tsx`.
+  - [x] **4. Deep-Linking, URL Sync & Unmount Cleanup (`src/app/page.tsx`):** Wrapped Student Studio in `<Suspense>`, gave `?module=&standalone=`, `?track=&checkpoint=`, `?track=&module=`, and `?track=` strict precedence over default boot auto-resume (zero flash / double-audio), synced active coordinates via `router.replace()`, and flushed stage telemetry + aborted active TTS/STT/timers on unmount.
+- **Verification Criteria:**
+  - `npm run test:cartridges` (19/19), `npx tsc --noEmit`, and `npm run build` (13/13 routes) pass with zero errors.
+
+---
+
 ### Phase 11: Tablet / iPad Ergonomics, Voice Polish & Household Live Deploy 🔜 NEXT
 - **Status:** 🔜 Ready for Planning & Approval
 - **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)** *(with 🧠 Hydrogen High review for middleware/rate-limit security)*
@@ -305,9 +319,9 @@
     - Harden drag/tap targets across all 7 primitives for iPad Safari/Chrome (`touch-action` scroll locks during drag, comfortable tap sizing, responsive 2-column Split Studio polish for iPad landscape & portrait).
   - [ ] **2. Voice Reliability & Learner Clarity Polish (`src/app/page.tsx`, `src/components/TutorDock.tsx`, `src/app/api/voice/route.ts`):**
     - Harden mic/STT error recovery and visual listening/thinking/speaking states, ensure smooth Read-Along mode ergonomics, and polish the kid-friendly `"Who's Learning?"` resume landing flow + end-of-module & end-of-Track mastery recaps.
-  - [ ] **3. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`, `src/app/page.tsx`):**
+  - [ ] **3. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`, `src/app/admin/layout.tsx`, `src/app/page.tsx`):**
     - Use server-side default `GEMINI_API_KEY` / `OPENAI_API_KEY` env vars (already supported in API routes; BYOK remains optional) protected by a lightweight server-side **Household Access Passcode** (HTTP-only cookie verified in middleware/API routes) + per-session/IP API rate limiting so a live Vercel URL cannot have its API keys abused.
-    - Add a simple **4-digit Parent/Admin UI PIN** guarding `⚙️ → Admin Console` so children on tablets stay cleanly inside their kid workspace.
+    - Add a simple **4-digit Parent/Admin UI PIN** guarding `src/app/admin/layout.tsx` (protecting all `/admin/*` routes) and the `Creator / Admin Mode` toggle so children on tablets stay cleanly inside their kid workspace (`/` and `/tracks`).
   - [ ] **4. Flagship Catalog Publish & Vercel Deploy (`public/content/**`):**
     - Commit polished flagship launch Tracks (e.g., *Fraction Foundations* + *Number Sense*) and printable PDF Field Guides to `public/content/`, deploy live on Vercel, and verify end-to-end on real iPads.
 - **Verification Criteria:**
@@ -327,7 +341,7 @@
     - Enable one-click Admin **`Draft → Published`** Track & Module publishing directly from the Admin Console (no `git push` required) plus cross-device Session Inspector log sync.
   - [ ] **2. Parent Auth & Admin Role-Based Permissions (RBAC):**
     - Parent sign-in (email magic link / Google OAuth) owning a household's child profiles, Track assignments, and progress across devices.
-    - Role-based permissions ensuring only designated Admins can create/edit/publish global Tracks and Modules while Parents browse and assign published Tracks to their children.
+    - Role-based permissions protecting `src/app/admin/layout.tsx` (`/admin/*`) so only designated Admins can create/edit/publish global Tracks and Modules while Parents browse and assign published Tracks to their children.
   - [ ] **3. Beta Launch Guardrails:**
     - Per-family daily AI/TTS usage caps, production error monitoring, and a clean one-command seed/migration path from `public/content/catalog.json` into Postgres.
 - **Verification Criteria:**

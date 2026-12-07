@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { BUILT_IN_CARTRIDGES } from "@/cartridges";
 import {
   CircuitBreakerEvent,
@@ -22,63 +24,41 @@ import {
   serializeIntroBeatVisual,
   serializeStageStateForAI,
 } from "@/lib/cartridge/referee";
-import { loadCustomCartridges } from "@/lib/cartridge/libraryStore";
+import { getNextRecommendedModule } from "@/lib/cartridge/curriculumStore";
 import {
-  CurriculumOverride,
-  getNextRecommendedModule,
-  getSuggestedNextPlacement,
-  loadCurriculumOverrides,
-} from "@/lib/cartridge/curriculumStore";
-import {
-  mergeCatalogAndDraftModules,
   resolveModulePriority,
   trackCatalogRepository,
 } from "@/lib/cartridge/trackRepository";
 import {
   getResolvedTrackSteps,
   PaperCheckpointStep,
-  TrackCatalogIndex,
   TrackSpec,
   TrackStepSpec,
 } from "@/lib/cartridge/trackSchema";
 import {
-  createEmptyTrackSandbox,
-  loadTrackSandbox,
-  mergeTracksWithSandbox,
-  TrackSandboxState,
-} from "@/lib/cartridge/trackSandboxStore";
-import {
   ChildProfile,
-  createDefaultSeedProfiles,
   distillStudentContextCard,
-  getAssignedTracksForProfile,
   getNextUncompletedModuleId,
   getResumeStageNumber,
   isTrackStepCompleted,
-  loadProfileState,
   recordPaperCheckpointCompletion,
   recordStageProgress,
   recordThreeStrikeDeficit,
-  removeDeletedTrackFromProfiles,
   resolveProfileActiveTrack,
-  setActiveProfileId as persistActiveProfileId,
   setChildActiveTrack,
 } from "@/lib/profile/profileStore";
 import {
   appendSessionTurn,
-  clearSessionLogs,
   createSessionLogEntry,
-  deleteSessionLog,
   ensureStageDiagnostic,
-  loadSessionLogs,
   markSessionCompleted,
   markSessionStageOutcome,
   recordSessionStageCheck,
   recordStageTimeDelta,
-  saveSessionLog,
   SessionLogEntry,
   StageMetaInput,
 } from "@/lib/diagnostics/sessionLogStore";
+import { useAppWorkspace } from "@/providers/AppWorkspaceProvider";
 import { normalizeMathForSpeech } from "@/lib/speech";
 import { PrimitiveStageRenderer } from "@/components/PrimitiveStageRenderer";
 import { ConceptStoryboardScene } from "@/components/scenes/ConceptStoryboardScene";
@@ -88,22 +68,15 @@ import {
 } from "@/components/scenes/HumanVideoScene";
 import { PaperCheckpointScene } from "@/components/scenes/PaperCheckpointScene";
 import { VideoPeekPip } from "@/components/VideoPeekPip";
-import { ModuleLibraryModal } from "@/components/ModuleLibraryModal";
-import {
-  AdminConsoleModal,
-  AdminConsoleTab,
-} from "@/components/AdminConsoleModal";
+import { AdminMenuPopover } from "@/components/AdminMenuPopover";
 import { ProfileModal } from "@/components/ProfileModal";
 import { TutorDock } from "@/components/TutorDock";
 import confetti from "canvas-confetti";
 import {
   ArrowLeft,
-  BookOpen,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  RotateCcw,
-  KeyRound,
   Check,
   Volume2,
   VolumeX,
@@ -112,16 +85,11 @@ import {
   FileText,
   ExternalLink,
   Layers,
-  Settings,
   ArrowRight,
   Shield,
-  Sparkles,
-  Activity,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
 
-const VOICE_MUTE_STORAGE_KEY = "wondermath_voice_muted_v1";
-const ADMIN_MODE_STORAGE_KEY = "wondermath_admin_mode_v1";
 const STAGE_COACH_NUDGE =
   "Give it a shot! Work through the board and tap Check My Work, or ask me for a hint anytime.";
 
@@ -182,7 +150,10 @@ function applyVisualActionToBoard(
   return prev;
 }
 
-export default function Home() {
+function StudentStudioContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const [isStudioReady, setIsStudioReady] = useState(false);
   const [activeCartridge, setActiveCartridge] = useState<TutorCartridge>(
     BUILT_IN_CARTRIDGES[0]
   );
@@ -221,42 +192,41 @@ export default function Home() {
   const [audioProgress, setAudioProgress] = useState(0);
   const [isLoadingTutor, setIsLoadingTutor] = useState(false);
 
-  // Student Profiles, Voice Mute, Check-State, Keys & Library Modal
-  const [profiles, setProfiles] = useState<ChildProfile[]>(() =>
-    createDefaultSeedProfiles()
-  );
-  const [activeProfileId, setActiveProfileId] = useState<string>(
-    "child-gianna"
-  );
-  const [showProfileModal, setShowProfileModal] = useState(false);
-  const [showAdminConsoleModal, setShowAdminConsoleModal] = useState(false);
-  const [adminConsoleInitialTab, setAdminConsoleInitialTab] =
-    useState<AdminConsoleTab>("learners");
-  const [sessionLogs, setSessionLogs] = useState<SessionLogEntry[]>([]);
+  // Shared workspace state from AppWorkspaceProvider
+  const {
+    isHydrated,
+    catalogIndex,
+    profiles,
+    activeProfileId,
+    activeProfile,
+    setProfilesState,
+    selectActiveProfile,
+    tracks,
+    assignedTracks,
+    customCartridges,
+    allCartridges,
+    moduleSummaries,
+    curriculumOverrides,
+    persistSessionLog,
+    isAdminMode,
+    isVoiceMuted,
+    toggleVoiceMute,
+    geminiKey,
+    openaiKey,
+    isProfileModalOpen,
+    openProfileModal,
+    closeProfileModal,
+  } = useAppWorkspace();
+
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
   const [justCompletedModule, setJustCompletedModule] = useState(false);
-  const [curriculumOverrides, setCurriculumOverrides] = useState<
-    Record<string, CurriculumOverride>
-  >({});
-  const [isVoiceMuted, setIsVoiceMuted] = useState(false);
   const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Browser Voice");
-  const [customCartridges, setCustomCartridges] = useState<TutorCartridge[]>([]);
-  const [catalogIndex, setCatalogIndex] = useState<TrackCatalogIndex | null>(null);
-  const [trackSandbox, setTrackSandbox] = useState<TrackSandboxState>(() =>
-    createEmptyTrackSandbox()
-  );
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [activePaperCheckpointId, setActivePaperCheckpointId] = useState<
     string | null
   >(null);
   const [paperReady, setPaperReady] = useState(false);
   const [isLoadingModule, setIsLoadingModule] = useState(false);
-  const [showLibraryModal, setShowLibraryModal] = useState(false);
-  const [libraryInitialTab, setLibraryInitialTab] = useState<
-    "tracks" | "library" | "guide"
-  >("tracks");
-  const [isAdminMode, setIsAdminMode] = useState(false);
-  const [showAdminMenu, setShowAdminMenu] = useState(false);
   const [showTrackMenu, setShowTrackMenu] = useState(false);
   const [autoAdvanceTarget, setAutoAdvanceTarget] = useState<{
     trackId: string;
@@ -268,9 +238,6 @@ export default function Home() {
     title: string;
     icon: string;
   } | null>(null);
-  const [geminiKey, setGeminiKey] = useState("");
-  const [openaiKey, setOpenaiKey] = useState("");
-  const [showKeyModal, setShowKeyModal] = useState(false);
   const [triedOptionIds, setTriedOptionIds] = useState<string[]>([]);
   const [fluencyRepIndex, setFluencyRepIndex] = useState<number>(0);
   const [providerUsed, setProviderUsed] = useState<string>(
@@ -300,62 +267,9 @@ export default function Home() {
   >(undefined);
   const [isVideoPeekOpen, setIsVideoPeekOpen] = useState(false);
 
-  const activeProfile = useMemo(
-    () => profiles.find((p) => p.id === activeProfileId) || profiles[0],
-    [profiles, activeProfileId]
-  );
-
   const studentContext = useMemo(
     () => distillStudentContextCard(activeProfile, activeCartridge),
     [activeProfile, activeCartridge]
-  );
-
-  const allCartridges = useMemo(() => {
-    const draftIds = new Set(customCartridges.map((c) => c.manifest.id));
-    const nonOverriddenBuiltIns = BUILT_IN_CARTRIDGES.filter(
-      (b) => !draftIds.has(b.manifest.id)
-    );
-    return [...customCartridges, ...nonOverriddenBuiltIns];
-  }, [customCartridges]);
-
-  const publishedTracks: TrackSpec[] = useMemo(
-    () => catalogIndex?.tracks ?? [],
-    [catalogIndex]
-  );
-
-  const resolvedTracks = useMemo(
-    () => mergeTracksWithSandbox(publishedTracks, trackSandbox),
-    [publishedTracks, trackSandbox]
-  );
-
-  const tracks: TrackSpec[] = useMemo(
-    () => resolvedTracks.map((r) => r.track),
-    [resolvedTracks]
-  );
-
-  const assignedTracks: TrackSpec[] = useMemo(
-    () => getAssignedTracksForProfile(tracks, activeProfile),
-    [tracks, activeProfile]
-  );
-
-  const visibleLibraryTracks: TrackSpec[] = useMemo(
-    () => (isAdminMode ? tracks : assignedTracks),
-    [isAdminMode, tracks, assignedTracks]
-  );
-
-  const moduleSummaries = useMemo(
-    () =>
-      mergeCatalogAndDraftModules(
-        catalogIndex ?? {
-          schemaVersion: "1.0",
-          updatedAt: new Date(0).toISOString(),
-          tracks: [],
-          moduleSummaries: [],
-        },
-        customCartridges,
-        BUILT_IN_CARTRIDGES
-      ),
-    [catalogIndex, customCartridges]
   );
 
   const activeTrack = useMemo(
@@ -423,15 +337,6 @@ export default function Home() {
     [moduleSummaries, curriculumOverrides, activeProfile, activeCartridge]
   );
 
-  const suggestedPlacement = useMemo(
-    () =>
-      getSuggestedNextPlacement(
-        moduleSummaries,
-        curriculumOverrides
-      ),
-    [moduleSummaries, curriculumOverrides]
-  );
-
   const quickSwitchCartridges = useMemo(() => {
     const base = allCartridges.slice(0, 3);
     if (!base.some((c) => c.manifest.id === activeCartridge.manifest.id)) {
@@ -454,7 +359,8 @@ export default function Home() {
   const trackAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
-  const hasBootResumedRef = useRef(false);
+  const bootSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasCompletedInitialBootRef = useRef(false);
   const introAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
@@ -536,162 +442,277 @@ export default function Home() {
   introMessagesRef.current = introMessages;
   activeChapterLabelRef.current = activeChapterLabel;
 
-  // Load saved keys, mute preference, profiles, and custom cartridges on mount
+  // Sync Voice Engine badge with hydrated keys and mute preference
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      setSessionLogs(loadSessionLogs());
-      const loadedDrafts = loadCustomCartridges();
-      setCustomCartridges(loadedDrafts);
-      setCurriculumOverrides(loadCurriculumOverrides());
-      const loadedProfiles = loadProfileState();
-      setProfiles(loadedProfiles.profiles);
-      setActiveProfileId(loadedProfiles.activeProfileId);
-      activeProfileIdRef.current = loadedProfiles.activeProfileId;
-      const bootProfile =
-        loadedProfiles.profiles.find(
-          (p) => p.id === loadedProfiles.activeProfileId
-        ) || loadedProfiles.profiles[0];
-      activeProfileRef.current = bootProfile;
+    if (isVoiceMuted) {
+      setVoiceEngineUsed("Muted (Read-Along)");
+    } else if (openaiKey.trim()) {
+      setVoiceEngineUsed("OpenAI Expressive");
+    } else if (geminiKey.trim()) {
+      setVoiceEngineUsed("Gemini Native Audio");
+    } else {
+      setVoiceEngineUsed("Browser Voice");
+    }
+  }, [openaiKey, geminiKey, isVoiceMuted]);
 
-      const loadedTrackSandbox = loadTrackSandbox();
-      setTrackSandbox(loadedTrackSandbox);
+  // Unified Studio Boot: explicit URL deep-links take strict precedence over default auto-resume
+  useEffect(() => {
+    if (!isHydrated || !catalogIndex || hasCompletedInitialBootRef.current) {
+      return;
+    }
 
-      const savedAdminMode =
-        localStorage.getItem(ADMIN_MODE_STORAGE_KEY) === "true";
-      setIsAdminMode(savedAdminMode);
+    let cancelled = false;
+    const paramTrack = searchParams.get("track");
+    const paramModule = searchParams.get("module");
+    const paramCheckpoint = searchParams.get("checkpoint");
+    const paramStageRaw = searchParams.get("stage");
+    const paramStageNum = paramStageRaw ? Number(paramStageRaw) : NaN;
+    const validStageNum =
+      Number.isInteger(paramStageNum) && paramStageNum >= 1
+        ? paramStageNum
+        : undefined;
+    const paramResume = searchParams.get("resume");
+    const paramStandalone = searchParams.get("standalone") === "1";
 
-      void trackCatalogRepository.loadCatalog().then((loaded) => {
-        setCatalogIndex(loaded);
-        const mergedBootTracks = mergeTracksWithSandbox(
-          loaded.tracks,
-          loadedTrackSandbox
-        ).map((r) => r.track);
-        if (mergedBootTracks.length > 0) {
-          const defaultTrack = resolveProfileActiveTrack(
-            mergedBootTracks,
-            bootProfile
+    const runInitialBoot = async () => {
+      try {
+        // Priority 1: Explicit standalone module (?module=...&standalone=1 or ?module=... without ?track=)
+        if (paramModule && (paramStandalone || !paramTrack)) {
+          const launched = await launchModuleById(paramModule, null, {
+            smartResume: validStageNum === undefined && paramResume === "1",
+            stageOverride: validStageNum,
+          });
+          if (launched || cancelled) return;
+        }
+
+        // Priority 2: Explicit Track + Paper Checkpoint (?track=...&checkpoint=...)
+        if (paramTrack && paramCheckpoint) {
+          const targetTrack = tracks.find(
+            (t) => t.manifest.id === paramTrack
           );
-          if (!defaultTrack) {
-            setActiveTrackId(null);
-            activeTrackRef.current = null;
+          const cpStep = targetTrack
+            ? getResolvedTrackSteps(targetTrack).find(
+                (s) => s.type === "paper_checkpoint" && s.id === paramCheckpoint
+              )
+            : undefined;
+          if (targetTrack && cpStep) {
+            await launchTrackStep(cpStep, targetTrack.manifest.id);
             return;
           }
+        }
 
-          setActiveTrackId(defaultTrack.manifest.id);
-          activeTrackRef.current = defaultTrack;
+        // Priority 3: Explicit Track + Module (?track=...&module=...)
+        if (paramTrack && paramModule) {
+          const targetTrack = tracks.find(
+            (t) => t.manifest.id === paramTrack
+          );
+          if (targetTrack) {
+            const modStep =
+              getResolvedTrackSteps(targetTrack).find(
+                (s) => s.type === "module" && s.moduleId === paramModule
+              ) ?? ({ type: "module", moduleId: paramModule } as const);
+            const launchedInTrack = await launchTrackStep(
+              modStep,
+              targetTrack.manifest.id,
+              {
+                smartResume: validStageNum === undefined && paramResume !== "0",
+                stageOverride: validStageNum,
+              }
+            );
+            if (launchedInTrack || cancelled) return;
+          }
+          const launchedStandalone = await launchModuleById(paramModule, null, {
+            smartResume: validStageNum === undefined && paramResume !== "0",
+            stageOverride: validStageNum,
+          });
+          if (launchedStandalone || cancelled) return;
+        }
 
-          const bootSteps = getResolvedTrackSteps(defaultTrack);
-          const resume = getNextUncompletedModuleId(defaultTrack, bootProfile);
-          const isCurrentInTrack = bootSteps.some(
-            (s) =>
-              s.type === "module" &&
-              s.moduleId === activeCartridgeRef.current.manifest.id
+        // Priority 4: Explicit Track only (?track=...&resume=0|1)
+        if (paramTrack) {
+          const targetTrack = tracks.find(
+            (t) => t.manifest.id === paramTrack
           );
-          const hasAnyProgress = bootSteps.some((s) =>
-            s.type === "module"
-              ? Boolean(bootProfile?.moduleProgress[s.moduleId])
-              : isTrackStepCompleted(defaultTrack.manifest.id, s, bootProfile)
-          );
-          const targetStep: TrackStepSpec | undefined =
-            hasAnyProgress && !resume.isComplete && resume.step
-              ? resume.step
-              : !isCurrentInTrack
-                ? bootSteps[0]
-                : {
-                    type: "module",
-                    moduleId: activeCartridgeRef.current.manifest.id,
-                  };
-          const bootStageResume = getResumeStageNumber(
-            activeCartridgeRef.current,
-            bootProfile
-          );
-
-          if (
-            targetStep &&
-            (targetStep.type === "paper_checkpoint" ||
-              targetStep.moduleId !== activeCartridgeRef.current.manifest.id ||
-              (hasAnyProgress &&
-                !resume.isComplete &&
-                bootStageResume !== stageNumberRef.current))
-          ) {
-            hasBootResumedRef.current = true;
-            void launchTrackStep(targetStep, defaultTrack.manifest.id, {
-              smartResume: true,
-              profileOverride: bootProfile,
-              skipPersistActiveTrack: true,
-            });
+          if (targetTrack) {
+            const steps = getResolvedTrackSteps(targetTrack);
+            const resume = getNextUncompletedModuleId(
+              targetTrack,
+              activeProfile
+            );
+            const targetStep =
+              paramResume === "0" ? steps[0] : (resume.step ?? steps[0]);
+            if (targetStep) {
+              const launchedTrack = await launchTrackStep(
+                targetStep,
+                targetTrack.manifest.id,
+                {
+                  smartResume: paramResume !== "0",
+                }
+              );
+              if (launchedTrack || cancelled) return;
+            }
           }
         }
-      });
-      const initialCartridge =
-        resolveModulePriority(
-          BUILT_IN_CARTRIDGES[0].manifest.id,
-          loadedDrafts,
-          BUILT_IN_CARTRIDGES
-        ) ?? BUILT_IN_CARTRIDGES[0];
-      if (initialCartridge !== BUILT_IN_CARTRIDGES[0]) {
-        activeCartridgeRef.current = initialCartridge;
-        setActiveCartridge(initialCartridge);
-        const firstStage = initialCartridge.stages[0];
-        const freshState = createInitialPrimitiveState(firstStage);
-        stageNumberRef.current = firstStage.stageNumber;
-        primitiveStateRef.current = freshState;
-        setStageNumber(firstStage.stageNumber);
-        setPrimitiveState(freshState);
-        if (initialCartridge.introLesson) {
-          activeViewRef.current = "INTRO";
-          hasStartedPracticeRef.current = false;
-          setActiveView("INTRO");
-        } else {
-          stageSpeechRef.current = STAGE_COACH_NUDGE;
-          stageCoachNoteRef.current = firstStage.playbook.coachNote;
-          setCurrentSpeech(STAGE_COACH_NUDGE);
-          setCoachNote(firstStage.playbook.coachNote);
+
+        // Priority 5: Default Boot Auto-Resume (no valid explicit deep-link params)
+        const initialCartridge =
+          resolveModulePriority(
+            BUILT_IN_CARTRIDGES[0].manifest.id,
+            customCartridges,
+            BUILT_IN_CARTRIDGES
+          ) ?? BUILT_IN_CARTRIDGES[0];
+
+        if (tracks.length > 0) {
+          const defaultTrack = resolveProfileActiveTrack(tracks, activeProfile);
+          if (defaultTrack) {
+            setActiveTrackId(defaultTrack.manifest.id);
+            activeTrackRef.current = defaultTrack;
+
+            const bootSteps = getResolvedTrackSteps(defaultTrack);
+            const resume = getNextUncompletedModuleId(
+              defaultTrack,
+              activeProfile
+            );
+            const isCurrentInTrack = bootSteps.some(
+              (s) =>
+                s.type === "module" &&
+                s.moduleId === initialCartridge.manifest.id
+            );
+            const hasAnyProgress = bootSteps.some((s) =>
+              s.type === "module"
+                ? Boolean(activeProfile?.moduleProgress[s.moduleId])
+                : isTrackStepCompleted(
+                    defaultTrack.manifest.id,
+                    s,
+                    activeProfile
+                  )
+            );
+            const targetStep: TrackStepSpec | undefined =
+              hasAnyProgress && !resume.isComplete && resume.step
+                ? resume.step
+                : !isCurrentInTrack
+                  ? bootSteps[0]
+                  : {
+                      type: "module",
+                      moduleId: initialCartridge.manifest.id,
+                    };
+            const bootStageResume = getResumeStageNumber(
+              initialCartridge,
+              activeProfile
+            );
+
+            if (
+              targetStep &&
+              (targetStep.type === "paper_checkpoint" ||
+                targetStep.moduleId !== initialCartridge.manifest.id ||
+                (hasAnyProgress &&
+                  !resume.isComplete &&
+                  bootStageResume !==
+                    (initialCartridge.stages[0]?.stageNumber ?? 1)))
+            ) {
+              await launchTrackStep(targetStep, defaultTrack.manifest.id, {
+                smartResume: true,
+                profileOverride: activeProfile,
+                skipPersistActiveTrack: true,
+              });
+              return;
+            }
+          } else {
+            setActiveTrackId(null);
+            activeTrackRef.current = null;
+          }
+        }
+
+        if (cancelled) return;
+
+        // Staying on initialCartridge Stage 0/1: apply any draft override and speak once
+        if (initialCartridge !== BUILT_IN_CARTRIDGES[0]) {
+          activeCartridgeRef.current = initialCartridge;
+          setActiveCartridge(initialCartridge);
+          const firstStage = initialCartridge.stages[0];
+          const freshState = createInitialPrimitiveState(firstStage);
+          stageNumberRef.current = firstStage.stageNumber;
+          primitiveStateRef.current = freshState;
+          setStageNumber(firstStage.stageNumber);
+          setPrimitiveState(freshState);
+          if (initialCartridge.introLesson) {
+            activeViewRef.current = "INTRO";
+            hasStartedPracticeRef.current = false;
+            setActiveView("INTRO");
+          } else {
+            activeViewRef.current = "STAGE";
+            hasStartedPracticeRef.current = true;
+            setActiveView("STAGE");
+            stageSpeechRef.current = STAGE_COACH_NUDGE;
+            stageCoachNoteRef.current = firstStage.playbook.coachNote;
+            setCurrentSpeech(STAGE_COACH_NUDGE);
+            setCoachNote(firstStage.playbook.coachNote);
+          }
+        }
+
+        bootSpeechTimerRef.current = setTimeout(() => {
+          bootSpeechTimerRef.current = null;
+          if (cancelled) return;
+          const bootCartridge = activeCartridgeRef.current;
+          if (bootCartridge.introLesson?.type === "AI_STORYBOARD") {
+            playIntroBeat(0, bootCartridge, openaiKey, geminiKey);
+          } else if (bootCartridge.introLesson?.type === "HUMAN_VIDEO") {
+            enterHumanVideoIntro(bootCartridge);
+          } else {
+            speakText(STAGE_COACH_NUDGE, {
+              overrideOpenai: openaiKey,
+              overrideGemini: geminiKey,
+            });
+          }
+        }, 250);
+      } finally {
+        if (!cancelled) {
+          hasCompletedInitialBootRef.current = true;
+          setIsStudioReady(true);
         }
       }
-      const loadedProfilesCheck = activeProfileRef.current;
-      void loadedProfilesCheck;
-      const savedGemini = localStorage.getItem("GEMINI_KEY") || "";
-      const savedOpenai = localStorage.getItem("OPENAI_KEY") || "";
-      const savedMuted =
-        localStorage.getItem(VOICE_MUTE_STORAGE_KEY) === "true";
+    };
 
-      if (savedGemini) setGeminiKey(savedGemini);
-      if (savedOpenai) setOpenaiKey(savedOpenai);
-      keysRef.current = { geminiKey: savedGemini, openaiKey: savedOpenai };
-      setIsVoiceMuted(savedMuted);
-      isVoiceMutedRef.current = savedMuted;
+    void runInitialBoot();
 
-      if (savedMuted) {
-        setVoiceEngineUsed("Muted (Read-Along)");
-      } else if (savedOpenai) {
-        setVoiceEngineUsed("OpenAI Expressive");
-      } else if (savedGemini) {
-        setVoiceEngineUsed("Gemini Native Audio");
+    return () => {
+      cancelled = true;
+      if (bootSpeechTimerRef.current) {
+        clearTimeout(bootSpeechTimerRef.current);
+        bootSpeechTimerRef.current = null;
       }
-
-      const timer = setTimeout(() => {
-        if (hasBootResumedRef.current) return;
-        const bootCartridge = activeCartridgeRef.current;
-        if (bootCartridge.introLesson?.type === "AI_STORYBOARD") {
-          playIntroBeat(0, bootCartridge, savedOpenai, savedGemini);
-        } else if (bootCartridge.introLesson?.type === "HUMAN_VIDEO") {
-          enterHumanVideoIntro(bootCartridge);
-        } else {
-          speakText(STAGE_COACH_NUDGE, {
-            overrideOpenai: savedOpenai,
-            overrideGemini: savedGemini,
-          });
-        }
-      }, 600);
-
-      return () => {
-        clearTimeout(timer);
-        abortInFlightRequestsAndAudio();
-      };
-    }
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [isHydrated, catalogIndex]);
+
+  // Sync active lesson coordinates to URL via router.replace (never re-triggers boot)
+  useEffect(() => {
+    if (!isStudioReady || !hasCompletedInitialBootRef.current) return;
+
+    const nextParams = new URLSearchParams();
+    if (activeTrackId && activePaperCheckpointId) {
+      nextParams.set("track", activeTrackId);
+      nextParams.set("checkpoint", activePaperCheckpointId);
+    } else if (activeTrackId) {
+      nextParams.set("track", activeTrackId);
+      nextParams.set("module", activeCartridge.manifest.id);
+    } else {
+      nextParams.set("module", activeCartridge.manifest.id);
+      nextParams.set("standalone", "1");
+    }
+
+    const nextQuery = nextParams.toString();
+    if (nextQuery !== searchParams.toString()) {
+      router.replace(`/?${nextQuery}`, { scroll: false });
+    }
+  }, [
+    isStudioReady,
+    activeTrackId,
+    activePaperCheckpointId,
+    activeCartridge.manifest.id,
+    searchParams,
+    router,
+  ]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -725,7 +746,7 @@ export default function Home() {
           );
           activeSessionRef.current = updated;
           stageEnteredAtMsRef.current = Date.now();
-          setSessionLogs(saveSessionLog(updated));
+          persistSessionLog(updated);
         }
       }
     };
@@ -735,7 +756,7 @@ export default function Home() {
       document.removeEventListener("visibilitychange", handleVisibilityOrHide);
       window.removeEventListener("pagehide", handleVisibilityOrHide);
     };
-  }, []);
+  }, [persistSessionLog]);
 
   const stopAudioPlayback = () => {
     // Advance speech epoch before cancelling so any async speechSynthesis.onend is ignored
@@ -807,6 +828,10 @@ export default function Home() {
   };
 
   const abortInFlightRequestsAndAudio = () => {
+    if (bootSpeechTimerRef.current) {
+      clearTimeout(bootSpeechTimerRef.current);
+      bootSpeechTimerRef.current = null;
+    }
     if (stageTransitionTimerRef.current) {
       clearTimeout(stageTransitionTimerRef.current);
       stageTransitionTimerRef.current = null;
@@ -833,12 +858,8 @@ export default function Home() {
   };
 
   const handleToggleVoiceMute = () => {
-    const nextMuted = !isVoiceMutedRef.current;
+    const nextMuted = toggleVoiceMute();
     isVoiceMutedRef.current = nextMuted;
-    setIsVoiceMuted(nextMuted);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(VOICE_MUTE_STORAGE_KEY, String(nextMuted));
-    }
     if (nextMuted) {
       if (introAdvanceTimerRef.current) {
         clearTimeout(introAdvanceTimerRef.current);
@@ -1331,7 +1352,7 @@ export default function Home() {
     });
     activeSessionRef.current = created;
     stageEnteredAtMsRef.current = Date.now();
-    setSessionLogs(saveSessionLog(created));
+    persistSessionLog(created);
     return created;
   };
 
@@ -1341,7 +1362,7 @@ export default function Home() {
     const base = ensureActiveSessionEntry();
     const next = updater(base);
     activeSessionRef.current = next;
-    setSessionLogs(saveSessionLog(next));
+    persistSessionLog(next);
   };
 
   const flushActiveStageElapsedTime = () => {
@@ -1365,8 +1386,25 @@ export default function Home() {
       : stageToMeta(activeStageRef.current);
     const updated = recordStageTimeDelta(currentSession, meta, deltaSec);
     activeSessionRef.current = updated;
-    setSessionLogs(saveSessionLog(updated));
+    persistSessionLog(updated);
   };
+
+  const flushStageElapsedRef = useRef(flushActiveStageElapsedTime);
+  flushStageElapsedRef.current = flushActiveStageElapsedTime;
+  const abortOnUnmountRef = useRef(abortInFlightRequestsAndAudio);
+  abortOnUnmountRef.current = abortInFlightRequestsAndAudio;
+
+  useEffect(() => {
+    return () => {
+      flushStageElapsedRef.current();
+      abortOnUnmountRef.current();
+      try {
+        recognitionRef.current?.stop?.();
+      } catch {
+        // ignore
+      }
+    };
+  }, []);
 
   const scheduleTrackAutoAdvance = (
     currentTrack: TrackSpec,
@@ -1474,7 +1512,7 @@ export default function Home() {
         false,
         moduleHadThreeStrikesRef.current
       );
-      setProfiles(updatedProfiles);
+      setProfilesState(updatedProfiles);
 
       const nextStageObj =
         cartridge.stages.find((s) => s.stageNumber === targetStageNumber) ||
@@ -1551,7 +1589,7 @@ export default function Home() {
           true,
           moduleHadThreeStrikesRef.current
         );
-        setProfiles(updatedProfiles);
+        setProfilesState(updatedProfiles);
         const updatedActiveProfile =
           updatedProfiles.find((p) => p.id === activeProfileIdRef.current) ||
           updatedProfiles[0];
@@ -1620,7 +1658,7 @@ export default function Home() {
       step.id,
       !moduleHadThreeStrikesRef.current
     );
-    setProfiles(updatedProfiles);
+    setProfilesState(updatedProfiles);
     const updatedActiveProfile =
       updatedProfiles.find((p) => p.id === activeProfileIdRef.current) ||
       updatedProfiles[0];
@@ -1920,7 +1958,7 @@ export default function Home() {
         activeCartridgeRef.current,
         currentStage
       );
-      setProfiles(updatedProfiles);
+      setProfilesState(updatedProfiles);
       maybeSetVideoPeek(
         currentStage.playbook.trapCards[0]?.videoPeekSec ??
           currentStage.playbook.videoPeekSec
@@ -2883,13 +2921,14 @@ export default function Home() {
 
   const startCartridge = (
     cartridge: TutorCartridge,
-    options?: { resumeStageNumber?: number }
+    options?: { resumeStageNumber?: number; forceStageView?: boolean }
   ) => {
     flushActiveStageElapsedTime();
     const firstStageNum = cartridge.stages[0]?.stageNumber ?? 1;
     const targetResume = options?.resumeStageNumber;
     if (
       !cartridge.introLesson ||
+      options?.forceStageView ||
       (targetResume !== undefined && targetResume > firstStageNum)
     ) {
       resetToStage(cartridge, targetResume ?? firstStageNum, {
@@ -2950,14 +2989,15 @@ export default function Home() {
     nextTrackId?: string | null,
     options?: {
       smartResume?: boolean;
+      stageOverride?: number;
       profileOverride?: ChildProfile;
       skipPersistActiveTrack?: boolean;
     }
-  ) => {
+  ): Promise<boolean> => {
     setIsLoadingModule(true);
     try {
       const resolved = await trackCatalogRepository.getModule(moduleId);
-      if (!resolved) return;
+      if (!resolved) return false;
       setActivePaperCheckpointId(null);
       activePaperCheckpointIdRef.current = null;
       activePaperCheckpointRef.current = null;
@@ -2970,6 +3010,9 @@ export default function Home() {
       let resolvedNextTrackId: string | null | undefined = nextTrackId;
       if (nextTrackId !== undefined) {
         setActiveTrackId(nextTrackId);
+        activeTrackRef.current = nextTrackId
+          ? tracks.find((t) => t.manifest.id === nextTrackId) ?? null
+          : null;
       } else if (
         activeTrackRef.current &&
         !getResolvedTrackSteps(activeTrackRef.current).some(
@@ -2977,6 +3020,7 @@ export default function Home() {
         )
       ) {
         setActiveTrackId(null);
+        activeTrackRef.current = null;
         resolvedNextTrackId = null;
       }
       if (
@@ -2988,12 +3032,19 @@ export default function Home() {
           profileForResume.id,
           resolvedNextTrackId
         );
-        setProfiles(updatedProfiles);
+        setProfilesState(updatedProfiles);
       }
-      const resumeStageNumber = options?.smartResume
-        ? getResumeStageNumber(resolved, profileForResume)
-        : undefined;
-      startCartridge(resolved, { resumeStageNumber });
+      const resumeStageNumber =
+        options?.stageOverride !== undefined
+          ? options.stageOverride
+          : options?.smartResume
+            ? getResumeStageNumber(resolved, profileForResume)
+            : undefined;
+      startCartridge(resolved, {
+        resumeStageNumber,
+        forceStageView: options?.stageOverride !== undefined,
+      });
+      return true;
     } finally {
       setIsLoadingModule(false);
     }
@@ -3004,13 +3055,13 @@ export default function Home() {
     trackId: string,
     options?: {
       smartResume?: boolean;
+      stageOverride?: number;
       profileOverride?: ChildProfile;
       skipPersistActiveTrack?: boolean;
     }
-  ) => {
+  ): Promise<boolean> => {
     if (step.type === "module") {
-      await launchModuleById(step.moduleId, trackId, options);
-      return;
+      return await launchModuleById(step.moduleId, trackId, options);
     }
 
     flushActiveStageElapsedTime();
@@ -3021,12 +3072,13 @@ export default function Home() {
       options?.profileOverride ?? activeProfileRef.current;
     const track = tracks.find((t) => t.manifest.id === trackId) ?? activeTrackRef.current;
     setActiveTrackId(trackId);
+    activeTrackRef.current = track ?? null;
     if (
       !options?.skipPersistActiveTrack &&
       profileForStep
     ) {
       const updatedProfiles = setChildActiveTrack(profileForStep.id, trackId);
-      setProfiles(updatedProfiles);
+      setProfilesState(updatedProfiles);
     }
 
     activePaperCheckpointIdRef.current = step.id;
@@ -3066,6 +3118,7 @@ export default function Home() {
     setCoachNote(step.coachNote || "Paper Checkpoint");
     setProviderUsed("Paper Checkpoint");
     speakText(introSpeech);
+    return true;
   };
 
   const switchToChildWorkspace = (
@@ -3074,8 +3127,7 @@ export default function Home() {
   ) => {
     flushActiveStageElapsedTime();
     activeSessionRef.current = null;
-    persistActiveProfileId(targetProfileId);
-    setActiveProfileId(targetProfileId);
+    selectActiveProfile(targetProfileId);
     activeProfileIdRef.current = targetProfileId;
 
     const sourceList = updatedProfilesOverride ?? profiles;
@@ -3168,21 +3220,6 @@ export default function Home() {
           smartResume: true,
         });
       }
-    }
-  };
-
-  const openAdminConsole = (tab: AdminConsoleTab = "learners") => {
-    flushActiveStageElapsedTime();
-    setSessionLogs(loadSessionLogs());
-    setAdminConsoleInitialTab(tab);
-    setShowAdminConsoleModal(true);
-  };
-
-  const handleToggleAdminMode = () => {
-    const next = !isAdminMode;
-    setIsAdminMode(next);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_MODE_STORAGE_KEY, String(next));
     }
   };
 
@@ -3375,21 +3412,6 @@ export default function Home() {
     }
   };
 
-  const handleSaveKeys = () => {
-    localStorage.setItem("GEMINI_KEY", geminiKey.trim());
-    localStorage.setItem("OPENAI_KEY", openaiKey.trim());
-    if (!isVoiceMutedRef.current) {
-      setVoiceEngineUsed(
-        openaiKey.trim()
-          ? "OpenAI Expressive"
-          : geminiKey.trim()
-            ? "Gemini Native Audio"
-            : "Browser Voice"
-      );
-    }
-    setShowKeyModal(false);
-  };
-
   const activeModuleProgress = activeProfile?.moduleProgress[activeCartridge.manifest.id];
   const completedStageIdSet = new Set(
     activeModuleProgress?.completedStageIds || []
@@ -3441,6 +3463,19 @@ export default function Home() {
   const showQuietCoachNote =
     !(activeView === "INTRO" && !activePaperCheckpoint) && Boolean(coachNote);
 
+  if (!isStudioReady) {
+    return (
+      <main className="min-h-screen canvas-dot-grid flex items-center justify-center p-6">
+        <div className="rounded-[28px] bg-white px-8 py-6 text-center tactile-card space-y-2">
+          <div className="text-3xl animate-bounce">🧭</div>
+          <p className="text-sm font-black text-slate-700">
+            Preparing your learning studio...
+          </p>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen canvas-dot-grid flex flex-col overflow-x-hidden">
       {/* Adaptive Slim Studio Header */}
@@ -3449,25 +3484,24 @@ export default function Home() {
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#E7E2D8] bg-white/95 px-3 py-2 shadow-sm">
             {/* Left Area: Back to Tracks/Library + Compact Track Step / Module Popover */}
             <div className="flex items-center gap-1.5 min-w-0">
-              <button
-                type="button"
+              <Link
+                href="/tracks"
                 onClick={() => {
                   setShowTrackMenu(false);
-                  setLibraryInitialTab(activeTrack ? "tracks" : "library");
-                  setShowLibraryModal(true);
+                  flushActiveStageElapsedTime();
                 }}
                 title={
                   activeTrack
                     ? "Browse Learning Tracks & Printable PDFs"
-                    : "Open Module Library"
+                    : "Open Learning Tracks"
                 }
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 cursor-pointer transition-colors shrink-0"
+                className="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 transition-colors shrink-0"
               >
                 <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
                 <span className="max-w-[130px] sm:max-w-[170px] truncate">
-                  {activeTrack ? activeTrack.manifest.title : "Library"}
+                  {activeTrack ? activeTrack.manifest.title : "Tracks"}
                 </span>
-              </button>
+              </Link>
 
               <div className="relative min-w-0">
                 <button
@@ -3476,8 +3510,8 @@ export default function Home() {
                     if (activeTrack || isAdminMode) {
                       setShowTrackMenu((v) => !v);
                     } else {
-                      setLibraryInitialTab("library");
-                      setShowLibraryModal(true);
+                      flushActiveStageElapsedTime();
+                      router.push("/tracks");
                     }
                   }}
                   title={
@@ -3746,7 +3780,7 @@ export default function Home() {
             {/* Right Area: Profile Pill + Sound Toggle + Parent/Admin Gear */}
             <div className="flex items-center gap-1.5 shrink-0">
               <button
-                onClick={() => setShowProfileModal(true)}
+                onClick={openProfileModal}
                 title="Switch learner profile or view strengths"
                 className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 text-xs font-black text-amber-950 hover:bg-amber-100 cursor-pointer transition-colors"
               >
@@ -3778,117 +3812,10 @@ export default function Home() {
               </button>
 
               {/* Tucked Parent / Admin Menu */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowAdminMenu((v) => !v)}
-                  title="Parent & Admin Tools"
-                  aria-label="Parent and Admin Menu"
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl border cursor-pointer transition-colors ${
-                    isAdminMode || showAdminMenu
-                      ? "bg-indigo-50 text-indigo-700 border-indigo-300"
-                      : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
-                  }`}
-                >
-                  <Settings className="h-4 w-4" />
-                </button>
-
-                {showAdminMenu && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-30"
-                      onClick={() => setShowAdminMenu(false)}
-                    />
-                    <div className="absolute right-0 top-11 z-40 w-64 rounded-2xl border-2 border-[#E7E2D8] bg-white p-2 shadow-xl space-y-1">
-                      <div className="px-2.5 py-1 text-[10px] font-black uppercase tracking-wider text-slate-400">
-                        Parent / Admin Tools
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAdminMenu(false);
-                          openAdminConsole("learners");
-                        }}
-                        className="flex w-full items-center gap-2 rounded-xl bg-indigo-50 px-2.5 py-2 text-left text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
-                      >
-                        <Shield className="h-4 w-4 text-indigo-600" />
-                        <span>Admin &amp; Family Console</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAdminMenu(false);
-                          openAdminConsole("sessions");
-                        }}
-                        className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Activity className="h-4 w-4 text-indigo-500" />
-                          <span>Session Logs Inspector</span>
-                        </span>
-                        <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-black text-slate-600">
-                          {sessionLogs.length}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAdminMenu(false);
-                          setShowKeyModal(true);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <KeyRound className="h-4 w-4 text-amber-500" />
-                        <span>API Keys</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAdminMenu(false);
-                          startCartridge(activeCartridge);
-                        }}
-                        className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <RotateCcw className="h-4 w-4 text-slate-500" />
-                        <span>Restart Current Module</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleToggleAdminMode}
-                        className="flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                      >
-                        <span className="flex items-center gap-2">
-                          <Sparkles className="h-4 w-4 text-indigo-500" />
-                          <span>Creator / Admin Mode</span>
-                        </span>
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
-                            isAdminMode
-                              ? "bg-indigo-600 text-white"
-                              : "bg-slate-200 text-slate-600"
-                          }`}
-                        >
-                          {isAdminMode ? "ON" : "OFF"}
-                        </span>
-                      </button>
-                      {isAdminMode && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setShowAdminMenu(false);
-                            setLibraryInitialTab("library");
-                            setShowLibraryModal(true);
-                          }}
-                          className="flex w-full items-center gap-2 rounded-xl bg-indigo-50 px-2.5 py-2 text-left text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
-                        >
-                          <BookOpen className="h-4 w-4" />
-                          <span>Open Draft Sandbox / Import</span>
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
-              </div>
+              <AdminMenuPopover
+                onBeforeNavigate={flushActiveStageElapsedTime}
+                onRestartModule={() => startCartridge(activeCartridge)}
+              />
             </div>
           </div>
 
@@ -3897,16 +3824,14 @@ export default function Home() {
               <span>
                 No Learning Tracks assigned to {activeProfile.name} yet.
               </span>
-              <button
-                type="button"
-                onClick={() => {
-                  openAdminConsole("learners");
-                }}
-                className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+              <Link
+                href="/admin/learners"
+                onClick={() => flushActiveStageElapsedTime()}
+                className="flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-black text-indigo-700 hover:bg-indigo-100"
               >
                 <Shield className="h-3.5 w-3.5" />
                 Assign Tracks in Admin Console
-              </button>
+              </Link>
             </div>
           )}
         </div>
@@ -4341,252 +4266,35 @@ export default function Home() {
           />
         )}
 
-      {/* Module Library Modal */}
-      <ModuleLibraryModal
-        isOpen={showLibraryModal}
-        onClose={() => setShowLibraryModal(false)}
-        isAdminMode={isAdminMode}
-        initialTab={libraryInitialTab}
-        tracks={visibleLibraryTracks}
-        activeTrackId={activeTrackId}
-        moduleSummaries={moduleSummaries}
-        activeCartridgeId={activeCartridge.manifest.id}
-        activePaperCheckpointId={activePaperCheckpointId}
-        activeProfile={activeProfile}
-        curriculumOverrides={curriculumOverrides}
-        onOverridesChange={setCurriculumOverrides}
-        onSelectModule={launchModuleById}
-        onSelectTrackStep={launchTrackStep}
-        onCustomCartridgesChange={(updated) => {
-          setCustomCartridges(updated);
-          const currentId = activeCartridge.manifest.id;
-          const nextSummary = mergeCatalogAndDraftModules(
-            catalogIndex ?? {
-              schemaVersion: "1.0",
-              updatedAt: new Date(0).toISOString(),
-              tracks: [],
-              moduleSummaries: [],
-            },
-            updated,
-            BUILT_IN_CARTRIDGES
-          ).find((m) => m.id === currentId);
-          if (!nextSummary) {
-            void launchModuleById(BUILT_IN_CARTRIDGES[0].manifest.id, null);
-          } else if (nextSummary.cartridge) {
-            if (nextSummary.cartridge !== activeCartridge) {
-              startCartridge(nextSummary.cartridge);
-            }
-          } else {
-            // Reverted from a local draft back to a lazy-loaded published module
-            void launchModuleById(currentId, activeTrackId);
-          }
-        }}
-      />
-
       {/* Kid-Friendly Learner Switcher Modal */}
       <ProfileModal
-        isOpen={showProfileModal}
-        onClose={() => setShowProfileModal(false)}
+        isOpen={isProfileModalOpen}
+        onClose={closeProfileModal}
         profiles={profiles}
         activeProfileId={activeProfile.id}
         tracks={tracks}
         onSelectProfile={(id) => switchToChildWorkspace(id)}
-        onOpenParentHub={() => {
-          openAdminConsole("learners");
-        }}
+        onOpenParentHub={() => flushActiveStageElapsedTime()}
       />
-
-      {/* Unified Admin & Family Console Modal */}
-      <AdminConsoleModal
-        isOpen={showAdminConsoleModal}
-        onClose={() => setShowAdminConsoleModal(false)}
-        initialTab={adminConsoleInitialTab}
-        profiles={profiles}
-        activeProfileId={activeProfile.id}
-        publishedTracks={publishedTracks}
-        resolvedTracks={resolvedTracks}
-        trackSandbox={trackSandbox}
-        moduleSummaries={moduleSummaries}
-        activeCartridgeId={activeCartridge.manifest.id}
-        curriculumOverrides={curriculumOverrides}
-        sessionLogs={sessionLogs}
-        suggestedChapter={suggestedPlacement.chapter}
-        suggestedOrder={suggestedPlacement.order}
-        onDeleteSessionLog={(sessionId) => {
-          setSessionLogs(deleteSessionLog(sessionId));
-        }}
-        onClearSessionLogs={() => {
-          setSessionLogs(clearSessionLogs());
-        }}
-        onOpenAsChild={(id) => {
-          setShowAdminConsoleModal(false);
-          switchToChildWorkspace(id);
-        }}
-        onOpenApiKeys={() => setShowKeyModal(true)}
-        onOverridesChange={setCurriculumOverrides}
-        onCustomCartridgesChange={(updated) => {
-          setCustomCartridges(updated);
-        }}
-        onLaunchModule={(moduleId) => {
-          void launchModuleById(moduleId, null);
-        }}
-        onPlayTrack={(track) => {
-          const resume = getNextUncompletedModuleId(track, activeProfile);
-          const targetStep = resume.step ?? getResolvedTrackSteps(track)[0];
-          if (targetStep) {
-            void launchTrackStep(targetStep, track.manifest.id, {
-              smartResume: true,
-            });
-          }
-        }}
-        onTrackSandboxChange={(nextSandbox, deletedTrackId) => {
-          setTrackSandbox(nextSandbox);
-          const nextMergedTracks = mergeTracksWithSandbox(
-            publishedTracks,
-            nextSandbox
-          ).map((r) => r.track);
-          if (deletedTrackId) {
-            const cleanedProfiles = removeDeletedTrackFromProfiles(
-              deletedTrackId,
-              nextMergedTracks.map((t) => t.manifest.id)
-            );
-            setProfiles(cleanedProfiles);
-            if (activeTrackId === deletedTrackId) {
-              setActivePaperCheckpointId(null);
-              activePaperCheckpointIdRef.current = null;
-              activePaperCheckpointRef.current = null;
-              const updatedActive = cleanedProfiles.find(
-                (p) => p.id === activeProfile.id
-              );
-              const fallbackTrack = resolveProfileActiveTrack(
-                nextMergedTracks,
-                updatedActive
-              );
-              if (fallbackTrack) {
-                const firstStep = getResolvedTrackSteps(fallbackTrack)[0];
-                if (firstStep) {
-                  void launchTrackStep(
-                    firstStep,
-                    fallbackTrack.manifest.id,
-                    {
-                      smartResume: true,
-                      profileOverride: updatedActive,
-                      skipPersistActiveTrack: true,
-                    }
-                  );
-                }
-              } else {
-                setActiveTrackId(null);
-                activeTrackRef.current = null;
-              }
-            }
-          }
-        }}
-        onProfilesChange={(updated, nextActiveId) => {
-          setProfiles(updated);
-          if (nextActiveId) {
-            switchToChildWorkspace(nextActiveId, updated);
-            return;
-          }
-          const updatedActive = updated.find((p) => p.id === activeProfile.id);
-          if (updatedActive && tracks.length > 0) {
-            const nextTrack = resolveProfileActiveTrack(tracks, updatedActive);
-            if (nextTrack?.manifest.id !== activeTrackId) {
-              if (nextTrack) {
-                const resume = getNextUncompletedModuleId(
-                  nextTrack,
-                  updatedActive
-                );
-                const targetStep =
-                  resume.step ?? getResolvedTrackSteps(nextTrack)[0];
-                if (targetStep) {
-                  void launchTrackStep(targetStep, nextTrack.manifest.id, {
-                    smartResume: true,
-                    profileOverride: updatedActive,
-                    skipPersistActiveTrack: true,
-                  });
-                }
-              } else {
-                setActivePaperCheckpointId(null);
-                activePaperCheckpointIdRef.current = null;
-                activePaperCheckpointRef.current = null;
-                setActiveTrackId(null);
-                activeTrackRef.current = null;
-              }
-            }
-          }
-        }}
-      />
-
-      {/* Keys Modal */}
-      {showKeyModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-[28px] bg-white p-6 tactile-card space-y-4">
-            <div className="flex items-center justify-between border-b-2 border-[#E7E2D8] pb-3">
-              <h3 className="flex items-center gap-2 text-lg font-black text-slate-800">
-                <KeyRound className="h-5 w-5 text-amber-500" />
-                API Keys
-              </h3>
-              <button
-                onClick={() => setShowKeyModal(false)}
-                className="text-slate-400 hover:text-slate-700 text-lg font-bold"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs font-semibold text-slate-500 leading-relaxed">
-              Add your OpenAI or Gemini key to hear{" "}
-              <strong>real human-like voices</strong> and unlock full{" "}
-              <strong>Director&apos;s Playbook AI</strong> coaching! Keys are
-              saved locally in your browser.
-            </p>
-
-            <div className="space-y-3">
-              <div>
-                <label className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-600">
-                  OpenAI Key (Expressive Voice TTS + GPT-4o-mini)
-                </label>
-                <input
-                  type="password"
-                  value={openaiKey}
-                  onChange={(e) => setOpenaiKey(e.target.value)}
-                  placeholder="sk-..."
-                  className="w-full rounded-xl border-2 border-[#E7E2D8] px-3 py-2 text-sm font-mono text-slate-800 outline-none focus:border-indigo-400"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-black uppercase tracking-wider text-slate-600">
-                  Gemini Key (Gemini 3.8 Flash + Native Aoede Voice)
-                </label>
-                <input
-                  type="password"
-                  value={geminiKey}
-                  onChange={(e) => setGeminiKey(e.target.value)}
-                  placeholder="AQ.Ab8... or AIzaSy..."
-                  className="w-full rounded-xl border-2 border-[#E7E2D8] px-3 py-2 text-sm font-mono text-slate-800 outline-none focus:border-indigo-400"
-                />
-              </div>
-            </div>
-
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                onClick={() => setShowKeyModal(false)}
-                className="rounded-xl px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-800"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleSaveKeys}
-                className="tactile-btn-primary rounded-xl px-5 py-2 text-xs font-black text-white"
-              >
-                Save Keys
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </main>
+  );
+}
+
+export default function Home() {
+  return (
+    <Suspense
+      fallback={
+        <main className="min-h-screen canvas-dot-grid flex items-center justify-center p-6">
+          <div className="rounded-[28px] bg-white px-8 py-6 text-center tactile-card space-y-2">
+            <div className="text-3xl">🧭</div>
+            <p className="text-sm font-black text-slate-700">
+              Loading WonderMath Studio...
+            </p>
+          </div>
+        </main>
+      }
+    >
+      <StudentStudioContent />
+    </Suspense>
   );
 }

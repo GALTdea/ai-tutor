@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { AppWorkspaceProvider } from "@/providers/AppWorkspaceProvider";
 
 export const metadata: Metadata = {
   title: "WonderMath — Interactive AI Tutor",
@@ -21,7 +22,7 @@ export default function RootLayout({
             "ui-rounded, 'SF Pro Rounded', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
         }}
       >
-        {children}
+        <AppWorkspaceProvider>{children}</AppWorkspaceProvider>
       </body>
     </html>
   );
