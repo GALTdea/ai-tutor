@@ -24,7 +24,7 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 ## 2. Core Architectural Laws (Non-Negotiable)
 
 1. **Host Console vs. Cartridge & Track Separation:**
-   - The Host Runtime (`src/app/page.tsx`, `/api/tutor`, `/api/voice`, `TutorDock`) must remain **100% lesson- and subject-agnostic**.
+   - The Host Runtime (`src/app/studio/page.tsx`, `/api/tutor`, `/api/voice`, `TutorDock`) must remain **100% lesson- and subject-agnostic**.
    - Lesson-specific content, stages, initial board states, referee goals, and the **Director's Playbook** live strictly inside **Pure-JSON Cartridges (`.tutor.json`)**.
    - Multi-module learning bundles (**Tracks**) are pure-JSON manifests that compose `.tutor.json` modules by ID from a shared module pool and attach printable PDF links (`/content/...` or `https://...`).
 2. **100% Pure JSON Cartridges (Zero Executable Code & Zero Raw CSS/SVG Strings):**

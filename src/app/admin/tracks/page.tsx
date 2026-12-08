@@ -38,7 +38,9 @@ function AdminTracksContent() {
         updateTrackSandbox(nextSandbox, deletedTrackId);
       }}
       onPlayTrack={(track) => {
-        router.push(`/?track=${encodeURIComponent(track.manifest.id)}&resume=1`);
+        router.push(
+          `/studio?track=${encodeURIComponent(track.manifest.id)}&resume=1`
+        );
       }}
     />
   );

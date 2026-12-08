@@ -15,6 +15,7 @@ export default function AdminLearnersPage() {
     suggestedPlacement,
     setProfilesState,
     selectActiveProfile,
+    lockAdminPin,
   } = useAppWorkspace();
 
   return (
@@ -27,8 +28,9 @@ export default function AdminLearnersPage() {
       suggestedOrder={suggestedPlacement.order}
       onProfilesChange={setProfilesState}
       onOpenAsChild={(id) => {
+        lockAdminPin({ disableAdminMode: true });
         selectActiveProfile(id);
-        router.push("/");
+        router.push("/home");
       }}
     />
   );

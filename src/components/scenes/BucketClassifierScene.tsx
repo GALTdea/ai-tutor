@@ -114,7 +114,7 @@ export function BucketClassifierScene({
         }}
         whileHover={{ y: -2 }}
         whileTap={{ scale: 0.97 }}
-        className={`cursor-grab active:cursor-grabbing rounded-2xl px-3.5 py-2.5 shadow-sm transition-all select-none ${
+        className={`min-h-[44px] cursor-grab active:cursor-grabbing rounded-2xl px-3.5 py-2.5 shadow-sm transition-all select-none touch-manipulation ${
           isSelected
             ? pack.selectedCardClass
             : isMisplaced
@@ -265,7 +265,7 @@ export function BucketClassifierScene({
                     moveItemTo(board.selectedItemId, bucket.id);
                   }
                 }}
-                className={`min-h-[160px] rounded-2xl p-4 transition-all flex flex-col ${
+                className={`min-h-[160px] rounded-2xl p-4 transition-all flex flex-col touch-manipulation ${
                   pack.surfaceCardClass
                 } ${
                   isOver || board.selectedItemId

@@ -310,24 +310,32 @@
 
 ---
 
-### Phase 11: Tablet / iPad Ergonomics, Voice Polish & Household Live Deploy 🔜 NEXT
-- **Status:** 🔜 Ready for Planning & Approval
-- **Recommended Model Tier:** ⚡ **Argon / Hydrogen (Medium)** *(with 🧠 Hydrogen High review for middleware/rate-limit security)*
-- **Goal:** Ship a live Vercel deployment of the static `public/content/` catalog that the author's daughters can use independently on iPads at home—generating real Session Inspector data before building multi-family auth and cloud databases.
+### Phase 11: User Flow Architecture, Tablet Ergonomics & Household Live Deploy 🟡 IN PROGRESS (11A ✅; 11B 🔜)
+- **Status:** 🟡 Phase 11A Completed (2026-12-07); Phase 11B Ready for Planning & Approval
+- **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(for `/studio` audio/boot state refactoring, shared `HTMLAudioElement` unlock, playtest isolation, and middleware/rate-limit security)* + ⚡ **Argon / Hydrogen (Medium)** *(for `/` Lobby, `/home` Kid Dashboard, PIN modal, and iPad primitive ergonomics)*
+- **Goal:** Ship a calm, kid-safe user flow (`/` Lobby → `/home` Kid Dashboard → silent-on-mount `/studio`) and live Vercel deployment of the static `public/content/` catalog so the author's daughters can learn independently on iPads at home—generating clean Session Inspector data before building multi-family auth and cloud databases.
 - **Deliverables:**
-  - [ ] **1. iPad & Touch Ergonomics Audit (`src/components/scenes/**`, `src/app/page.tsx`):**
-    - Harden drag/tap targets across all 7 primitives for iPad Safari/Chrome (`touch-action` scroll locks during drag, comfortable tap sizing, responsive 2-column Split Studio polish for iPad landscape & portrait).
-  - [ ] **2. Voice Reliability & Learner Clarity Polish (`src/app/page.tsx`, `src/components/TutorDock.tsx`, `src/app/api/voice/route.ts`):**
-    - Harden mic/STT error recovery and visual listening/thinking/speaking states, ensure smooth Read-Along mode ergonomics, and polish the kid-friendly `"Who's Learning?"` resume landing flow + end-of-module & end-of-Track mastery recaps.
-  - [ ] **3. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`, `src/app/admin/layout.tsx`, `src/app/page.tsx`):**
-    - Use server-side default `GEMINI_API_KEY` / `OPENAI_API_KEY` env vars (already supported in API routes; BYOK remains optional) protected by a lightweight server-side **Household Access Passcode** (HTTP-only cookie verified in middleware/API routes) + per-session/IP API rate limiting so a live Vercel URL cannot have its API keys abused.
-    - Add a simple **4-digit Parent/Admin UI PIN** guarding `src/app/admin/layout.tsx` (protecting all `/admin/*` routes) and the `Creator / Admin Mode` toggle so children on tablets stay cleanly inside their kid workspace (`/` and `/tracks`).
-  - [ ] **4. Flagship Catalog Publish & Vercel Deploy (`public/content/**`):**
-    - Commit polished flagship launch Tracks (e.g., *Fraction Foundations* + *Number Sense*) and printable PDF Field Guides to `public/content/`, deploy live on Vercel, and verify end-to-end on real iPads.
+  - [x] **1. Household Lobby (`/`), Unified Kid Home (`/home`) & Studio Move (`/studio`):** *(Phase 11A)*
+    - Converted `src/app/page.tsx` into the calm, zero-audio **Household Lobby** (`"Who's Learning Today?"` learner cards + `Parent Console 🔒` button).
+    - Created `src/app/home/page.tsx` as the unified **Kid Home Dashboard** (hero **"Up Next"** resume card, **Mastered Skills / Trophies** strip, and scoped **Assigned Tracks** shelf with printable PDFs), and redirected `src/app/tracks/page.tsx` → `/home`.
+    - Moved the Active Learning Studio from `src/app/page.tsx` to `src/app/studio/page.tsx` (updating internal links across `/admin/*`, `AdminMenuPopover`, and `router.replace('/studio?...')`), returning cleanly to `/home` on module/Track completion.
+  - [x] **2. Shared `<audio>` Unlock, Silent-on-Mount Studio & Playtest Isolation (`AppWorkspaceProvider`, `/studio`, `/admin/modules`):** *(Phase 11A)*
+    - Added singleton `HTMLAudioElement` unlock (`unlockSharedAudio()` / `getSharedAudioElement()`) inside `AppWorkspaceProvider` triggered synchronously on `/home` launch taps, while keeping `/studio` **silent on initial mount** until an explicit user tap (`Play Lesson`, `Check My Work`, or `Mic`).
+    - Upgraded `/admin/modules` launch to `/studio?module=<id>&playtest=1`, rendered a `"Draft Playtest Mode"` banner with `"← Back to Modules"`, and bypassed all `profileStore` and `sessionLogStore` writes during playtest mode.
+  - [x] **3. iPad Touch Ergonomics, Voice Recovery & 4-Digit Admin PIN Gate (`src/components/scenes/**`, `src/components/AdminPinDialog.tsx`, `src/app/admin/layout.tsx`, `AdminMenuPopover.tsx`, `TutorDock.tsx`):** *(Phase 11A)*
+    - Hardened `44px+` touch targets and `touch-manipulation` responsiveness across `HotspotCanvasScene`, `SequenceTrackScene`, `BucketClassifierScene`, `FractionSortingPlate`, `ConceptStoryboardScene`, and `TutorDock`.
+    - Added graceful STT error recovery (`micFeedback`) in `/studio` + `TutorDock` and clean completion/home-return cards.
+    - Guarded `src/app/admin/layout.tsx` (`/admin/*`) plus `Creator / Admin Mode` and `API Keys` in `AdminMenuPopover` behind a **4-digit Parent/Admin PIN** (`NEXT_PUBLIC_ADMIN_PIN`, default `"1234"`, stored in `sessionStorage`), and updated `"Open as [Child]"` in `/admin/learners` to clear the unlocked PIN state & Admin Mode before routing to `/home`.
+  - [ ] **4. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/unlock/page.tsx`, `src/app/api/auth/unlock/route.ts`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`):** *(Phase 11B)*
+    - Protect server-side default `GEMINI_API_KEY` / `OPENAI_API_KEY` env vars (BYOK remains optional) with a lightweight server-side **Household Access Passcode** (bypassed locally when `HOUSEHOLD_PASSCODE` is unset; strict HTTP-only cookie gate when set) + per-session/IP API rate limiting (`401` / `429`).
+  - [ ] **5. Flagship Catalog Publish & Vercel Deploy (`public/content/**`):** *(Phase 11B)*
+    - Commit polished flagship launch Tracks and printable PDF Field Guides to `public/content/`, deploy live on Vercel, and verify end-to-end on real iPads.
 - **Verification Criteria:**
   - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
+  - Opening `/` shows the silent Household Lobby; tapping a child opens silent `/home`; tapping a lesson unlocks shared audio and opens silent-on-mount `/studio`; finishing returns cleanly to `/home`.
+  - Launching `?playtest=1` from `/admin/modules` shows the Draft Playtest banner and leaves `profileStore` and `sessionLogStore` untouched; `"Open as [Child]"` re-locks the Admin PIN before routing to `/home`.
   - Unauthenticated direct requests to `/api/tutor` and `/api/voice` without the Household Passcode cookie (or BYOK override, if enabled) are rejected (`401`) and excessive requests return `429`.
-  - Daughters can open the live URL on an iPad, unlock once, switch profiles, play Tracks smoothly via touch + voice/Read-Along, and cannot enter Admin Console without the 4-digit PIN.
+  - Daughters can open the live URL on an iPad, unlock once, pick their profile, play Tracks smoothly via touch + voice/Read-Along, and cannot enter `/admin/*` or flip Admin Mode/API Keys without the 4-digit PIN.
 
 ---
 

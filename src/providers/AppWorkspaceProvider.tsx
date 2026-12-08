@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { BUILT_IN_CARTRIDGES } from "@/cartridges";
@@ -45,9 +46,20 @@ import {
   SessionLogEntry,
 } from "@/lib/diagnostics/sessionLogStore";
 import { ApiKeysDialog } from "@/components/ApiKeysDialog";
+import { AdminPinDialog } from "@/components/AdminPinDialog";
 
 export const VOICE_MUTE_STORAGE_KEY = "wondermath_voice_muted_v1";
 export const ADMIN_MODE_STORAGE_KEY = "wondermath_admin_mode_v1";
+export const ADMIN_PIN_SESSION_KEY = "wondermath_admin_pin_unlocked_v1";
+
+const SILENT_WAV_DATA_URI =
+  "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+
+function getConfiguredAdminPin(): string {
+  const raw = process.env.NEXT_PUBLIC_ADMIN_PIN;
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed.length === 4 ? trimmed : "1234";
+}
 
 interface AppWorkspaceContextValue {
   // Hydration & Catalog
@@ -92,12 +104,21 @@ interface AppWorkspaceContextValue {
 
   // Preferences & API Keys
   isAdminMode: boolean;
+  setAdminModeEnabled: (enabled: boolean) => void;
   toggleAdminMode: () => boolean;
   isVoiceMuted: boolean;
   toggleVoiceMute: () => boolean;
   geminiKey: string;
   openaiKey: string;
   saveApiKeys: (nextOpenaiKey: string, nextGeminiKey: string) => void;
+
+  // Shared Audio Unlock (iPad Safari) & 4-Digit Admin PIN Gate
+  getSharedAudioElement: () => HTMLAudioElement | null;
+  unlockSharedAudio: () => void;
+  isAdminPinUnlocked: boolean;
+  verifyAndUnlockAdminPin: (pin: string) => boolean;
+  lockAdminPin: (options?: { disableAdminMode?: boolean }) => void;
+  requestAdminAction: (onUnlocked: () => void) => void;
 
   // Global Lightweight Dialogs
   isKeyModalOpen: boolean;
@@ -138,12 +159,16 @@ export function AppWorkspaceProvider({
   const [sessionLogs, setSessionLogs] = useState<SessionLogEntry[]>([]);
 
   const [isAdminMode, setIsAdminMode] = useState(false);
+  const [isAdminPinUnlocked, setIsAdminPinUnlocked] = useState(false);
   const [isVoiceMuted, setIsVoiceMuted] = useState(false);
   const [geminiKey, setGeminiKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
 
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
+  const [isPinModalOpen, setIsPinModalOpen] = useState(false);
+  const pendingAdminActionRef = useRef<(() => void) | null>(null);
+  const sharedAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const reloadCatalog = useCallback(async () => {
     const loaded = await trackCatalogRepository.loadCatalog(true);
@@ -163,6 +188,9 @@ export function AppWorkspaceProvider({
     setTrackSandbox(loadTrackSandbox());
 
     setIsAdminMode(localStorage.getItem(ADMIN_MODE_STORAGE_KEY) === "true");
+    setIsAdminPinUnlocked(
+      sessionStorage.getItem(ADMIN_PIN_SESSION_KEY) === "true"
+    );
     setIsVoiceMuted(localStorage.getItem(VOICE_MUTE_STORAGE_KEY) === "true");
     setGeminiKey(localStorage.getItem("GEMINI_KEY") || "");
     setOpenaiKey(localStorage.getItem("OPENAI_KEY") || "");
@@ -330,14 +358,96 @@ export function AppWorkspaceProvider({
     setSessionLogs(clearSessionLogs());
   }, []);
 
+  const setAdminModeEnabled = useCallback((enabled: boolean) => {
+    setIsAdminMode(enabled);
+    if (typeof window !== "undefined") {
+      localStorage.setItem(ADMIN_MODE_STORAGE_KEY, String(enabled));
+    }
+  }, []);
+
   const toggleAdminMode = useCallback(() => {
     const next = !isAdminMode;
-    setIsAdminMode(next);
-    if (typeof window !== "undefined") {
-      localStorage.setItem(ADMIN_MODE_STORAGE_KEY, String(next));
-    }
+    setAdminModeEnabled(next);
     return next;
-  }, [isAdminMode]);
+  }, [isAdminMode, setAdminModeEnabled]);
+
+  const getSharedAudioElement = useCallback((): HTMLAudioElement | null => {
+    if (typeof window === "undefined") return null;
+    if (!sharedAudioRef.current) {
+      const el = new Audio();
+      el.setAttribute("playsinline", "true");
+      sharedAudioRef.current = el;
+    }
+    return sharedAudioRef.current;
+  }, []);
+
+  const unlockSharedAudio = useCallback(() => {
+    const el = getSharedAudioElement();
+    if (!el) return;
+    try {
+      // Only perform silent priming if nothing is actively playing
+      if (!el.src || el.paused || el.ended) {
+        el.muted = true;
+        el.src = SILENT_WAV_DATA_URI;
+        const p = el.play();
+        if (p && typeof p.then === "function") {
+          p.then(() => {
+            el.pause();
+            el.currentTime = 0;
+            el.muted = false;
+          }).catch(() => {
+            el.muted = false;
+          });
+        } else {
+          el.muted = false;
+        }
+      }
+    } catch {
+      el.muted = false;
+    }
+  }, [getSharedAudioElement]);
+
+  const verifyAndUnlockAdminPin = useCallback((candidate: string): boolean => {
+    if (candidate.trim() !== getConfiguredAdminPin()) {
+      return false;
+    }
+    setIsAdminPinUnlocked(true);
+    if (typeof window !== "undefined") {
+      sessionStorage.setItem(ADMIN_PIN_SESSION_KEY, "true");
+    }
+    setIsPinModalOpen(false);
+    const pending = pendingAdminActionRef.current;
+    pendingAdminActionRef.current = null;
+    if (pending) pending();
+    return true;
+  }, []);
+
+  const lockAdminPin = useCallback(
+    (options?: { disableAdminMode?: boolean }) => {
+      setIsAdminPinUnlocked(false);
+      pendingAdminActionRef.current = null;
+      setIsPinModalOpen(false);
+      if (typeof window !== "undefined") {
+        sessionStorage.removeItem(ADMIN_PIN_SESSION_KEY);
+      }
+      if (options?.disableAdminMode) {
+        setAdminModeEnabled(false);
+      }
+    },
+    [setAdminModeEnabled]
+  );
+
+  const requestAdminAction = useCallback(
+    (onUnlocked: () => void) => {
+      if (isAdminPinUnlocked) {
+        onUnlocked();
+        return;
+      }
+      pendingAdminActionRef.current = onUnlocked;
+      setIsPinModalOpen(true);
+    },
+    [isAdminPinUnlocked]
+  );
 
   const toggleVoiceMute = useCallback(() => {
     const next = !isVoiceMuted;
@@ -396,12 +506,19 @@ export function AppWorkspaceProvider({
     removeSessionLog,
     clearAllSessionLogs,
     isAdminMode,
+    setAdminModeEnabled,
     toggleAdminMode,
     isVoiceMuted,
     toggleVoiceMute,
     geminiKey,
     openaiKey,
     saveApiKeys,
+    getSharedAudioElement,
+    unlockSharedAudio,
+    isAdminPinUnlocked,
+    verifyAndUnlockAdminPin,
+    lockAdminPin,
+    requestAdminAction,
     isKeyModalOpen,
     openKeyModal,
     closeKeyModal,
@@ -419,6 +536,14 @@ export function AppWorkspaceProvider({
         openaiKey={openaiKey}
         geminiKey={geminiKey}
         onSave={saveApiKeys}
+      />
+      <AdminPinDialog
+        isOpen={isPinModalOpen}
+        onClose={() => {
+          pendingAdminActionRef.current = null;
+          setIsPinModalOpen(false);
+        }}
+        onVerify={verifyAndUnlockAdminPin}
       />
     </AppWorkspaceContext.Provider>
   );

@@ -225,22 +225,24 @@ export function ConceptStoryboardScene({
                   type="button"
                   title={`Beat ${idx + 1}: ${b.headline}`}
                   onClick={() => onSelectBeat(idx)}
-                  className="group relative h-2.5 overflow-hidden rounded-full bg-slate-300/40 cursor-pointer"
+                  className="group relative py-1.5 cursor-pointer touch-manipulation"
                 >
-                  <div
-                    className={`h-full rounded-full ${
-                      isPast
-                        ? "w-full bg-emerald-500 transition-all duration-300"
-                        : isCurrent
-                          ? "bg-indigo-500"
-                          : "w-0"
-                    }`}
-                    style={
-                      isCurrent
-                        ? { width: `${Math.max(4, Math.round(revealProgress * 100))}%` }
-                        : undefined
-                    }
-                  />
+                  <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-300/40">
+                    <div
+                      className={`h-full rounded-full ${
+                        isPast
+                          ? "w-full bg-emerald-500 transition-all duration-300"
+                          : isCurrent
+                            ? "bg-indigo-500"
+                            : "w-0"
+                      }`}
+                      style={
+                        isCurrent
+                          ? { width: `${Math.max(4, Math.round(revealProgress * 100))}%` }
+                          : undefined
+                      }
+                    />
+                  </div>
                 </button>
               );
             })}

@@ -198,7 +198,7 @@ export function HotspotCanvasScene({
                         clearAnchor(anchorId);
                       }
                     }}
-                    className={`flex items-center gap-1 rounded-full border-2 px-2.5 py-1 text-xs font-black shadow-md whitespace-nowrap cursor-pointer ${
+                    className={`flex min-h-[38px] items-center gap-1 rounded-full border-2 px-3 py-1.5 text-xs font-black shadow-md whitespace-nowrap cursor-pointer touch-manipulation ${
                       needsHint
                         ? "border-amber-400 bg-amber-50 text-amber-950 ring-2 ring-amber-300"
                         : "border-indigo-500 bg-indigo-600 text-white"
@@ -217,15 +217,19 @@ export function HotspotCanvasScene({
                       }
                     }}
                     aria-label={`Diagram pin ${idx + 1}`}
-                    className={`flex h-8 w-8 items-center justify-center rounded-full border-2 shadow-md transition-transform cursor-pointer ${
-                      isDragTarget || board.selectedLabelId
-                        ? "scale-110 border-indigo-500 bg-indigo-100 text-indigo-700 ring-4 ring-indigo-300/60"
-                        : needsHint
-                        ? "border-amber-500 bg-amber-100 text-amber-800 ring-4 ring-amber-300/70 animate-pulse"
-                        : "border-slate-700 bg-white text-slate-800 hover:scale-110"
-                    }`}
+                    className="flex h-11 w-11 items-center justify-center rounded-full cursor-pointer touch-manipulation"
                   >
-                    <MapPin className="h-4 w-4" />
+                    <span
+                      className={`flex h-9 w-9 items-center justify-center rounded-full border-2 shadow-md transition-transform ${
+                        isDragTarget || board.selectedLabelId
+                          ? "scale-110 border-indigo-500 bg-indigo-100 text-indigo-700 ring-4 ring-indigo-300/60"
+                          : needsHint
+                          ? "border-amber-500 bg-amber-100 text-amber-800 ring-4 ring-amber-300/70 animate-pulse"
+                          : "border-slate-700 bg-white text-slate-800 hover:scale-110"
+                      }`}
+                    >
+                      <MapPin className="h-4 w-4" />
+                    </span>
                   </button>
                 )}
               </div>
@@ -268,7 +272,7 @@ export function HotspotCanvasScene({
                     }
                     whileHover={{ y: -2 }}
                     whileTap={{ scale: 0.96 }}
-                    className={`flex items-center gap-1.5 rounded-2xl px-3.5 py-2 text-sm font-black cursor-grab active:cursor-grabbing transition-all ${
+                    className={`flex min-h-[44px] items-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-black cursor-grab active:cursor-grabbing transition-all touch-manipulation select-none ${
                       isSelected ? pack.selectedCardClass : pack.surfaceCardClass
                     }`}
                   >

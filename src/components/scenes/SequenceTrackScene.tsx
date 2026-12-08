@@ -252,7 +252,7 @@ function TimelineRailView({
                   swapIds(board.selectedItemId, id);
                 }
               }}
-              className={`relative flex min-w-[145px] flex-1 basis-[160px] flex-col justify-between rounded-2xl p-3.5 cursor-pointer transition-all select-none ${
+              className={`relative flex min-w-[145px] flex-1 basis-[160px] flex-col justify-between rounded-2xl p-3.5 cursor-pointer transition-all select-none touch-manipulation ${
                 isSelected
                   ? pack.selectedCardClass
                   : needsMove
@@ -296,9 +296,9 @@ function TimelineRailView({
                     moveIndex(idx, idx - 1);
                   }}
                   aria-label={`Move ${item.label} left`}
-                  className="rounded-lg px-2 py-1 text-xs font-black hover:bg-black/10 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                  className="flex min-h-[40px] min-w-[44px] items-center justify-center rounded-xl px-3 py-2 text-xs font-black hover:bg-black/10 disabled:opacity-25 cursor-pointer disabled:cursor-default touch-manipulation"
                 >
-                  <ArrowLeft className="h-3.5 w-3.5" />
+                  <ArrowLeft className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
@@ -308,9 +308,9 @@ function TimelineRailView({
                     moveIndex(idx, idx + 1);
                   }}
                   aria-label={`Move ${item.label} right`}
-                  className="rounded-lg px-2 py-1 text-xs font-black hover:bg-black/10 disabled:opacity-25 cursor-pointer disabled:cursor-default"
+                  className="flex min-h-[40px] min-w-[44px] items-center justify-center rounded-xl px-3 py-2 text-xs font-black hover:bg-black/10 disabled:opacity-25 cursor-pointer disabled:cursor-default touch-manipulation"
                 >
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-4 w-4" />
                 </button>
               </div>
             </motion.div>
@@ -397,7 +397,7 @@ function NumberLineView({
               key={pin.id}
               type="button"
               onClick={() => update({ selectedItemId: pin.id })}
-              className={`flex items-center gap-2 rounded-2xl px-3.5 py-2 text-sm font-black transition-all cursor-pointer ${
+              className={`flex min-h-[44px] items-center gap-2 rounded-2xl px-4 py-2.5 text-sm font-black transition-all cursor-pointer touch-manipulation ${
                 isSelected
                   ? pack.selectedCardClass
                   : isOffTarget
@@ -482,7 +482,7 @@ function NumberLineView({
                       tickVal,
                       tickFormat
                     )}`}
-                    className="group flex flex-col items-center pt-5 pb-1 px-2 cursor-pointer"
+                    className="group flex min-h-[44px] min-w-[36px] flex-col items-center pt-5 pb-1 px-2.5 cursor-pointer touch-manipulation"
                   >
                     <span
                       className={`h-6 w-1 rounded-full transition-transform group-hover:scale-y-125 ${
@@ -518,7 +518,7 @@ function NumberLineView({
                 (board.pinValues[activePin.id] ?? activePin.initialValue) <=
                 min + FRACTION_EPSILON
               }
-              className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer disabled:opacity-35 ${pack.surfaceCardClass}`}
+              className={`flex min-h-[44px] items-center gap-1 rounded-xl px-4 py-2 text-xs font-black cursor-pointer disabled:opacity-35 touch-manipulation ${pack.surfaceCardClass}`}
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Step Left
@@ -538,7 +538,7 @@ function NumberLineView({
                 (board.pinValues[activePin.id] ?? activePin.initialValue) >=
                 max - FRACTION_EPSILON
               }
-              className={`flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-black cursor-pointer disabled:opacity-35 ${pack.surfaceCardClass}`}
+              className={`flex min-h-[44px] items-center gap-1 rounded-xl px-4 py-2 text-xs font-black cursor-pointer disabled:opacity-35 touch-manipulation ${pack.surfaceCardClass}`}
             >
               Step Right
               <ArrowRight className="h-3.5 w-3.5" />

@@ -47,6 +47,7 @@ interface TutorDockProps {
   onOpenVideoPeek?: (sec: number) => void;
   showSkipButton?: boolean;
   onSkipStage?: () => void;
+  micFeedback?: string | null;
 }
 
 export function TutorDock({
@@ -81,6 +82,7 @@ export function TutorDock({
   onOpenVideoPeek,
   showSkipButton = false,
   onSkipStage,
+  micFeedback = null,
 }: TutorDockProps) {
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
@@ -435,7 +437,7 @@ export function TutorDock({
                       type="button"
                       onClick={onCheckBoard}
                       disabled={thinking}
-                      className="tactile-btn-primary flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer transition-colors"
+                      className="tactile-btn-primary flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-black text-white disabled:opacity-50 cursor-pointer transition-colors touch-manipulation"
                     >
                       <Sparkles className="h-3.5 w-3.5" />
                       Check My Work
@@ -444,7 +446,7 @@ export function TutorDock({
                       type="button"
                       onClick={onHelp}
                       disabled={thinking}
-                      className="flex items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3 py-1.5 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors"
+                      className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2 text-xs font-black text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer transition-colors touch-manipulation"
                     >
                       <HelpCircle className="h-3.5 w-3.5 text-amber-600" />
                       Help / Hint
@@ -519,6 +521,13 @@ export function TutorDock({
             </div>
           )}
         </div>
+
+        {/* Mic Status / Error Recovery Feedback */}
+        {micFeedback && (
+          <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-bold text-amber-800">
+            {micFeedback}
+          </p>
+        )}
 
         {/* Large Push-to-Talk Mic + Ask Coach fallback (shown when voice is active and not in MC/SHORT_INPUT) */}
         {!hideLargeMic && (

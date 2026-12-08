@@ -131,7 +131,7 @@ export function FractionSortingPlate({
           <button
             type="button"
             onClick={handleResetTable}
-            className="flex items-center gap-1.5 rounded-2xl bg-white px-3.5 py-2 text-xs font-black text-slate-600 tactile-card hover:bg-slate-50 cursor-pointer"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-2xl bg-white px-3.5 py-2 text-xs font-black text-slate-600 tactile-card hover:bg-slate-50 cursor-pointer touch-manipulation"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             Reset Table

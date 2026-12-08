@@ -31,7 +31,9 @@ export default function AdminModulesPage() {
         router.push(`/admin/tracks?seedModule=${encodeURIComponent(moduleId)}`);
       }}
       onLaunchModule={(moduleId) => {
-        router.push(`/?module=${encodeURIComponent(moduleId)}&standalone=1`);
+        router.push(
+          `/studio?module=${encodeURIComponent(moduleId)}&playtest=1`
+        );
       }}
     />
   );
