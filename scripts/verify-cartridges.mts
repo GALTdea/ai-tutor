@@ -77,6 +77,13 @@ import {
   SessionLogExportPayloadSchema,
   upsertSessionLogInList,
 } from "../src/lib/diagnostics/sessionLogStore";
+import {
+  sanitizeNextPath,
+  signHouseholdToken,
+  verifyHouseholdToken,
+  verifyPasscodeMatch,
+} from "../src/lib/security/householdAuth";
+import { checkRateLimit } from "../src/lib/security/rateLimit";
 
 const ROOT = process.cwd();
 
@@ -155,6 +162,12 @@ function makeDefaultPlaybook(overrides: Record<string, unknown> = {}) {
 let passed = 0;
 function test(name: string, fn: () => void) {
   fn();
+  passed += 1;
+  console.log(`  ✓ ${name}`);
+}
+
+async function testAsync(name: string, fn: () => Promise<void>) {
+  await fn();
   passed += 1;
   console.log(`  ✓ ${name}`);
 }
@@ -2027,5 +2040,35 @@ test("Phase 10C: fluencyReps[] sequential quick checks, duplicate-id validation 
   assert.match(prompt, /Ask AT MOST ONE question per turn/);
   assert.match(prompt, /Now what if we started with 16 instead of 6\?/);
 });
+
+await testAsync(
+  "Phase 11B: Household auth tokens, redirect sanitization & rate limiting",
+  async () => {
+    assert.equal(verifyPasscodeMatch("secret-42", "secret-42"), true);
+    assert.equal(verifyPasscodeMatch(" secret-42 ", "secret-42"), true);
+    assert.equal(verifyPasscodeMatch("wrong", "secret-42"), false);
+    assert.equal(verifyPasscodeMatch("", "secret-42"), false);
+
+    assert.equal(sanitizeNextPath("/studio?track=a"), "/studio?track=a");
+    assert.equal(sanitizeNextPath("//evil.com"), "/");
+    assert.equal(sanitizeNextPath("https://evil.com"), "/");
+    assert.equal(sanitizeNextPath("/\\evil"), "/");
+
+    const token = await signHouseholdToken("family-pass", 60);
+    assert.equal(await verifyHouseholdToken(token, "family-pass"), true);
+    assert.equal(await verifyHouseholdToken(token, "other-pass"), false);
+    assert.equal(await verifyHouseholdToken(`${token}x`, "family-pass"), false);
+
+    const expiredToken = await signHouseholdToken("family-pass", -10);
+    assert.equal(await verifyHouseholdToken(expiredToken, "family-pass"), false);
+
+    const key = `verify-test-${Date.now()}`;
+    assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+    assert.equal(checkRateLimit(key, 2, 60_000).allowed, true);
+    const blocked = checkRateLimit(key, 2, 60_000);
+    assert.equal(blocked.allowed, false);
+    assert.ok(blocked.retryAfterSec >= 1);
+  }
+);
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

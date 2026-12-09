@@ -25,6 +25,7 @@ import {
   evaluatePaperCheckpointScriptedFallback,
 } from "@/lib/cartridge/scriptedFallback";
 import { StudentContextCardSchema } from "@/lib/profile/profileStore";
+import { guardProtectedApiRequest } from "@/lib/security/apiGuard";
 
 interface TutorRequestPayload {
   messages?: { role: "user" | "assistant"; content: string }[];
@@ -115,6 +116,15 @@ function enforceTwoKeyStageGate(
 }
 
 export async function POST(req: NextRequest) {
+  const blockedResponse = await guardProtectedApiRequest(req, {
+    scope: "tutor",
+    maxRequests: 40,
+    windowMs: 60_000,
+  });
+  if (blockedResponse) {
+    return blockedResponse;
+  }
+
   try {
     const body = (await req.json()) as TutorRequestPayload;
     const {

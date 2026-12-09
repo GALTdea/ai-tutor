@@ -1142,6 +1142,17 @@ function StudentStudioContent() {
           return;
         }
 
+        if (res.status === 401) {
+          redirectToUnlock();
+          return;
+        }
+        if (res.status === 429) {
+          isSpeakingRef.current = false;
+          setIsPlayingAudio(false);
+          setAudioProgress(1);
+          setVoiceEngineUsed("Voice Cooldown (Read-Along)");
+          return;
+        }
         if (res.ok) {
           const contentType = res.headers.get("content-type") || "";
           const engineHeader =
@@ -1790,6 +1801,26 @@ function StudentStudioContent() {
     speakText(step.debriefPrompt);
   };
 
+  const redirectToUnlock = () => {
+    if (typeof window === "undefined") return;
+    const nextPath = `${window.location.pathname}${window.location.search}`;
+    router.replace(`/unlock?next=${encodeURIComponent(nextPath)}`);
+  };
+
+  const handleNonOkTutorResponse = (res: Response) => {
+    if (res.status === 401) {
+      redirectToUnlock();
+      return;
+    }
+    if (res.status === 429) {
+      setCurrentSpeech(
+        "Whoa, we're moving super fast! Take a quick breath and try again in a few seconds."
+      );
+      setCoachNote("Quick Cooldown");
+      setProviderUsed("Rate Limit Cooldown");
+    }
+  };
+
   const sendPaperCheckpointTurn = async (inputText: string) => {
     const step = activePaperCheckpointRef.current;
     const track = activeTrackRef.current;
@@ -1875,6 +1906,8 @@ function StudentStudioContent() {
             data.coachNote || "Paper Checkpoint Mastered!"
           );
         }
+      } else {
+        handleNonOkTutorResponse(res);
       }
     } catch (err: any) {
       if (err?.name !== "AbortError") {
@@ -1976,6 +2009,8 @@ function StudentStudioContent() {
 
         speakText(data.speech);
         applyTutorOutcome(data);
+      } else {
+        handleNonOkTutorResponse(res);
       }
     } catch (err: any) {
       if (err?.name !== "AbortError") {
@@ -2628,6 +2663,8 @@ function StudentStudioContent() {
         speakText(data.speech, {
           playbackRate: introPlaybackRateRef.current,
         });
+      } else {
+        handleNonOkTutorResponse(res);
       }
     } catch (err: any) {
       if (err?.name !== "AbortError") {

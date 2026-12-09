@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { normalizeMathForSpeech } from "@/lib/speech";
+import { guardProtectedApiRequest } from "@/lib/security/apiGuard";
 
 interface CachedAudio {
   bytes: Uint8Array;
@@ -68,6 +69,15 @@ function audioResponse(
 }
 
 export async function POST(req: NextRequest) {
+  const blockedResponse = await guardProtectedApiRequest(req, {
+    scope: "voice",
+    maxRequests: 60,
+    windowMs: 60_000,
+  });
+  if (blockedResponse) {
+    return blockedResponse;
+  }
+
   try {
     const {
       text,

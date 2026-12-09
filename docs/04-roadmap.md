@@ -310,8 +310,8 @@
 
 ---
 
-### Phase 11: User Flow Architecture, Tablet Ergonomics, Household Deploy & Stage 0 Media Theater 🟡 IN PROGRESS (11A ✅; 11B 🔜; 11C 🔜)
-- **Status:** 🟡 Phase 11A Completed (2026-12-07); Phase 11B Ready for Planning & Approval; Phase 11C Scoped (ADR-017)
+### Phase 11: User Flow Architecture, Tablet Ergonomics, Household Deploy & Stage 0 Media Theater 🟡 IN PROGRESS (11A ✅; 11B Gate ✅ / Deploy Ready; 11C 🔜)
+- **Status:** 🟡 Phase 11A Completed (2026-12-07); Phase 11B Security Gate & Build Verified (2026-12-09 — Ready for Vercel Deploy); Phase 11C Scoped (ADR-017)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(for `/studio` audio/boot state refactoring, shared `HTMLAudioElement` unlock, playtest isolation, and middleware/rate-limit security)* + ⚡ **Argon / Hydrogen (Medium)** *(for `/` Lobby, `/home` Kid Dashboard, PIN modal, and iPad primitive ergonomics)*
 - **Goal:** Ship a calm, kid-safe user flow (`/` Lobby → `/home` Kid Dashboard → silent-on-mount `/studio`) and live Vercel deployment of the static `public/content/` catalog so the author's daughters can learn independently on iPads at home—generating clean Session Inspector data before building multi-family auth and cloud databases.
 - **Deliverables:**
@@ -326,10 +326,10 @@
     - Hardened `44px+` touch targets and `touch-manipulation` responsiveness across `HotspotCanvasScene`, `SequenceTrackScene`, `BucketClassifierScene`, `FractionSortingPlate`, `ConceptStoryboardScene`, and `TutorDock`.
     - Added graceful STT error recovery (`micFeedback`) in `/studio` + `TutorDock` and clean completion/home-return cards.
     - Guarded `src/app/admin/layout.tsx` (`/admin/*`) plus `Creator / Admin Mode` and `API Keys` in `AdminMenuPopover` behind a **4-digit Parent/Admin PIN** (`NEXT_PUBLIC_ADMIN_PIN`, default `"1234"`, stored in `sessionStorage`), and updated `"Open as [Child]"` in `/admin/learners` to clear the unlocked PIN state & Admin Mode before routing to `/home`.
-  - [ ] **4. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/unlock/page.tsx`, `src/app/api/auth/unlock/route.ts`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`):** *(Phase 11B)*
-    - Protect server-side default `GEMINI_API_KEY` / `OPENAI_API_KEY` env vars (BYOK remains optional) with a lightweight server-side **Household Access Passcode** (bypassed locally when `HOUSEHOLD_PASSCODE` is unset; strict HTTP-only cookie gate when set) + per-session/IP API rate limiting (`401` / `429`).
-  - [ ] **5. Flagship Catalog Publish & Vercel Deploy (`public/content/**`):** *(Phase 11B)*
-    - Commit polished flagship launch Tracks and printable PDF Field Guides to `public/content/`, deploy live on Vercel, and verify end-to-end on real iPads.
+  - [x] **4. Household Security Gate & API Abuse Protection (`src/middleware.ts`, `src/app/unlock/page.tsx`, `src/app/api/auth/unlock/route.ts`, `src/lib/security/*`, `src/app/api/tutor/route.ts`, `src/app/api/voice/route.ts`, `src/app/studio/page.tsx`):** *(Phase 11B)*
+    - Protected app routes and `/api/tutor` / `/api/voice` with an Edge-safe HMAC-SHA256 HTTP-only **Household Access Passcode** cookie (`HOUSEHOLD_PASSCODE`, bypassed locally when unset; strict `401` + `/unlock` redirect when set), excluded `/content/` from `middleware.ts` matcher so static PDFs and Phase 11C `.mp4` media preserve native `206 Partial Content` Range support, added per-IP/session rate limiting (`429` + `Retry-After`) across `/api/auth/unlock`, `/api/tutor`, and `/api/voice`, and added graceful `401`/`429` handling in `/studio`.
+  - [ ] **5. Flagship Catalog Publish & Vercel Deploy (`public/content/**`, `.env.example`):** *(Phase 11B)*
+    - Added `.env.example` and verified the launch **Fraction Foundations Sprint** catalog (`oranges`, `bars`, `pizza-party-fractions`, `fraction-field-guide.pdf`) + `206` Range headers; ready for live Vercel deploy and real iPad end-to-end verification.
 - **Verification Criteria:**
   - `npm run test:cartridges`, `npx tsc --noEmit`, and `npm run build` pass with zero errors.
   - Opening `/` shows the silent Household Lobby; tapping a child opens silent `/home`; tapping a lesson unlocks shared audio and opens silent-on-mount `/studio`; finishing returns cleanly to `/home`.
