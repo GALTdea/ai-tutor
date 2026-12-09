@@ -73,7 +73,7 @@ This is a **visual grounding drift** caused by two layers operating without awar
 
 ## ISSUE-004: Stage 0 Concept Theater — Chrome Density, Concrete-First Pedagogy, Pacing & Visual Alignment
 
-- **Status:** 🟡 Partially Resolved — Focus Mode UI Pass Complete (2026-12-02); Pedagogy & Pacing Open
+- **Status:** 🟡 Partially Resolved — Focus Mode UI Pass Complete (2026-12-02); Remaining Visuals, Pedagogy & Pacing Scheduled for Phase 11C (ADR-017)
 - **Discovered In:** **Number Sense** Track playtest (2026-11-29/30)
 - **Severity:** Medium-High (Primary pedagogical & UX friction observed during Number Sense testing; interactive primitives themselves were not the bottleneck)
 
@@ -91,7 +91,7 @@ This is a **visual grounding drift** caused by two layers operating without awar
   - Hid the duplicate `YOUR MISSION` banner and `Stage 0 · Concept Lesson` sub-header during `INTRO` while preserving a slim persistent mission bar in `STAGE` and `PAPER_CHECKPOINT` modes.
   - Expanded the desktop/iPad layout to a `70/30` split (`lg:grid-cols-[minmax(0,1fr)_360px]`), collapsed the Storyboard speed selector into a single cycling pill (`0.75x / 0.95x / 1x`) in [src/components/scenes/ConceptStoryboardScene.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/components/scenes/ConceptStoryboardScene.tsx), and unified `< Prev`, `Pause/Resume`, `Next Beat >`, and `Start Practice →` into a centered transport bar directly beneath the `INTRO` viewport.
   - Streamlined [src/components/TutorDock.tsx](file:///Users/gustavo/dev/projects/ai_tutor/src/components/TutorDock.tsx) (`Lesson Guide` / live state subtext, hid redundant `INTRO` replay/coachNote clutter, and kept `TAP TO TALK` + `Ask Coach` keyboard fallback).
-- **🟡 Remaining Content & Pacing Items:**
-  - **Pacing Control:** Give students unhurried breathing room (e.g., optional manual-advance or clearer beat pause cadence) so ideas land before moving on.
-  - **Authoring Prompt & Template Guidance (`src/lib/cartridge/builderPrompt.ts`, `docs/05-cartridge-authoring-guide.md`):** Steer Stage 0 authoring toward concrete problem hooks before vocabulary, and emphasize clean, mental-model-aligned visuals over forced template animations.
-- **Schedule:** Remaining pedagogy/pacing refinements stay non-blocking so core MVP execution proceeds straight through **Phase 11 → Phase 12** ([docs/04-roadmap.md](./04-roadmap.md)).
+- **🟡 Remaining Content, Visual & Pacing Resolution (Scheduled for Phase 11C via ADR-017):**
+  - **Root Upgrade (`THEATER_BUNDLE` + `MediaTheaterScene.tsx`):** Replace template-constrained Stage 0 rendering on flagship modules with an offline "layer-first, code-driven motion" Remotion pipeline (layered transparent/vector assets + crisp live math typography + pre-baked Coach Mia TTS & SFX compiled into a single continuous chaptered `.mp4` + `manifest.json` + React `Pause & Predict` checkpoints).
+  - **Reusable Art-Direction & Pedagogy Skill (`.agents/skills/author-theater-lesson/SKILL.md`):** Enforce concrete-first hook structure (problem hook → visual build → pattern reveal → vocabulary last), 1–1.5s visual holds after key reveals, and mental-model-aligned manipulatives, validated first on the `nb-00-number-sense-superpower` vertical slice.
+- **Schedule:** Non-blocking for **Phase 11B** (Household Security Gate & Vercel Deploy); scheduled for full resolution in **Phase 11C** ([docs/04-roadmap.md](./docs/04-roadmap.md)).

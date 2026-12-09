@@ -25,7 +25,7 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
 
 1. **Host Console vs. Cartridge & Track Separation:**
    - The Host Runtime (`src/app/studio/page.tsx`, `/api/tutor`, `/api/voice`, `TutorDock`) must remain **100% lesson- and subject-agnostic**.
-   - Lesson-specific content, stages, initial board states, referee goals, and the **Director's Playbook** live strictly inside **Pure-JSON Cartridges (`.tutor.json`)**.
+   - Lesson-specific content, stages, initial board states, referee goals, and the **Director's Playbook** live strictly inside **Pure-JSON Cartridges (`.tutor.json`)** (with optional Stage 0 `THEATER_BUNDLE` lessons referencing static pre-baked media manifests under `/content/media/<moduleId>/`).
    - Multi-module learning bundles (**Tracks**) are pure-JSON manifests that compose `.tutor.json` modules by ID from a shared module pool and attach printable PDF links (`/content/...` or `https://...`).
 2. **100% Pure JSON Cartridges (Zero Executable Code & Zero Raw CSS/SVG Strings):**
    - Cartridges must never contain executable TypeScript/JavaScript functions, raw hex/CSS color strings, or raw inline SVG markup.
@@ -48,9 +48,9 @@ Whenever the user wants to rethink the product vision, change priorities, add/re
    - Any in-flight `/api/tutor` or TTS playback must be aborted immediately when the student speaks or triggers a new turn.
 7. **Sole-Creator Launch Catalog (`public/content/` + `TrackCatalogRepository`) & Phased Deployment Security:**
    - Do **not** build an in-browser AI module generator studio, multi-family user authentication/RBAC, or live cloud PDF upload UI before Phase 12; the project author is the sole creator/admin of launch Tracks, modules, and PDFs.
-   - Published launch Tracks, shared `.tutor.json` modules, and Track `.pdf` files live as static repo/CDN assets in `public/content/` behind a `TrackCatalogRepository` interface (lazy-loaded and build-verified).
+   - Published launch Tracks, shared `.tutor.json` modules, Track `.pdf` files, and Stage 0 `THEATER_BUNDLE` media assets (`public/content/media/<moduleId>/`) live as static repo/CDN assets in `public/content/` behind a `TrackCatalogRepository` interface (lazy-loaded and build-verified).
    - Browser `localStorage` holds **per-user state** (profiles, progress, mute preference, local Session Diagnostic Logs), the **Local Draft Module Sandbox** (for `.tutor.json` drafts generated externally via [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md)), and the **Local Admin Track Sandbox** (allowing the admin to create, edit, compose, reorder, and delete Tracks locally and export `catalog.json`).
-   - **Phased Deployment Guardrails:** Local pre-deploy Admin Console remains frictionless; **Phase 11 (Household Live Deploy)** adds a lightweight server-side **Household Access Passcode** (protecting server-side API keys + rate limiting) and a simple **4-digit Admin UI PIN** for safe iPad use at home; **Phase 12** moves shared Track/Module/Session storage and full Multi-Family Auth/RBAC to a cloud database.
+   - **Phased Deployment Guardrails:** Local pre-deploy Admin Console remains frictionless; **Phase 11A–11C** deliver the calm Lobby/Home/Studio flow, server-side **Household Access Passcode** + rate limiting + **4-digit Admin UI PIN** for safe iPad deployment, and the offline **Stage 0 `THEATER_BUNDLE` pipeline & player** (isolated in `tools/theater-pipeline/` outside Next.js builds); **Phase 12** moves shared Track/Module/Media/Session storage and full Multi-Family Auth/RBAC to a cloud database + object storage.
 
 ---
 
