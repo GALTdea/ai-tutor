@@ -5,6 +5,7 @@ import {
   isValidAnchorForTemplate,
 } from "./hotspotTemplates";
 import { parseIntroVideoUrl } from "./videoUrl";
+import { isSafeTheaterAssetUrl } from "./theaterManifest";
 
 /**
  * Visual actions that the Host Console / Tier-1 Primitives can execute
@@ -962,8 +963,21 @@ export const HumanVideoIntroSchema = z.object({
 
 export type HumanVideoIntro = z.infer<typeof HumanVideoIntroSchema>;
 
+export const TheaterBundleIntroSchema = z.object({
+  type: z.literal("THEATER_BUNDLE"),
+  title: z.string().min(1),
+  estimatedSeconds: z.number().int().min(15).max(600).default(180),
+  visualPack: VisualPackSchema.optional(),
+  manifestUrl: z.string().min(1),
+  coachPrompt: z.string().max(300).optional(),
+  keyTakeaways: z.array(z.string().min(1)).max(4).optional(),
+  comprehensionCheck: MasteryCheckSchema.optional(),
+});
+
+export type TheaterBundleIntro = z.infer<typeof TheaterBundleIntroSchema>;
+
 export interface IntroTurnContext {
-  mode: "AI_STORYBOARD" | "HUMAN_VIDEO";
+  mode: "AI_STORYBOARD" | "HUMAN_VIDEO" | "THEATER_BUNDLE";
   title: string;
   beatIndex?: number;
   totalBeats?: number;
@@ -979,6 +993,7 @@ export interface IntroTurnContext {
 export const IntroLessonSchema = z.discriminatedUnion("type", [
   AiStoryboardIntroSchema,
   HumanVideoIntroSchema,
+  TheaterBundleIntroSchema,
 ]);
 
 export type IntroLesson = z.infer<typeof IntroLessonSchema>;
@@ -1326,6 +1341,21 @@ function validateIntroLesson(
         validateVideoTimeBound(cp.timeSec, intro, `${cpPrefix} timeSec`, errors);
         validateMultipleChoiceOptions(cp.options, cpPrefix, errors);
       });
+    }
+    if (intro.comprehensionCheck?.type === "MULTIPLE_CHOICE") {
+      validateMultipleChoiceOptions(
+        intro.comprehensionCheck.options,
+        "introLesson.comprehensionCheck",
+        errors
+      );
+    }
+    return;
+  }
+
+  if (intro.type === "THEATER_BUNDLE") {
+    const manifestCheck = isSafeTheaterAssetUrl(intro.manifestUrl, [".json"]);
+    if (!manifestCheck.ok) {
+      errors.push(`introLesson.manifestUrl: ${manifestCheck.error}`);
     }
     if (intro.comprehensionCheck?.type === "MULTIPLE_CHOICE") {
       validateMultipleChoiceOptions(

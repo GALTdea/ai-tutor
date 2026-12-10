@@ -310,7 +310,7 @@
 
 ---
 
-### Phase 11: User Flow Architecture, Tablet Ergonomics, Household Deploy & Stage 0 Media Theater 🟡 IN PROGRESS (11A ✅; 11B Gate ✅ / Deploy Ready; 11C 🔜)
+### Phase 11: User Flow Architecture, Tablet Ergonomics, Household Deploy & Stage 0 Media Theater 🟡 IN PROGRESS (11A ✅; 11B Gate ✅ / Deploy Ready; 11C Part 1 ✅)
 - **Status:** 🟡 Phase 11A Completed (2026-12-07); Phase 11B Security Gate & Build Verified (2026-12-09 — Ready for Vercel Deploy); Phase 11C Scoped (ADR-017)
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)** *(for `/studio` audio/boot state refactoring, shared `HTMLAudioElement` unlock, playtest isolation, and middleware/rate-limit security)* + ⚡ **Argon / Hydrogen (Medium)** *(for `/` Lobby, `/home` Kid Dashboard, PIN modal, and iPad primitive ergonomics)*
 - **Goal:** Ship a calm, kid-safe user flow (`/` Lobby → `/home` Kid Dashboard → silent-on-mount `/studio`) and live Vercel deployment of the static `public/content/` catalog so the author's daughters can learn independently on iPads at home—generating clean Session Inspector data before building multi-family auth and cloud databases.
@@ -339,18 +339,18 @@
 
 ---
 
-### Phase 11C: Offline Stage 0 Media Pipeline & `THEATER_BUNDLE` Player Upgrade (Resolves `ISSUE-004`) 🔜
-- **Status:** 🔜 Scoped via ADR-017 (2026-12-09) — Executes after Phase 11B Household Deploy
+### Phase 11C: Offline Stage 0 Media Pipeline & `THEATER_BUNDLE` Player Upgrade (Resolves `ISSUE-004`) 🟡 IN PROGRESS (Part 1 ✅; Part 2 🔜)
+- **Status:** 🟡 Part 1 (Host Schema, `MediaTheaterScene.tsx`, `/studio` & `VideoPeekPip` Wiring) Completed (2026-12-10); Part 2 (`tools/theater-pipeline/` & `nb-00` Vertical Slice) Next
 - **Recommended Model Tier:** 🧠 **Hydrogen (High)** for `THEATER_BUNDLE` & `TheaterManifestSchema` contracts, `MediaTheaterScene.tsx`, `/studio` & `VideoPeekPip` integration, and `verify-cartridges.mts` checks; ⚡ **Argon / Hydrogen (Medium)** for `.agents/skills/` art-direction skill, isolated `tools/theater-pipeline/` Remotion/TTS/manifest builder, and the `nb-00-number-sense-superpower` vertical slice.
 - **Goal:** Resolve `ISSUE-004` (Stage 0 visual-to-mental-model mismatch, abstract-before-concrete pacing, and runtime TTS latency) by upgrading Stage 0 to play offline-rendered, layer-first Remotion motion explainers (`one continuous chaptered .mp4` + `manifest.json` + React checkpoint/Read-Along overlays) at `$0` Stage 0 API cost while keeping runtime complexity minimal and iPad Safari playback rock-solid.
 - **Deliverables:**
-  - [ ] **1. `THEATER_BUNDLE` & `TheaterManifestSchema` (`src/lib/cartridge/schema.ts`, `scripts/verify-cartridges.mts`):**
-    - Add `TheaterBundleIntroSchema` (`type: "THEATER_BUNDLE"`, `manifestUrl`, optional `title`/`estimatedSeconds`/`visualPack`) to `IntroLessonSchema`, keeping `AI_STORYBOARD` and `HUMAN_VIDEO` 100% backward-compatible.
-    - Define `TheaterManifestSchema` (`schemaVersion: "1.0"`, `moduleId`, `mediaSrc`, `durationSec`, optional `captionsVttUrl`, ordered `beats[]` with `{ id, startSec, endSec, headline, narration, visualSummary }`, and `checkpoints[]`).
-    - Extend `npm run test:cartridges` to validate `THEATER_BUNDLE` manifest paths, beat/checkpoint timestamp bounds, and on-disk `.mp4`/manifest presence under `public/content/media/<moduleId>/`.
-  - [ ] **2. Dedicated `MediaTheaterScene.tsx`, `/studio` Wiring & `VideoPeekPip` Reuse (`src/components/scenes/MediaTheaterScene.tsx`, `src/app/studio/page.tsx`, `src/components/VideoPeekPip.tsx`, `src/middleware.ts`):**
-    - Build self-contained `MediaTheaterScene.tsx` around a single `<video playsInline>` element (keeping high-frequency playback time local to avoid 60fps `studio/page.tsx` re-renders), with clickable segmented beat progress (`Beat X of N`), `Prev Beat` / `Play-Pause` / `Replay Beat` / `Next Beat`, `0.75x / 0.95x / 1x` speed control, manifest-driven `Pause & Predict` checkpoint overlays, and `Voice Silenced` Read-Along captions + beat transcript sync.
-    - Expose `useImperativeHandle` (`pause()`, `getIntroTurnContext()`) wired into `/studio` "Pause & Ask Coach" (`buildIntroSystemPrompt` grounded by beat `headline`, `narration`, and `visualSummary`), support Stage 1+ `VideoPeekPip` seeking into the bundle's `.mp4`, ensure `?playtest=1` Stage 0 checkpoints remain read-only, and ensure `src/middleware.ts` preserves HTTP `Range` (`206`) requests for `/content/media/*`.
+  - [x] **1. `THEATER_BUNDLE` & `TheaterManifestSchema` (`src/lib/cartridge/schema.ts`, `src/lib/cartridge/theaterManifest.ts`, `scripts/verify-cartridges.mts`):**
+    - Added `TheaterBundleIntroSchema` (`type: "THEATER_BUNDLE"`, `manifestUrl`, optional `title`/`estimatedSeconds`/`visualPack`/`coachPrompt`/`keyTakeaways`/`comprehensionCheck`) to `IntroLessonSchema`, keeping `AI_STORYBOARD` and `HUMAN_VIDEO` 100% backward-compatible.
+    - Defined `TheaterManifestSchema` (`schemaVersion: "1.0"`, `moduleId`, `mediaSrc`, `durationSec`, optional `captionsVttUrl`, ordered `beats[]` with `{ id, startSec, endSec, headline, narration, visualSummary }`, and `checkpoints[]`) plus cached `loadTheaterManifest()`.
+    - Extended `npm run test:cartridges` to validate `THEATER_BUNDLE` manifest paths, beat/checkpoint timestamp bounds, prompt grounding, and on-disk `.mp4`/manifest presence under `public/content/media/<moduleId>/`.
+  - [x] **2. Dedicated `MediaTheaterScene.tsx`, `/studio` Wiring & `VideoPeekPip` Reuse (`src/components/scenes/MediaTheaterScene.tsx`, `src/app/studio/page.tsx`, `src/components/TutorDock.tsx`, `src/components/VideoPeekPip.tsx`, `src/lib/cartridge/promptBuilder.ts`, `src/lib/cartridge/scriptedFallback.ts`):**
+    - Built self-contained `MediaTheaterScene.tsx` around a single `<video playsInline>` element (keeping high-frequency playback time local to avoid 60fps `studio/page.tsx` re-renders), with clickable segmented beat progress (`Beat X of N`), `Prev` / `10s` / `Play-Pause` / `Replay Beat` / `Next Beat`, `0.75x / 0.95x / 1x` speed control, manifest-driven `Pause & Predict` checkpoint overlays, and `Voice Silenced` Read-Along captions + beat transcript sync.
+    - Exposed `useImperativeHandle` (`pause()`, `getIntroTurnContext()`) wired into `/studio` "Pause & Ask Coach" (`buildIntroSystemPrompt` grounded by beat `headline`, `narration`, and `visualSummary`), upgraded `VideoPeekPip` to seek into `THEATER_BUNDLE` `.mp4` clips from Stage 1+, and kept `?playtest=1` Stage 0 checkpoints read-only.
   - [ ] **3. Reusable Stage 0 Art-Direction Skill & Isolated Offline Pipeline (`.agents/skills/author-theater-lesson/SKILL.md`, `tools/theater-pipeline/`):**
     - Document WonderMath's visual art direction (grid-paper background, tactile snap-cube/ten-frame/bar assets, Nano Banana 3 layer decomposition + crisp math typography, Coach Mia poses, easing curves) and concrete-first beat rules in `.agents/skills/author-theater-lesson/SKILL.md`.
     - Scaffold isolated `tools/theater-pipeline/` (outside root `package.json` and `tsconfig.json`) with modular per-beat Remotion `<Sequence>` templates, beat-level TTS/SFX generation + duration measurement, `manifest.json` emitter, and single chaptered H.264 `.mp4` renderer targeting `public/content/media/<moduleId>/`.

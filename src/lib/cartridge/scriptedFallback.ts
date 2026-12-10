@@ -152,8 +152,11 @@ export function evaluateIntroScriptedFallback(
 ): TutorTurnResponse {
   const firstStage = cartridge.stages[0]?.stageNumber ?? 1;
   const snippet =
-    introContext.mode === "AI_STORYBOARD"
-      ? introContext.beatNarration || introContext.visualSummary
+    introContext.mode === "AI_STORYBOARD" || introContext.mode === "THEATER_BUNDLE"
+      ? introContext.beatNarration ||
+        introContext.visualSummary ||
+        introContext.keyTakeaways?.[0] ||
+        introContext.coachPrompt
       : introContext.keyTakeaways?.[0] || introContext.coachPrompt;
 
   return {

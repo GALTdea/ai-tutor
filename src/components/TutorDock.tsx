@@ -35,7 +35,7 @@ interface TutorDockProps {
   onSubmit: (text: string) => void;
   onReplay: () => void;
   isIntroView?: boolean;
-  introKind?: "AI_STORYBOARD" | "HUMAN_VIDEO";
+  introKind?: "AI_STORYBOARD" | "HUMAN_VIDEO" | "THEATER_BUNDLE";
   introComprehensionCheck?: MasteryCheck;
   introCheckPassed?: boolean;
   triedIntroOptionIds?: string[];
@@ -87,14 +87,16 @@ export function TutorDock({
   const [typing, setTyping] = useState(false);
   const [text, setText] = useState("");
 
+  const isVideoLikeIntro =
+    introKind === "HUMAN_VIDEO" || introKind === "THEATER_BUNDLE";
   const showIntroMultipleChoice =
     isIntroView &&
-    introKind === "HUMAN_VIDEO" &&
+    isVideoLikeIntro &&
     !introCheckPassed &&
     introComprehensionCheck?.type === "MULTIPLE_CHOICE";
   const showIntroShortInput =
     isIntroView &&
-    introKind === "HUMAN_VIDEO" &&
+    isVideoLikeIntro &&
     !introCheckPassed &&
     introComprehensionCheck?.type === "SHORT_INPUT";
 
@@ -358,7 +360,7 @@ export function TutorDock({
               </div>
             ) : null}
 
-            {isIntroView && introKind === "HUMAN_VIDEO" && introCheckPassed && (
+            {isIntroView && isVideoLikeIntro && introCheckPassed && (
               <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-800">
                 <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
                 <span>Quick Check Complete — Ready for Practice!</span>
@@ -415,13 +417,13 @@ export function TutorDock({
             </form>
           )}
 
-          {/* Action Bar: HUMAN_VIDEO exit CTA OR STAGE Check My Work + Help/Hint + Type/Talk */}
+          {/* Action Bar: Video/Theater exit CTA OR STAGE Check My Work + Help/Hint + Type/Talk */}
           {(!isIntroView ||
-            introKind === "HUMAN_VIDEO" ||
+            isVideoLikeIntro ||
             (showMultipleChoice && !showInlineKeyboard)) && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
               {isIntroView ? (
-                introKind === "HUMAN_VIDEO" ? (
+                isVideoLikeIntro ? (
                   <button
                     type="button"
                     onClick={onIntroExit}
@@ -490,7 +492,7 @@ export function TutorDock({
                 </button>
               )}
 
-              {isIntroView && introKind === "HUMAN_VIDEO" && !showInlineKeyboard && (
+              {isIntroView && isVideoLikeIntro && !showInlineKeyboard && (
                 <button
                   type="button"
                   onClick={() => {
@@ -571,7 +573,7 @@ export function TutorDock({
             <span className="text-[11px] font-black uppercase tracking-wider text-slate-400">
               {listening ? "Tap to stop" : "Tap to talk"}
             </span>
-            {isIntroView && introKind !== "HUMAN_VIDEO" && !showInlineKeyboard && (
+            {isIntroView && !isVideoLikeIntro && !showInlineKeyboard && (
               <button
                 type="button"
                 onClick={() => {

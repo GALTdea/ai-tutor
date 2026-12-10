@@ -84,6 +84,10 @@ import {
   verifyPasscodeMatch,
 } from "../src/lib/security/householdAuth";
 import { checkRateLimit } from "../src/lib/security/rateLimit";
+import {
+  isSafeTheaterAssetUrl,
+  parseTheaterManifest,
+} from "../src/lib/cartridge/theaterManifest";
 
 const ROOT = process.cwd();
 
@@ -1259,6 +1263,70 @@ test("Phase 9: public/content/catalog.json, Tracks, PDFs, and No Orphan Modules"
       mod.id,
       `Catalog summary id "${mod.id}" does not match manifest.id "${cartridge.manifest.id}"`
     );
+
+    if (
+      cartridge.introLesson?.type === "THEATER_BUNDLE" &&
+      cartridge.introLesson.manifestUrl.startsWith("/content/")
+    ) {
+      const manifestDiskPath = path.join(
+        ROOT,
+        "public",
+        cartridge.introLesson.manifestUrl.replace(/^\/+/, "")
+      );
+      assert.ok(
+        fs.existsSync(manifestDiskPath),
+        `Missing THEATER_BUNDLE manifest on disk: ${manifestDiskPath}`
+      );
+      const manifestParsed = parseTheaterManifest(
+        JSON.parse(fs.readFileSync(manifestDiskPath, "utf8"))
+      );
+      assert.equal(
+        manifestParsed.success,
+        true,
+        `${manifestDiskPath} failed validation: ${manifestParsed.success ? "" : manifestParsed.errors.join("; ")}`
+      );
+      if (manifestParsed.success) {
+        const tm = manifestParsed.data;
+        if (tm.mediaSrc.startsWith("/content/")) {
+          const mediaDiskPath = path.join(
+            ROOT,
+            "public",
+            tm.mediaSrc.replace(/^\/+/, "")
+          );
+          assert.ok(
+            fs.existsSync(mediaDiskPath),
+            `Missing THEATER_BUNDLE video on disk: ${mediaDiskPath}`
+          );
+        }
+        if (tm.captionsVttUrl?.startsWith("/content/")) {
+          const vttDiskPath = path.join(
+            ROOT,
+            "public",
+            tm.captionsVttUrl.replace(/^\/+/, "")
+          );
+          assert.ok(
+            fs.existsSync(vttDiskPath),
+            `Missing THEATER_BUNDLE captions on disk: ${vttDiskPath}`
+          );
+        }
+        for (const st of cartridge.stages) {
+          if (st.playbook.videoPeekSec !== undefined) {
+            assert.ok(
+              st.playbook.videoPeekSec <= tm.durationSec,
+              `${cartridge.manifest.id} stage ${st.stageNumber} videoPeekSec (${st.playbook.videoPeekSec}) exceeds manifest durationSec (${tm.durationSec})`
+            );
+          }
+          for (const tc of st.playbook.trapCards) {
+            if (tc.videoPeekSec !== undefined) {
+              assert.ok(
+                tc.videoPeekSec <= tm.durationSec,
+                `${cartridge.manifest.id} stage ${st.stageNumber} trapCard videoPeekSec (${tc.videoPeekSec}) exceeds manifest durationSec (${tm.durationSec})`
+              );
+            }
+          }
+        }
+      }
+    }
   }
 
   // No Orphan Modules guardrail: every .tutor.json in public/content/modules/ must be indexed
@@ -2070,5 +2138,205 @@ await testAsync(
     assert.ok(blocked.retryAfterSec >= 1);
   }
 );
+
+test("Phase 11C Part 1: THEATER_BUNDLE schema, TheaterManifest validation & prompt grounding", () => {
+  assert.equal(
+    isSafeTheaterAssetUrl("/content/media/nb-00/manifest.json", [".json"]).ok,
+    true
+  );
+  assert.equal(
+    isSafeTheaterAssetUrl("https://cdn.example.org/nb-00/lesson.mp4", [".mp4", ".webm"]).ok,
+    true
+  );
+  assert.equal(
+    isSafeTheaterAssetUrl("/content/media/../secret.json", [".json"]).ok,
+    false
+  );
+  assert.equal(
+    isSafeTheaterAssetUrl("/samples/bad.json", [".json"]).ok,
+    false
+  );
+  assert.equal(
+    isSafeTheaterAssetUrl("http://insecure.example.org/lesson.mp4", [".mp4"]).ok,
+    false
+  );
+
+  const bundleCartridge = parseCartridge(
+    makeBaseCartridge(
+      [
+        {
+          id: "s1",
+          stageNumber: 1,
+          tabLabel: "Sort",
+          title: "Stage 1",
+          subtitle: "Practice",
+          primitive: "BUCKET_CLASSIFIER",
+          theme: {
+            badgeEmoji: "🧱",
+            badgeLabel: "Test",
+            accentColor: "indigo",
+            itemSingular: "block",
+            itemPlural: "blocks",
+          },
+          config: {
+            buckets: [
+              { id: "b1", label: "Ten" },
+              { id: "b2", label: "Not Ten" },
+            ],
+            items: [{ id: "i1", label: "6 + 4" }],
+          },
+          referee: {
+            requiresBoardGoal: true,
+            boardGoal: { type: "EXACT_BUCKET_ITEMS", mapping: { b1: ["i1"], b2: [] } },
+          },
+          playbook: makeDefaultPlaybook(),
+        },
+      ],
+      {
+        type: "THEATER_BUNDLE",
+        title: "Making Friendly Tens",
+        estimatedSeconds: 165,
+        manifestUrl: "/content/media/nb-00/manifest.json",
+        coachPrompt: "Tap Play Concept Lesson when ready!",
+        keyTakeaways: ["Look for partners that sum to 10"],
+      }
+    )
+  );
+  assert.equal(bundleCartridge.success, true);
+
+  const badBundleCartridge = parseCartridge(
+    makeBaseCartridge(
+      [
+        {
+          id: "s1",
+          stageNumber: 1,
+          tabLabel: "Sort",
+          title: "Stage 1",
+          subtitle: "Practice",
+          primitive: "BUCKET_CLASSIFIER",
+          theme: {
+            badgeEmoji: "🧱",
+            badgeLabel: "Test",
+            accentColor: "indigo",
+            itemSingular: "block",
+            itemPlural: "blocks",
+          },
+          config: {
+            buckets: [
+              { id: "b1", label: "Ten" },
+              { id: "b2", label: "Not Ten" },
+            ],
+            items: [{ id: "i1", label: "6 + 4" }],
+          },
+          referee: {
+            requiresBoardGoal: true,
+            boardGoal: { type: "EXACT_BUCKET_ITEMS", mapping: { b1: ["i1"], b2: [] } },
+          },
+          playbook: makeDefaultPlaybook(),
+        },
+      ],
+      {
+        type: "THEATER_BUNDLE",
+        title: "Bad Path",
+        manifestUrl: "/content/modules/not-media.json",
+      }
+    )
+  );
+  assert.equal(badBundleCartridge.success, false);
+
+  const validManifest = parseTheaterManifest({
+    schemaVersion: "1.0",
+    moduleId: "nb-00",
+    title: "Making Friendly Tens",
+    mediaSrc: "/content/media/nb-00/lesson.mp4",
+    captionsVttUrl: "/content/media/nb-00/captions.vtt",
+    durationSec: 40,
+    beats: [
+      {
+        id: "beat-1",
+        startSec: 0,
+        endSec: 20,
+        headline: "The Messy Stack",
+        narration: "Suppose you have thirty-eight snap cubes and twenty-five more.",
+        visualSummary: "Grid board showing 38 blue cubes (3 tens + 8 ones) next to 25 amber cubes.",
+      },
+      {
+        id: "beat-2",
+        startSec: 20,
+        endSec: 40,
+        headline: "Slide Two to Make Forty",
+        narration: "Move two cubes from twenty-five over to thirty-eight to make forty!",
+        visualSummary: "2 amber cubes slide across to complete a 4th ten-rod, leaving 40 and 23.",
+      },
+    ],
+    checkpoints: [
+      {
+        id: "cp-1",
+        timeSec: 19,
+        question: "How many cubes should slide to turn 38 into 40?",
+        options: [
+          { id: "a", label: "2 cubes", isCorrect: true },
+          { id: "b", label: "5 cubes", isCorrect: false },
+        ],
+      },
+    ],
+  });
+  assert.equal(validManifest.success, true);
+
+  const overlappingManifest = parseTheaterManifest({
+    schemaVersion: "1.0",
+    moduleId: "nb-00",
+    title: "Overlap",
+    mediaSrc: "/content/media/nb-00/lesson.mp4",
+    durationSec: 30,
+    beats: [
+      {
+        id: "b1",
+        startSec: 0,
+        endSec: 20,
+        headline: "One",
+        narration: "First beat",
+        visualSummary: "Visual 1",
+      },
+      {
+        id: "b2",
+        startSec: 15,
+        endSec: 30,
+        headline: "Two",
+        narration: "Second beat",
+        visualSummary: "Visual 2",
+      },
+    ],
+    checkpoints: [],
+  });
+  assert.equal(overlappingManifest.success, false);
+
+  if (bundleCartridge.success) {
+    const prompt = buildIntroSystemPrompt(bundleCartridge.data, {
+      mode: "THEATER_BUNDLE",
+      title: "Making Friendly Tens",
+      beatIndex: 1,
+      totalBeats: 2,
+      beatHeadline: "Slide Two to Make Forty",
+      beatNarration: "Move two cubes from twenty-five over to thirty-eight to make forty!",
+      visualSummary: "2 amber cubes slide across to complete a 4th ten-rod, leaving 40 and 23.",
+      currentTimeSec: 24,
+    });
+    assert.match(prompt, /Active Beat 2 of 2: "Slide Two to Make Forty"/);
+    assert.match(prompt, /Visual Scene on Screen: 2 amber cubes slide across/);
+    assert.match(prompt, /Paused Timestamp: 0:24/);
+
+    const fallback = evaluateIntroScriptedFallback(bundleCartridge.data, {
+      mode: "THEATER_BUNDLE",
+      title: "Making Friendly Tens",
+      beatIndex: 1,
+      totalBeats: 2,
+      beatHeadline: "Slide Two to Make Forty",
+      beatNarration: "Move two cubes from twenty-five over to thirty-eight to make forty!",
+      visualSummary: "2 amber cubes slide across.",
+    });
+    assert.match(fallback.speech, /Move two cubes from twenty-five/);
+  }
+});
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

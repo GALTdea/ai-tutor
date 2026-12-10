@@ -1,6 +1,6 @@
 "use client";
 
-import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
+import React, { Suspense, useCallback, useState, useEffect, useRef, useMemo } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { BUILT_IN_CARTRIDGES } from "@/cartridges";
@@ -66,6 +66,10 @@ import {
   HumanVideoHandle,
   HumanVideoScene,
 } from "@/components/scenes/HumanVideoScene";
+import {
+  MediaTheaterHandle,
+  MediaTheaterScene,
+} from "@/components/scenes/MediaTheaterScene";
 import { PaperCheckpointScene } from "@/components/scenes/PaperCheckpointScene";
 import { VideoPeekPip } from "@/components/VideoPeekPip";
 import { AdminMenuPopover } from "@/components/AdminMenuPopover";
@@ -385,6 +389,7 @@ function StudentStudioContent() {
   const introMessagesRef = useRef(introMessages);
   const activeChapterLabelRef = useRef<string | undefined>(activeChapterLabel);
   const humanVideoRef = useRef<HumanVideoHandle | null>(null);
+  const mediaTheaterRef = useRef<MediaTheaterHandle | null>(null);
   const audioObjectUrlRef = useRef<string | null>(null);
   const isBrowserSpeechPausedRef = useRef(false);
   const browserSpeechStartedAtRef = useRef(0);
@@ -673,6 +678,11 @@ function StudentStudioContent() {
           hasStartedPracticeRef.current = false;
           setActiveView("INTRO");
           enterHumanVideoIntro(initialCartridge);
+        } else if (initialCartridge.introLesson?.type === "THEATER_BUNDLE") {
+          activeViewRef.current = "INTRO";
+          hasStartedPracticeRef.current = false;
+          setActiveView("INTRO");
+          enterTheaterBundleIntro(initialCartridge);
         } else {
           activeViewRef.current = "STAGE";
           hasStartedPracticeRef.current = true;
@@ -2035,8 +2045,9 @@ function StudentStudioContent() {
   };
 
   const maybeSetVideoPeek = (peekSec?: number) => {
+    const introType = activeCartridgeRef.current.introLesson?.type;
     if (
-      activeCartridgeRef.current.introLesson?.type === "HUMAN_VIDEO" &&
+      (introType === "HUMAN_VIDEO" || introType === "THEATER_BUNDLE") &&
       peekSec !== undefined
     ) {
       setActiveVideoPeekSec(peekSec);
@@ -2535,6 +2546,8 @@ function StudentStudioContent() {
     }
     if (intro?.type === "HUMAN_VIDEO") {
       humanVideoRef.current?.pauseVideo();
+    } else if (intro?.type === "THEATER_BUNDLE") {
+      mediaTheaterRef.current?.pause();
     }
   };
 
@@ -2556,6 +2569,16 @@ function StudentStudioContent() {
         beatNarration: beat.narration,
         visualSummary: serializeIntroBeatVisual(beat.visual),
       };
+    }
+    if (intro.type === "THEATER_BUNDLE") {
+      return (
+        mediaTheaterRef.current?.getIntroTurnContext() ?? {
+          mode: "THEATER_BUNDLE",
+          title: intro.title,
+          keyTakeaways: intro.keyTakeaways,
+          coachPrompt: intro.coachPrompt,
+        }
+      );
     }
     const currentTimeSec = humanVideoRef.current?.getCurrentTimeSec();
     let resolvedChapter = activeChapterLabelRef.current;
@@ -2683,7 +2706,7 @@ function StudentStudioContent() {
     const intro = activeCartridgeRef.current.introLesson;
     if (
       !intro ||
-      intro.type !== "HUMAN_VIDEO" ||
+      (intro.type !== "HUMAN_VIDEO" && intro.type !== "THEATER_BUNDLE") ||
       !intro.comprehensionCheck
     ) {
       return;
@@ -2759,7 +2782,7 @@ function StudentStudioContent() {
     if (activeViewRef.current === "INTRO") {
       const intro = activeCartridgeRef.current.introLesson;
       if (
-        intro?.type === "HUMAN_VIDEO" &&
+        (intro?.type === "HUMAN_VIDEO" || intro?.type === "THEATER_BUNDLE") &&
         intro.comprehensionCheck &&
         !introCheckPassed &&
         intro.comprehensionCheck.type !== "OPEN_SOCRATIC"
@@ -3034,6 +3057,38 @@ function StudentStudioContent() {
     setCoachNote("Stage 0 · Video Lesson");
   };
 
+  const enterTheaterBundleIntro = (cartridge: TutorCartridge) => {
+    const intro = cartridge.introLesson;
+    if (!intro || intro.type !== "THEATER_BUNDLE") return;
+    abortInFlightRequestsAndAudio();
+    isIntroPausedRef.current = false;
+    setIsIntroPaused(false);
+    setIsAutoplayBlocked(false);
+    setAudioProgress(1);
+    setCurrentSpeech(
+      intro.coachPrompt ||
+        "Tap Play Concept Lesson when you're ready—you can pause anytime to ask me a question!"
+    );
+    setCoachNote("Stage 0 · Concept Theater");
+  };
+
+  const handleMediaTheaterBeatChange = useCallback(
+    (
+      beatInfo: {
+        beatIndex: number;
+        totalBeats: number;
+        headline: string;
+        narration: string;
+      } | null
+    ) => {
+      if (!beatInfo || activeViewRef.current !== "INTRO") return;
+      setCoachNote(
+        `Concept Theater · Beat ${beatInfo.beatIndex + 1} of ${beatInfo.totalBeats}`
+      );
+    },
+    []
+  );
+
   const startCartridge = (
     cartridge: TutorCartridge,
     options?: {
@@ -3099,6 +3154,8 @@ function StudentStudioContent() {
     setActiveView("INTRO");
     if (cartridge.introLesson.type === "HUMAN_VIDEO") {
       enterHumanVideoIntro(cartridge);
+    } else if (cartridge.introLesson.type === "THEATER_BUNDLE") {
+      enterTheaterBundleIntro(cartridge);
     } else if (options?.silent) {
       const firstBeat = cartridge.introLesson.beats[0];
       introBeatIndexRef.current = 0;
@@ -3380,6 +3437,8 @@ function StudentStudioContent() {
     setActiveView("INTRO");
     if (cartridge.introLesson.type === "HUMAN_VIDEO") {
       enterHumanVideoIntro(cartridge);
+    } else if (cartridge.introLesson.type === "THEATER_BUNDLE") {
+      enterTheaterBundleIntro(cartridge);
     } else {
       playIntroBeat(0, cartridge);
     }
@@ -3882,6 +3941,10 @@ function StudentStudioContent() {
                       if (activeView === "INTRO") {
                         if (activeCartridge.introLesson?.type === "HUMAN_VIDEO") {
                           enterHumanVideoIntro(activeCartridge);
+                        } else if (
+                          activeCartridge.introLesson?.type === "THEATER_BUNDLE"
+                        ) {
+                          enterTheaterBundleIntro(activeCartridge);
                         } else {
                           playIntroBeat(0);
                         }
@@ -4090,6 +4153,32 @@ function StudentStudioContent() {
                         playIntroBeat(introBeatIndex);
                       }}
                       onChangeSpeed={handleChangeIntroSpeed}
+                    />
+                  </motion.div>
+                ) : activeView === "INTRO" &&
+                  activeCartridge.introLesson?.type === "THEATER_BUNDLE" ? (
+                  <motion.div
+                    key={`${activeCartridge.manifest.id}-theater-intro`}
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.96 }}
+                    transition={{ duration: 0.25 }}
+                    className="w-full flex justify-center"
+                  >
+                    <MediaTheaterScene
+                      ref={mediaTheaterRef}
+                      intro={activeCartridge.introLesson}
+                      fallbackVisualPack={
+                        activeCartridge.stages[0]?.theme.visualPack
+                      }
+                      muted={isVoiceMuted}
+                      exitLabel={
+                        hasStartedPracticeRef.current
+                          ? `Back to Stage ${stageNumber} →`
+                          : "Start Practice →"
+                      }
+                      onExitIntro={() => exitIntroToStage()}
+                      onBeatChange={handleMediaTheaterBeatChange}
                     />
                   </motion.div>
                 ) : activeView === "INTRO" &&
@@ -4433,7 +4522,8 @@ function StudentStudioContent() {
               isIntroView={activeView === "INTRO" && !activePaperCheckpoint}
               introKind={activeCartridge.introLesson?.type}
               introComprehensionCheck={
-                activeCartridge.introLesson?.type === "HUMAN_VIDEO"
+                activeCartridge.introLesson?.type === "HUMAN_VIDEO" ||
+                activeCartridge.introLesson?.type === "THEATER_BUNDLE"
                   ? activeCartridge.introLesson.comprehensionCheck
                   : undefined
               }
@@ -4480,7 +4570,8 @@ function StudentStudioContent() {
       {isVideoPeekOpen &&
         activeVideoPeekSec !== undefined &&
         activeView === "STAGE" &&
-        activeCartridge.introLesson?.type === "HUMAN_VIDEO" && (
+        (activeCartridge.introLesson?.type === "HUMAN_VIDEO" ||
+          activeCartridge.introLesson?.type === "THEATER_BUNDLE") && (
           <VideoPeekPip
             intro={activeCartridge.introLesson}
             peekSec={activeVideoPeekSec}

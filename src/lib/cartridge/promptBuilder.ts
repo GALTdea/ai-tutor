@@ -268,23 +268,47 @@ export function buildIntroSystemPrompt(
         ]
           .filter(Boolean)
           .join("\n")
-      : [
-          `- Video Lesson Title: "${introContext.title}"`,
-          introContext.currentTimeSec !== undefined
-            ? `- Paused Video Timestamp: ${formatSec(introContext.currentTimeSec)} (${Math.floor(introContext.currentTimeSec)}s)`
-            : "",
-          introContext.activeChapterLabel
-            ? `- Current Chapter: "${introContext.activeChapterLabel}"`
-            : "",
-          introContext.keyTakeaways && introContext.keyTakeaways.length > 0
-            ? `- Key Takeaways Listed: ${introContext.keyTakeaways.join(" | ")}`
-            : "",
-          introContext.coachPrompt
-            ? `- Video Prompt: "${introContext.coachPrompt}"`
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n");
+      : introContext.mode === "THEATER_BUNDLE"
+        ? [
+            `- Concept Theater Title: "${introContext.title}"`,
+            introContext.beatIndex !== undefined
+              ? `- Active Beat ${introContext.beatIndex + 1} of ${introContext.totalBeats ?? 1}: "${introContext.beatHeadline ?? introContext.title}"`
+              : "",
+            introContext.currentTimeSec !== undefined
+              ? `- Paused Timestamp: ${formatSec(introContext.currentTimeSec)} (${Math.floor(introContext.currentTimeSec)}s)`
+              : "",
+            introContext.beatNarration
+              ? `- Beat Narration on Screen: "${introContext.beatNarration}"`
+              : "",
+            introContext.visualSummary
+              ? `- Visual Scene on Screen: ${introContext.visualSummary}`
+              : "",
+            introContext.keyTakeaways && introContext.keyTakeaways.length > 0
+              ? `- Key Takeaways Listed: ${introContext.keyTakeaways.join(" | ")}`
+              : "",
+            introContext.coachPrompt
+              ? `- Lesson Prompt: "${introContext.coachPrompt}"`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : [
+            `- Video Lesson Title: "${introContext.title}"`,
+            introContext.currentTimeSec !== undefined
+              ? `- Paused Video Timestamp: ${formatSec(introContext.currentTimeSec)} (${Math.floor(introContext.currentTimeSec)}s)`
+              : "",
+            introContext.activeChapterLabel
+              ? `- Current Chapter: "${introContext.activeChapterLabel}"`
+              : "",
+            introContext.keyTakeaways && introContext.keyTakeaways.length > 0
+              ? `- Key Takeaways Listed: ${introContext.keyTakeaways.join(" | ")}`
+              : "",
+            introContext.coachPrompt
+              ? `- Video Prompt: "${introContext.coachPrompt}"`
+              : "",
+          ]
+            .filter(Boolean)
+            .join("\n");
 
   return `You are ${cartridge.tutorPersona.name}, a warm Socratic 1-on-1 tutor running "${cartridge.manifest.title}" (${cartridge.manifest.gradeLevel} — ${cartridge.manifest.subject}).
 Persona Base: ${cartridge.tutorPersona.systemInstructions}
