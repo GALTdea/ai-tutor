@@ -6,7 +6,9 @@ import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
 import { NB_00_LESSON } from "./lessons/nb-00-number-sense-superpower";
 import {
+  FFMPEG_BIN,
   generateChimeSfx,
+  getMediaToolEnv,
   loadRepoEnvLocal,
   synthesizeBeatAudio,
 } from "./tts";
@@ -62,6 +64,12 @@ async function main() {
 
   const pipelineDir = path.resolve(import.meta.dirname, "..");
   const repoRoot = path.resolve(pipelineDir, "../..");
+  const compositorDir = path.dirname(FFMPEG_BIN);
+  if (compositorDir && compositorDir !== ".") {
+    process.env.DYLD_LIBRARY_PATH = process.env.DYLD_LIBRARY_PATH
+      ? `${compositorDir}:${process.env.DYLD_LIBRARY_PATH}`
+      : compositorDir;
+  }
   const publicBuildDir = path.join(pipelineDir, "public");
   const audioSubdir = path.join("build", lesson.moduleId);
   const audioDiskDir = path.join(publicBuildDir, audioSubdir);
@@ -188,16 +196,20 @@ async function main() {
   });
 
   // Optimize MP4 with +faststart for instant iPad Safari streaming & Range seeking
-  await execFileAsync("ffmpeg", [
-    "-y",
-    "-i",
-    rawMp4Path,
-    "-c",
-    "copy",
-    "-movflags",
-    "+faststart",
-    finalMp4Path,
-  ]);
+  await execFileAsync(
+    FFMPEG_BIN,
+    [
+      "-y",
+      "-i",
+      rawMp4Path,
+      "-c",
+      "copy",
+      "-movflags",
+      "+faststart",
+      finalMp4Path,
+    ],
+    { env: getMediaToolEnv(path.dirname(FFMPEG_BIN)) }
+  );
   fs.unlinkSync(rawMp4Path);
 
   const manifest = {

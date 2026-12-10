@@ -1393,6 +1393,29 @@ test("Phase 9: Local Draft Sandbox overrides published modules & Track progress 
   );
   assert.equal(resolved?.manifest.title, "Pizza Party (Edited Local Draft)");
 
+  // Non-playtest published launch ignores stale localStorage drafts when published exists
+  const resolvedPreferPublished = resolveModulePriority(
+    "pizza-party-fractions",
+    [draftPizza],
+    [],
+    publishedPizza,
+    { preferPublished: true }
+  );
+  assert.equal(resolvedPreferPublished?.manifest.title, publishedPizza.manifest.title);
+
+  const mergedPreferPublished = mergeCatalogAndDraftModules(
+    catalog,
+    [draftPizza],
+    undefined,
+    undefined,
+    { preferPublished: true }
+  );
+  const pubPizzaSummary = mergedPreferPublished.find(
+    (m) => m.id === "pizza-party-fractions"
+  );
+  assert.equal(pubPizzaSummary?.isLocalDraft, false);
+  assert.equal(pubPizzaSummary?.title, publishedPizza.manifest.title);
+
   const progress = computeTrackProgress(catalog.tracks[0], merged);
   assert.equal(progress.totalCount, catalog.tracks[0].moduleIds.length);
   assert.equal(progress.nextModuleId, catalog.tracks[0].moduleIds[0]);
@@ -1657,7 +1680,10 @@ test("Phase 9.8: Track Sandbox merge, compose/reorder, catalog export & profile 
   const mergedEntries = mergeTracksWithSandbox(catalog.tracks, createdRes.sandbox);
   assert.equal(mergedEntries.length, catalog.tracks.length + 1);
   assert.equal(mergedEntries[0].source, "published");
-  assert.equal(mergedEntries[1].source, "local_draft");
+  assert.equal(
+    mergedEntries.find((e) => e.track.manifest.id === "admin-custom-sprint")?.source,
+    "local_draft"
+  );
 
   // Module Track memberships distinguish Track-assigned vs Standalone
   const memberships = getTrackMembershipsForModules(
@@ -1714,7 +1740,7 @@ test("Phase 9.8: Track Sandbox merge, compose/reorder, catalog export & profile 
   assert.deepEqual(afterDeletePublished.deletedTrackIds, [baseTrack.manifest.id]);
   assert.equal(
     mergeTracksWithSandbox(catalog.tracks, afterDeletePublished).length,
-    0
+    catalog.tracks.length - 1
   );
 
   // Deleting a Track cleans stale references in ChildProfile

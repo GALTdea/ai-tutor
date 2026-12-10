@@ -1,0 +1,342 @@
+{
+  "schemaVersion": "2.0",
+  "manifest": {
+    "id": "nb-00-number-sense-superpower",
+    "version": "2.0.0",
+    "title": "Friendly Tens: Mental Math Superpower",
+    "subtitle": "Make a Ten & Give-and-Take Addition",
+    "author": "WonderMath Studio",
+    "gradeLevel": "3rd-5th Grade",
+    "subject": "Math > Number Sense",
+    "chapter": "Chapter 0: Number Sense Superpowers",
+    "order": 1,
+    "skills": ["make-a-ten", "friendly-numbers", "mental-addition", "error-analysis"],
+    "description": "Watch how sliding a couple of snap cubes turns messy addition like 38 + 25 into an instant 40 + 23, then practice on boards and catch Math Bot's mistake!",
+    "icon": "⚡",
+    "forkedFrom": null
+  },
+  "tutorPersona": {
+    "name": "Coach Mia",
+    "voice": "coral",
+    "language": "en-US",
+    "systemInstructions": "Warm, curious, encouraging Socratic 1-on-1 math coach helping kids see friendly tens instead of memorizing steps."
+  },
+  "vibe": {
+    "themeAnchor": "Sliding snap cubes from one bowl to another so one pile lands on a clean friendly ten without changing the total",
+    "hintPatience": "high",
+    "explanationLength": "bite_sized",
+    "celebrationStyle": "warm_understated"
+  },
+  "introLesson": {
+    "type": "THEATER_BUNDLE",
+    "title": "Friendly Tens: Your Mental Math Superpower",
+    "estimatedSeconds": 86,
+    "visualPack": "default",
+    "manifestUrl": "/content/media/nb-00-number-sense-superpower/manifest.json",
+    "coachPrompt": "Tap Play Concept Lesson to watch how Friendly Tens work—you can pause anytime to ask me a question!",
+    "keyTakeaways": [
+      "Spot a number close to a clean ten (like 38 or 49)",
+      "Slide just enough from the other pile to round up",
+      "The total never changes—only the grouping does!"
+    ]
+  },
+  "stages": [
+    {
+      "id": "nb00-stage-1-ten-partners",
+      "stageNumber": 1,
+      "tabLabel": "Make 10",
+      "title": "1. Sort Friendly-Ten Partners",
+      "subtitle": "Which pairs snap together into an exact 10?",
+      "primitive": "BUCKET_CLASSIFIER",
+      "theme": {
+        "badgeEmoji": "⚡",
+        "badgeLabel": "Friendly-Ten Lab",
+        "accentColor": "indigo",
+        "itemSingular": "number card",
+        "itemPlural": "number cards",
+        "visualPack": "default"
+      },
+      "config": {
+        "deckLabel": "Partner Cards",
+        "buckets": [
+          {
+            "id": "makes-10",
+            "label": "Makes Exact 10",
+            "subtitle": "Sums to 10",
+            "icon": "⚡"
+          },
+          {
+            "id": "not-10",
+            "label": "Not 10",
+            "subtitle": "Too big or too small",
+            "icon": "🧩"
+          }
+        ],
+        "items": [
+          { "id": "c-8-2", "label": "8 + 2", "emoji": "🧱" },
+          { "id": "c-7-3", "label": "7 + 3", "emoji": "🧱" },
+          { "id": "c-6-4", "label": "6 + 4", "emoji": "🧱" },
+          { "id": "c-8-3", "label": "8 + 3", "emoji": "🧩" },
+          { "id": "c-9-2", "label": "9 + 2", "emoji": "🧩" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "strikeScaffoldAction": "HIGHLIGHT_MISPLACED_ITEMS",
+        "misconceptionTriggers": [
+          {
+            "id": "eight-plus-three-trap",
+            "when": { "type": "ITEM_IN_BUCKET", "itemId": "c-8-3", "bucketId": "makes-10" },
+            "fallbackSpeech": "Careful with eight plus three! Remember on the ten-frame, eight only had two empty spots left.",
+            "coachNote": "8 Needs 2, Not 3",
+            "visualAction": "NONE"
+          },
+          {
+            "id": "nine-plus-two-trap",
+            "when": { "type": "ITEM_IN_BUCKET", "itemId": "c-9-2", "bucketId": "makes-10" },
+            "fallbackSpeech": "Look closely at nine plus two—how many spots are empty in a ten-frame when nine are filled?",
+            "coachNote": "9 Needs 1, Not 2",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "EXACT_BUCKET_ITEMS",
+          "mapping": {
+            "makes-10": ["c-8-2", "c-7-3", "c-6-4"],
+            "not-10": ["c-8-3", "c-9-2"]
+          }
+        }
+      },
+      "playbook": {
+        "initialSpeech": "Sort the number cards into Makes Exact 10 or Not 10!",
+        "coachNote": "Spot Exact Make-10 Pairs",
+        "hookAndAnalogy": "Imagine a ten-frame with 10 spots total: only pairs that fill every spot without spilling over make an exact 10.",
+        "toneAndPacing": "Warm, playful, and concise.",
+        "neverDoList": [
+          "Never reveal which card is misplaced before she checks.",
+          "Never reference shaded bars or pies—these are text-only cards."
+        ],
+        "onBoardSolvedSpeech": "Nice sorting! Now test your superpower: if you have thirty-eight, how many ones do you borrow to make a friendly forty?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Apply Make-10 to 38",
+        "masteryVibe": "Student identifies that 38 needs 2 more to reach 40.",
+        "masteryCheck": {
+          "type": "SHORT_INPUT",
+          "question": "If you have 38, how many ones do you borrow to reach 40?",
+          "placeholder": "Type a number (e.g. 2)",
+          "acceptedValues": ["2", "two"],
+          "numericEquivalent": 2,
+          "escalateToLLMOnMiss": true
+        },
+        "fluencyReps": [
+          {
+            "id": "rep-47-to-50",
+            "type": "SHORT_INPUT",
+            "prompt": "Quick Check: How many ones does 47 need to reach 50?",
+            "placeholder": "Type a number",
+            "acceptedValues": ["3", "three"],
+            "numericEquivalent": 3,
+            "successSpeech": "Snap! 47 + 3 = 50."
+          }
+        ],
+        "masteryCelebrationSpeech": "You nailed it! Thirty-eight plus two snaps straight to forty.",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Friendly-Ten Partners Mastered!",
+        "videoPeekSec": 29,
+        "trapCards": [
+          {
+            "id": "eight-plus-three-trap",
+            "trap": "Student puts 8 + 3 in Makes Exact 10.",
+            "teacherMove": "Ask how many empty spaces remain in a ten-frame when 8 spots are filled.",
+            "visualAction": "NONE",
+            "videoPeekSec": 29
+          },
+          {
+            "id": "nine-plus-two-trap",
+            "trap": "Student puts 9 + 2 in Makes Exact 10.",
+            "teacherMove": "Ask what 9 + 1 equals, then compare that to 9 + 2.",
+            "visualAction": "NONE",
+            "videoPeekSec": 29
+          }
+        ],
+        "expectedKeywords": ["2", "two"]
+      }
+    },
+    {
+      "id": "nb00-stage-2-friendly-line",
+      "stageNumber": 2,
+      "tabLabel": "Jump Line",
+      "title": "2. Land on Friendly Sums",
+      "subtitle": "Use Give-and-Take to place each sum on the number line",
+      "primitive": "SEQUENCE_TRACK",
+      "theme": {
+        "badgeEmoji": "🦘",
+        "badgeLabel": "Number Jump Track",
+        "accentColor": "emerald",
+        "itemSingular": "sum chip",
+        "itemPlural": "sum chips",
+        "visualPack": "nature-field"
+      },
+      "config": {
+        "layoutMode": "NUMBER_LINE",
+        "trackLabel": "Friendly Sum Number Line (30 to 90)",
+        "min": 30,
+        "max": 90,
+        "step": 5,
+        "tickFormat": "decimal",
+        "pins": [
+          { "id": "pin-49-1", "label": "49 + 1", "emoji": "⭐", "initialValue": 30 },
+          { "id": "pin-38-27", "label": "38 + 27", "emoji": "🦘", "initialValue": 30 },
+          { "id": "pin-68-12", "label": "68 + 12", "emoji": "⚡", "initialValue": 30 }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "strikeScaffoldAction": "SHOW_SEQUENCE_HINTS",
+        "misconceptionTriggers": [
+          {
+            "id": "forgot-to-subtract-two-65",
+            "when": { "type": "PIN_AT_VALUE", "pinId": "pin-38-27", "value": 70 },
+            "fallbackSpeech": "Careful on thirty-eight plus twenty-seven! If thirty-eight borrows two to make forty, twenty-seven drops to twenty-five.",
+            "coachNote": "Check What 27 Becomes",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "TARGET_LINE_POSITIONS",
+          "targets": {
+            "pin-49-1": 50,
+            "pin-38-27": 65,
+            "pin-68-12": 80
+          }
+        }
+      },
+      "playbook": {
+        "initialSpeech": "Tap each problem chip and place it on its exact sum along the number line!",
+        "coachNote": "Friendly Sums on Number Line",
+        "hookAndAnalogy": "Round the first number up to a clean ten by borrowing from the second number—then jump the rest in your head!",
+        "toneAndPacing": "Unhurried and curious. Encourage mental Give-and-Take instead of counting ticks one by one.",
+        "neverDoList": [
+          "Never give away the final total directly."
+        ],
+        "onBoardSolvedSpeech": "Spot on! Explain how you turned thirty-eight plus twenty-seven into sixty-five without a pencil!",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Explain Your Mental Jump",
+        "masteryVibe": "Student explains taking 2 from 27 to turn 38 into 40, leaving 40 + 25 = 65 (or jumping +2 to 40, +25 to 65).",
+        "masteryCheck": {
+          "type": "OPEN_SOCRATIC"
+        },
+        "transferPrompt": "Quick stretch: how would you turn 58 + 14 into an instant friendly problem?",
+        "masteryCelebrationSpeech": "Awesome mental math! Turning thirty-eight plus twenty-seven into forty plus twenty-five makes sixty-five effortless.",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Number Jumps Mastered!",
+        "videoPeekSec": 50,
+        "trapCards": [
+          {
+            "id": "forgot-to-subtract-two-65",
+            "trap": "Student adds 2 to 38 to get 40, but leaves 27 unchanged (getting 67 or rounding to 70).",
+            "teacherMove": "Ask where those 2 cubes came from—if 27 gave 2 away, how many does 27 have left?",
+            "visualAction": "NONE",
+            "videoPeekSec": 19
+          }
+        ],
+        "expectedKeywords": ["40", "forty", "25", "two", "borrow", "gave", "took", "slide", "10", "ten"]
+      }
+    },
+    {
+      "id": "nb00-stage-3-boss-glitch",
+      "stageNumber": 3,
+      "tabLabel": "Boss Fix",
+      "title": "3. Catch Math Bot's Glitch!",
+      "subtitle": "Why did Math Bot get 65 instead of 63?",
+      "primitive": "BOSS_ERROR_WHITEBOARD",
+      "theme": {
+        "badgeEmoji": "🤖",
+        "badgeLabel": "Boss Whiteboard",
+        "accentColor": "rose",
+        "itemSingular": "equation",
+        "itemPlural": "equations",
+        "visualPack": "cyber-circuit"
+      },
+      "config": {
+        "bossName": "Math Bot",
+        "bossEmoji": "🤖",
+        "flawedEquation": "38 + 25 = 40 + 25 = 65",
+        "fixedEquation": "38 + 25 = 40 + 23 = 63",
+        "hintClueText": "38 borrowed 2 cubes from 25 to become 40. Did 25 stay 25, or shrink by 2?"
+      },
+      "referee": {
+        "requiresBoardGoal": false,
+        "strikeScaffoldAction": "SHOW_MATH_BOT_KNIFE_HINT",
+        "misconceptionTriggers": [],
+        "boardGoal": {
+          "type": "ERROR_WHITEBOARD_FIXED",
+          "requirePieceSliced": false
+        }
+      },
+      "playbook": {
+        "initialSpeech": "Uh oh! Math Bot tried Friendly Tens on thirty-eight plus twenty-five and wrote forty plus twenty-five equals sixty-five. What went wrong?",
+        "coachNote": "Spot Math Bot's Mistake",
+        "hookAndAnalogy": "Math Bot gave 2 extra cubes to 38 out of thin air instead of taking them from 25!",
+        "toneAndPacing": "Playful detective energy—let the student explain the conservation bug.",
+        "neverDoList": [
+          "Never say 'you forgot to subtract 2'—ask where the extra 2 came from."
+        ],
+        "onBoardSolvedSpeech": "Why did twenty-five have to shrink to twenty-three when thirty-eight grew to forty?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Debug the Give-and-Take Glitch",
+        "masteryVibe": "Student identifies that the 2 cubes came from 25, so 25 becomes 23 and the true sum is 63.",
+        "masteryCheck": {
+          "type": "MULTIPLE_CHOICE",
+          "question": "Why did 25 shrink to 23 when 38 became 40?",
+          "options": [
+            {
+              "id": "a",
+              "label": "The 2 cubes moved FROM 25 to 38, so the total stays 63!",
+              "isCorrect": true
+            },
+            {
+              "id": "b",
+              "label": "You always subtract 2 from both numbers when adding.",
+              "isCorrect": false,
+              "trapId": "subtract-both-trap"
+            },
+            {
+              "id": "c",
+              "label": "Math Bot added right—40 + 25 really equals 38 + 25.",
+              "isCorrect": false,
+              "trapId": "magic-cubes-trap"
+            }
+          ]
+        },
+        "masteryCelebrationSpeech": "Busted! Math Bot spawned two magic cubes out of thin air. Moving two from twenty-five keeps the total at sixty-three!",
+        "masteryVisualAction": "FIX_MATH_BOT_WHITEBOARD",
+        "masteryAdvanceStage": false,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Number Sense Superpower Mastered!",
+        "videoPeekSec": 19,
+        "trapCards": [
+          {
+            "id": "subtract-both-trap",
+            "trap": "Student thinks you subtract 2 from both numbers.",
+            "teacherMove": "Ask: if we give 2 cubes to 38, does 38 go UP by 2 while 25 goes DOWN by 2?",
+            "visualAction": "SHOW_MATH_BOT_KNIFE_HINT",
+            "videoPeekSec": 19
+          },
+          {
+            "id": "magic-cubes-trap",
+            "trap": "Student thinks 40 + 25 equals 38 + 25.",
+            "teacherMove": "Look back at the pretzel bowls: if no new pretzels entered the room, can the total jump from 63 to 65?",
+            "visualAction": "SHOW_MATH_BOT_KNIFE_HINT",
+            "videoPeekSec": 19
+          }
+        ],
+        "expectedKeywords": ["23", "from 25", "moved", "same total", "63", "shrink", "gave"]
+      }
+    }
+  ]
+}

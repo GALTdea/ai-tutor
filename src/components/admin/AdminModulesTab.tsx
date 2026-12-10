@@ -353,7 +353,9 @@ export function AdminModulesTab({
                         </span>
                         {mod.isLocalDraft ? (
                           <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950">
-                            Local Draft
+                            {mod.hasPublishedVersion
+                              ? "Local Draft (Playtest Override)"
+                              : "Local Draft"}
                           </span>
                         ) : (
                           <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-black text-emerald-800">
@@ -432,7 +434,7 @@ export function AdminModulesTab({
                             uninstallCustomCartridge(mod.id)
                           )
                         }
-                        className="rounded-xl border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                        className="flex items-center gap-1 rounded-xl border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer"
                         title={
                           mod.hasPublishedVersion
                             ? "Discard local draft & revert to published"
@@ -440,6 +442,7 @@ export function AdminModulesTab({
                         }
                       >
                         <Trash2 className="h-3.5 w-3.5" />
+                        {mod.hasPublishedVersion && <span>Discard Draft</span>}
                       </button>
                     )}
                     <button

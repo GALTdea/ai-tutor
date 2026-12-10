@@ -49,8 +49,10 @@ export interface MediaTheaterSceneProps {
       totalBeats: number;
       headline: string;
       narration: string;
+      hasStarted: boolean;
     } | null
   ) => void;
+  onCheckpointChange?: (checkpoint: TheaterCheckpoint | null) => void;
 }
 
 function formatDurationLabel(seconds: number): string {
@@ -89,6 +91,7 @@ export const MediaTheaterScene = forwardRef<
     exitLabel,
     onExitIntro,
     onBeatChange,
+    onCheckpointChange,
   },
   ref
 ) {
@@ -118,6 +121,8 @@ export const MediaTheaterScene = forwardRef<
   const triggeredCheckpointIdsRef = useRef<Set<string>>(new Set());
   const activeCheckpointRef = useRef<TheaterCheckpoint | null>(null);
 
+  const hasStartedPlaybackRef = useRef(false);
+  hasStartedPlaybackRef.current = hasStartedPlayback;
   manifestRef.current = manifest;
   activeBeatIndexRef.current = activeBeatIndex;
   playbackRateRef.current = playbackRate;
@@ -148,8 +153,10 @@ export const MediaTheaterScene = forwardRef<
             totalBeats: loaded.beats.length,
             headline: firstBeat.headline,
             narration: firstBeat.narration,
+            hasStarted: false,
           });
         }
+        onCheckpointChange?.(null);
       })
       .catch((err: unknown) => {
         if (cancelled) return;
@@ -221,6 +228,7 @@ export const MediaTheaterScene = forwardRef<
             totalBeats: loaded.beats.length,
             headline: beat.headline,
             narration: beat.narration,
+            hasStarted: hasStartedPlaybackRef.current,
           });
         }
       }
@@ -242,12 +250,13 @@ export const MediaTheaterScene = forwardRef<
             videoRef.current?.pause();
             setCheckpointChoiceId(null);
             setActiveCheckpoint(cp);
+            onCheckpointChange?.(cp);
             break;
           }
         }
       }
     },
-    [onBeatChange]
+    [onBeatChange, onCheckpointChange]
   );
 
   // Local 60fps progress loop only while <video> is actively playing (never triggers parent re-renders)
@@ -275,8 +284,20 @@ export const MediaTheaterScene = forwardRef<
   const playFromCurrent = async () => {
     const vid = videoRef.current;
     if (!vid) return;
+    hasStartedPlaybackRef.current = true;
     setHasStartedPlayback(true);
     setShowEndShield(false);
+    const loaded = manifestRef.current;
+    const currentBeat = loaded?.beats[activeBeatIndexRef.current];
+    if (loaded && currentBeat) {
+      onBeatChange?.({
+        beatIndex: activeBeatIndexRef.current,
+        totalBeats: loaded.beats.length,
+        headline: currentBeat.headline,
+        narration: currentBeat.narration,
+        hasStarted: true,
+      });
+    }
     vid.muted = muted;
     vid.playbackRate = playbackRateRef.current;
     (vid as unknown as { preservesPitch?: boolean }).preservesPitch = true;
@@ -294,16 +315,21 @@ export const MediaTheaterScene = forwardRef<
     if (!targetBeat) return;
 
     setActiveCheckpoint(null);
+    onCheckpointChange?.(null);
     setCheckpointChoiceId(null);
     setShowEndShield(false);
     setActiveBeatIndex(clamped);
     activeBeatIndexRef.current = clamped;
     setActiveBeatProgress(0);
+    if (autoPlay) {
+      hasStartedPlaybackRef.current = true;
+    }
     onBeatChange?.({
       beatIndex: clamped,
       totalBeats: manifest.beats.length,
       headline: targetBeat.headline,
       narration: targetBeat.narration,
+      hasStarted: autoPlay || hasStartedPlaybackRef.current,
     });
 
     const vid = videoRef.current;
@@ -332,6 +358,7 @@ export const MediaTheaterScene = forwardRef<
     const vid = videoRef.current;
     if (!vid) return;
     setActiveCheckpoint(null);
+    onCheckpointChange?.(null);
     setCheckpointChoiceId(null);
     setShowEndShield(false);
     const target = Math.max(0, vid.currentTime - 10);
@@ -349,6 +376,7 @@ export const MediaTheaterScene = forwardRef<
 
   const handleResumeAfterCheckpoint = () => {
     setActiveCheckpoint(null);
+    onCheckpointChange?.(null);
     setCheckpointChoiceId(null);
     void playFromCurrent();
   };
@@ -508,17 +536,7 @@ export const MediaTheaterScene = forwardRef<
                   setShowEndShield(true);
                 }}
                 className="h-full w-full object-contain"
-              >
-                {manifest.captionsVttUrl && (
-                  <track
-                    kind="captions"
-                    src={manifest.captionsVttUrl}
-                    srcLang="en"
-                    label="English"
-                    default={muted}
-                  />
-                )}
-              </video>
+              />
 
               {/* Silent-on-Mount Tap-to-Play Cover (ADR-016 iPad Gesture Unlock) */}
               {!hasStartedPlayback && !isPlaying && !showEndShield && (
@@ -624,12 +642,33 @@ export const MediaTheaterScene = forwardRef<
                 </div>
               )}
 
-              {/* End-Screen Shield */}
+              {/* End-Screen Shield (reveals Key Takeaways only after lesson completes) */}
               {showEndShield && (
-                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-4 bg-slate-950/90 p-6 text-center text-white">
-                  <CheckCircle2 className="h-10 w-10 text-emerald-400" />
-                  <h3 className="text-xl font-black">Concept Lesson Complete!</h3>
-                  <div className="flex flex-wrap justify-center gap-3">
+                <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3.5 bg-slate-950/92 p-5 sm:p-6 text-center text-white overflow-y-auto">
+                  <CheckCircle2 className="h-9 w-9 shrink-0 text-emerald-400" />
+                  <h3 className="text-lg sm:text-xl font-black">
+                    Concept Lesson Complete!
+                  </h3>
+                  {intro.keyTakeaways && intro.keyTakeaways.length > 0 && (
+                    <div className="w-full max-w-xl rounded-2xl border border-indigo-400/35 bg-slate-900/90 p-3.5 text-left space-y-2">
+                      <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-indigo-300">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        <span>Key Takeaways</span>
+                      </div>
+                      <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs font-bold text-slate-100">
+                        {intro.keyTakeaways.map((item, i) => (
+                          <li
+                            key={i}
+                            className="flex items-start gap-2 rounded-xl bg-slate-800/80 px-2.5 py-1.5 border border-slate-700/80"
+                          >
+                            <span className="mt-0.5 text-emerald-400">•</span>
+                            <span>{item}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap justify-center gap-3 pt-1">
                     <button
                       type="button"
                       onClick={handleReplayLesson}
@@ -669,27 +708,6 @@ export const MediaTheaterScene = forwardRef<
               </div>
             )}
           </>
-        )}
-
-        {/* Optional Key Takeaways */}
-        {intro.keyTakeaways && intro.keyTakeaways.length > 0 && (
-          <div className="rounded-2xl border border-slate-200 bg-white/95 p-3.5 text-slate-900 space-y-2">
-            <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-indigo-700">
-              <Sparkles className="h-3.5 w-3.5" />
-              <span>Key Takeaways</span>
-            </div>
-            <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs font-bold text-slate-700">
-              {intro.keyTakeaways.map((item, i) => (
-                <li
-                  key={i}
-                  className="flex items-start gap-2 rounded-xl bg-slate-50 px-3 py-2 border border-slate-200/80"
-                >
-                  <span className="mt-0.5 text-indigo-500">•</span>
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
         )}
       </div>
 

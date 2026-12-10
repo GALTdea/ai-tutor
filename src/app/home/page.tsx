@@ -3,7 +3,10 @@
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { computeTrackProgress } from "@/lib/cartridge/trackRepository";
+import {
+  computeTrackProgress,
+  mergeCatalogAndDraftModules,
+} from "@/lib/cartridge/trackRepository";
 import { isLocalContentPdfUrl, TrackStepSpec } from "@/lib/cartridge/trackSchema";
 import {
   getNextUncompletedModuleId,
@@ -39,9 +42,11 @@ export default function KidHomePage() {
   const router = useRouter();
   const {
     isHydrated,
+    catalogIndex,
     visibleLibraryTracks,
     tracks,
     moduleSummaries,
+    customCartridges,
     activeProfile,
     profiles,
     selectActiveProfile,
@@ -56,6 +61,17 @@ export default function KidHomePage() {
 
   const [navigatingKey, setNavigatingKey] = useState<string | null>(null);
 
+  const effectiveSummaries = useMemo(() => {
+    if (isAdminMode || !catalogIndex) return moduleSummaries;
+    return mergeCatalogAndDraftModules(
+      catalogIndex,
+      customCartridges,
+      undefined,
+      undefined,
+      { preferPublished: true }
+    );
+  }, [isAdminMode, catalogIndex, moduleSummaries, customCartridges]);
+
   const activeTrackForProfile = useMemo(
     () => resolveProfileActiveTrack(visibleLibraryTracks, activeProfile),
     [visibleLibraryTracks, activeProfile]
@@ -67,7 +83,7 @@ export default function KidHomePage() {
     if (!activeTrackForProfile) return null;
     const progress = computeTrackProgress(
       activeTrackForProfile,
-      moduleSummaries,
+      effectiveSummaries,
       activeProfile
     );
     const resume = getNextUncompletedModuleId(
@@ -90,16 +106,16 @@ export default function KidHomePage() {
       isTrackComplete: progress.isTrackCompleted,
       hasStartedTrack,
     };
-  }, [activeTrackForProfile, moduleSummaries, activeProfile]);
+  }, [activeTrackForProfile, effectiveSummaries, activeProfile]);
 
   const completedTracksCount = useMemo(
     () =>
       visibleLibraryTracks.filter(
         (t) =>
-          computeTrackProgress(t, moduleSummaries, activeProfile)
+          computeTrackProgress(t, effectiveSummaries, activeProfile)
             .isTrackCompleted
       ).length,
-    [visibleLibraryTracks, moduleSummaries, activeProfile]
+    [visibleLibraryTracks, effectiveSummaries, activeProfile]
   );
 
   const completedModulesCount = useMemo(
@@ -383,7 +399,7 @@ export default function KidHomePage() {
                   {visibleLibraryTracks.map((track) => {
                     const progress = computeTrackProgress(
                       track,
-                      moduleSummaries,
+                      effectiveSummaries,
                       activeProfile
                     );
                     const pct =

@@ -582,7 +582,9 @@ function StudentStudioContent() {
           resolveModulePriority(
             BUILT_IN_CARTRIDGES[0].manifest.id,
             customCartridges,
-            BUILT_IN_CARTRIDGES
+            BUILT_IN_CARTRIDGES,
+            null,
+            { preferPublished: !paramPlaytest }
           ) ?? BUILT_IN_CARTRIDGES[0];
 
         if (tracks.length > 0) {
@@ -3072,6 +3074,13 @@ function StudentStudioContent() {
     setCoachNote("Stage 0 · Concept Theater");
   };
 
+  const activeTheaterBeatRef = useRef<{
+    beatIndex: number;
+    totalBeats: number;
+    headline: string;
+    narration: string;
+  } | null>(null);
+
   const handleMediaTheaterBeatChange = useCallback(
     (
       beatInfo: {
@@ -3079,12 +3088,40 @@ function StudentStudioContent() {
         totalBeats: number;
         headline: string;
         narration: string;
+        hasStarted: boolean;
       } | null
     ) => {
+      activeTheaterBeatRef.current = beatInfo;
       if (!beatInfo || activeViewRef.current !== "INTRO") return;
       setCoachNote(
         `Concept Theater · Beat ${beatInfo.beatIndex + 1} of ${beatInfo.totalBeats}`
       );
+      if (beatInfo.hasStarted) {
+        setCurrentSpeech(
+          `Beat ${beatInfo.beatIndex + 1}: ${beatInfo.headline} — Pause anytime to ask me a question!`
+        );
+      }
+    },
+    []
+  );
+
+  const handleMediaTheaterCheckpointChange = useCallback(
+    (checkpoint: { id: string; question: string } | null) => {
+      if (activeViewRef.current !== "INTRO") return;
+      if (checkpoint) {
+        setCoachNote("Pause & Predict");
+        setCurrentSpeech(checkpoint.question);
+        return;
+      }
+      const beatInfo = activeTheaterBeatRef.current;
+      if (beatInfo) {
+        setCoachNote(
+          `Concept Theater · Beat ${beatInfo.beatIndex + 1} of ${beatInfo.totalBeats}`
+        );
+        setCurrentSpeech(
+          `Beat ${beatInfo.beatIndex + 1}: ${beatInfo.headline} — Pause anytime to ask me a question!`
+        );
+      }
     },
     []
   );
@@ -3185,7 +3222,11 @@ function StudentStudioContent() {
   ): Promise<boolean> => {
     setIsLoadingModule(true);
     try {
-      const resolved = await trackCatalogRepository.getModule(moduleId);
+      const resolved = await trackCatalogRepository.getModule(
+        moduleId,
+        undefined,
+        { preferPublished: !isPlaytestModeRef.current }
+      );
       if (!resolved) return false;
       setActivePaperCheckpointId(null);
       activePaperCheckpointIdRef.current = null;
@@ -4179,6 +4220,7 @@ function StudentStudioContent() {
                       }
                       onExitIntro={() => exitIntroToStage()}
                       onBeatChange={handleMediaTheaterBeatChange}
+                      onCheckpointChange={handleMediaTheaterCheckpointChange}
                     />
                   </motion.div>
                 ) : activeView === "INTRO" &&

@@ -170,7 +170,7 @@ function ConcreteHookScene({
   };
 
   return (
-    <div style={{ width: "100%", maxWidth: 1040, margin: "0 auto", paddingTop: 46 }}>
+    <div style={{ width: "100%", maxWidth: 1040, margin: "0 auto", paddingTop: 22 }}>
       <SceneHeader eyebrow={visual.eyebrow} headline={visual.headline} />
       <div style={{ display: "flex", alignItems: "center", gap: 28 }}>
         {renderCard(visual.leftCard, cardEnter)}
@@ -282,7 +282,7 @@ function SnapCubeTransferScene({
   };
 
   return (
-    <div style={{ width: "100%", maxWidth: 1080, margin: "0 auto", paddingTop: 34 }}>
+    <div style={{ width: "100%", maxWidth: 1080, margin: "0 auto", paddingTop: 18 }}>
       <SceneHeader headline={visual.headline} />
 
       <div style={{ position: "relative", display: "flex", alignItems: "stretch", gap: 36 }}>

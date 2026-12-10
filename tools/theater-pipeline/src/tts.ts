@@ -5,6 +5,38 @@ import { promisify } from "node:util";
 
 const execFileAsync = promisify(execFile);
 
+function resolveRemotionBinary(toolName: "ffmpeg" | "ffprobe"): {
+  bin: string;
+  libDir?: string;
+} {
+  const pipelineRoot = path.resolve(import.meta.dirname, "..");
+  const platformPkg = `compositor-${process.platform}-${process.arch}`;
+  const dir = path.join(pipelineRoot, "node_modules", "@remotion", platformPkg);
+  const candidate = path.join(
+    dir,
+    process.platform === "win32" ? `${toolName}.exe` : toolName
+  );
+  if (fs.existsSync(candidate)) {
+    return { bin: candidate, libDir: dir };
+  }
+  return { bin: toolName };
+}
+
+const FFMPEG_RESOLVED = resolveRemotionBinary("ffmpeg");
+const FFPROBE_RESOLVED = resolveRemotionBinary("ffprobe");
+
+export const FFMPEG_BIN = FFMPEG_RESOLVED.bin;
+export const FFPROBE_BIN = FFPROBE_RESOLVED.bin;
+
+export function getMediaToolEnv(libDir?: string): NodeJS.ProcessEnv {
+  if (!libDir) return process.env;
+  const existing = process.env.DYLD_LIBRARY_PATH;
+  return {
+    ...process.env,
+    DYLD_LIBRARY_PATH: existing ? `${libDir}:${existing}` : libDir,
+  };
+}
+
 export function loadRepoEnvLocal(repoRoot: string): Record<string, string> {
   const envMap: Record<string, string> = {};
   for (const [k, v] of Object.entries(process.env)) {
@@ -59,15 +91,19 @@ function pcm16ToWav(pcmBuffer: Buffer, sampleRate = 24000): Buffer {
 }
 
 export async function measureAudioDurationSec(filePath: string): Promise<number> {
-  const { stdout } = await execFileAsync("ffprobe", [
-    "-v",
-    "error",
-    "-show_entries",
-    "format=duration",
-    "-of",
-    "default=noprint_wrappers=1:nokey=1",
-    filePath,
-  ]);
+  const { stdout } = await execFileAsync(
+    FFPROBE_BIN,
+    [
+      "-v",
+      "error",
+      "-show_entries",
+      "format=duration",
+      "-of",
+      "default=noprint_wrappers=1:nokey=1",
+      filePath,
+    ],
+    { env: getMediaToolEnv(FFPROBE_RESOLVED.libDir) }
+  );
   const parsed = Number.parseFloat(stdout.trim());
   if (!Number.isFinite(parsed) || parsed <= 0) {
     throw new Error(`Could not measure valid duration for ${filePath}: "${stdout}"`);
@@ -78,22 +114,21 @@ export async function measureAudioDurationSec(filePath: string): Promise<number>
 export async function generateChimeSfx(outWavPath: string): Promise<void> {
   if (fs.existsSync(outWavPath)) return;
   fs.mkdirSync(path.dirname(outWavPath), { recursive: true });
-  await execFileAsync("ffmpeg", [
-    "-y",
-    "-f",
-    "lavfi",
-    "-i",
-    "sine=frequency=587.33:duration=0.14,volume=0.12",
-    "-f",
-    "lavfi",
-    "-i",
-    "sine=frequency=880:duration=0.22,volume=0.10",
-    "-filter_complex",
-    "[0:a][1:a]concat=n=2:v=0:a=1,afade=t=out:st=0.22:d=0.14[a]",
-    "-map",
-    "[a]",
-    outWavPath,
-  ]);
+  const sampleRate = 24000;
+  const durationSec = 0.36;
+  const totalSamples = Math.floor(sampleRate * durationSec);
+  const pcm = Buffer.alloc(totalSamples * 2);
+
+  for (let i = 0; i < totalSamples; i += 1) {
+    const t = i / sampleRate;
+    const freq = t < 0.14 ? 587.33 : 880;
+    const localT = t < 0.14 ? t : t - 0.14;
+    const env = Math.exp(-localT * 10) * Math.min(1, localT / 0.012);
+    const sample = Math.sin(2 * Math.PI * freq * t) * 0.14 * env;
+    pcm.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(sample * 32767))), i * 2);
+  }
+
+  fs.writeFileSync(outWavPath, pcm16ToWav(pcm, sampleRate));
 }
 
 export async function synthesizeBeatAudio(options: {
@@ -209,31 +244,27 @@ export async function synthesizeBeatAudio(options: {
     }
   }
 
-  // 3. macOS `say` local TTS fallback (offline-friendly on Apple Silicon)
+  // 3. macOS `say` local TTS fallback (outputs standard PCM16 WAV directly)
   if (process.platform === "darwin") {
-    const aiffPath = `${outPathBase}.aiff`;
     try {
-      await execFileAsync("say", ["-v", "Samantha", "-r", "172", "-o", aiffPath, text]);
-      await execFileAsync("ffmpeg", [
-        "-y",
-        "-i",
-        aiffPath,
-        "-ar",
-        "44100",
-        "-ac",
-        "1",
-        "-b:a",
-        "96k",
-        mp3Path,
+      await execFileAsync("say", [
+        "-v",
+        "Samantha",
+        "-r",
+        "172",
+        "--file-format=WAVE",
+        "--data-format=LEI16@24000",
+        "-o",
+        wavPath,
+        text,
       ]);
-      fs.unlinkSync(aiffPath);
       return {
-        filePath: mp3Path,
+        filePath: wavPath,
         engine: "macos-say-samantha",
-        durationSec: await measureAudioDurationSec(mp3Path),
+        durationSec: await measureAudioDurationSec(wavPath),
       };
     } catch (err) {
-      if (fs.existsSync(aiffPath)) fs.unlinkSync(aiffPath);
+      if (fs.existsSync(wavPath)) fs.unlinkSync(wavPath);
       console.warn("macOS say fallback unavailable, generating timed silence:", err);
     }
   }
@@ -241,16 +272,9 @@ export async function synthesizeBeatAudio(options: {
   // 4. Deterministic silent WAV fallback
   const wordCount = text.trim().split(/\s+/).filter(Boolean).length;
   const estSec = Math.max(4.5, Math.round(wordCount * 0.42 * 10) / 10);
-  await execFileAsync("ffmpeg", [
-    "-y",
-    "-f",
-    "lavfi",
-    "-i",
-    `anullsrc=r=44100:cl=mono`,
-    "-t",
-    String(estSec),
-    wavPath,
-  ]);
+  const sampleRate = 24000;
+  const silentPcm = Buffer.alloc(Math.floor(estSec * sampleRate) * 2);
+  fs.writeFileSync(wavPath, pcm16ToWav(silentPcm, sampleRate));
   return {
     filePath: wavPath,
     engine: "silent-fallback",

@@ -1,6 +1,6 @@
 {
   "schemaVersion": "1.0",
-  "updatedAt": "2026-11-25T00:00:00.000Z",
+  "updatedAt": "2026-12-10T00:00:00.000Z",
   "tracks": [
     {
       "schemaVersion": "1.0",
@@ -30,6 +30,25 @@
           "category": "field-guide"
         }
       ]
+    },
+    {
+      "schemaVersion": "1.0",
+      "format": "skill-sprint",
+      "manifest": {
+        "id": "number-sense",
+        "title": "Number Sense Superpowers",
+        "subtitle": "Friendly Tens, Mental Jumps & Give-and-Take",
+        "description": "Build fast, confident mental math by spotting friendly tens, making smart number-line jumps, and debugging classic Give-and-Take mistakes.",
+        "icon": "⚡",
+        "gradeLevel": "3rd-5th Grade",
+        "subject": "Math > Number Sense",
+        "estimatedMinutes": 15,
+        "tags": ["number-sense", "make-a-ten", "mental-math", "skill-sprint"]
+      },
+      "moduleIds": [
+        "nb-00-number-sense-superpower"
+      ],
+      "pdfs": []
     }
   ],
   "moduleSummaries": [
@@ -71,6 +90,19 @@
       "order": 3,
       "skills": ["like-denominators", "visual-equivalence", "unlike-denominators"],
       "path": "/content/modules/pizza-party-fractions.tutor.json"
+    },
+    {
+      "id": "nb-00-number-sense-superpower",
+      "title": "Friendly Tens: Mental Math Superpower",
+      "subtitle": "Make a Ten & Give-and-Take Addition",
+      "description": "Watch how sliding a couple of snap cubes turns messy addition like 38 + 25 into an instant 40 + 23, then practice on boards and catch Math Bot's mistake!",
+      "icon": "⚡",
+      "gradeLevel": "3rd-5th Grade",
+      "subject": "Math > Number Sense",
+      "chapter": "Chapter 0: Number Sense Superpowers",
+      "order": 1,
+      "skills": ["make-a-ten", "friendly-numbers", "mental-addition", "error-analysis"],
+      "path": "/content/modules/nb-00-number-sense-superpower.tutor.json"
     }
   ]
 }

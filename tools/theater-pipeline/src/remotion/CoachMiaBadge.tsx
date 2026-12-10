@@ -54,17 +54,18 @@ export function CoachMiaBadge({
     <div
       style={{
         position: "absolute",
-        left: 34,
-        bottom: 28,
+        left: 24,
+        bottom: 20,
         display: "flex",
         alignItems: "center",
-        gap: 12,
-        padding: "10px 16px 10px 10px",
-        borderRadius: 24,
+        gap: 10,
+        padding: "8px 14px 8px 8px",
+        borderRadius: 22,
         backgroundColor: "rgba(255, 255, 255, 0.96)",
         border: `2.5px solid ${style.border}`,
         boxShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
-        transform: `scale(${0.92 + 0.08 * pop}) translateY(${bob}px)`,
+        transform: `scale(${0.84 + 0.06 * pop}) translateY(${bob}px)`,
+        transformOrigin: "bottom left",
       }}
     >
       {customPoseUrl ? (

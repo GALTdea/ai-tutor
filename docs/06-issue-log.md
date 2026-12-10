@@ -73,7 +73,7 @@ This is a **visual grounding drift** caused by two layers operating without awar
 
 ## ISSUE-004: Stage 0 Concept Theater — Chrome Density, Concrete-First Pedagogy, Pacing & Visual Alignment
 
-- **Status:** 🟡 Partially Resolved — Focus Mode UI Pass Complete (2026-12-02); Remaining Visuals, Pedagogy & Pacing Scheduled for Phase 11C (ADR-017)
+- **Status:** 🟢 Implementation Complete (2026-12-10, Phase 11C via ADR-017) — Pending Real iPad Playtest Sign-Off
 - **Discovered In:** **Number Sense** Track playtest (2026-11-29/30)
 - **Severity:** Medium-High (Primary pedagogical & UX friction observed during Number Sense testing; interactive primitives themselves were not the bottleneck)
 

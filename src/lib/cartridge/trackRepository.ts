@@ -80,7 +80,8 @@ export interface TrackCatalogRepository {
   listModuleSummaries(draftsOverride?: TutorCartridge[]): Promise<ResolvedModuleSummary[]>;
   getModule(
     moduleId: string,
-    draftsOverride?: TutorCartridge[]
+    draftsOverride?: TutorCartridge[],
+    options?: { preferPublished?: boolean }
   ): Promise<TutorCartridge | null>;
   getCachedModule(moduleId: string): TutorCartridge | null;
 }
@@ -163,10 +164,12 @@ export function mergeCatalogAndDraftModules(
   catalog: TrackCatalogIndex,
   drafts: TutorCartridge[],
   ssrBuiltIns: TutorCartridge[] = BUILT_IN_CARTRIDGES,
-  cachedModules?: Map<string, TutorCartridge>
+  cachedModules?: Map<string, TutorCartridge>,
+  options?: { preferPublished?: boolean }
 ): ResolvedModuleSummary[] {
   const byId = new Map<string, ResolvedModuleSummary>();
   const publishedIds = new Set<string>();
+  const preferPublished = Boolean(options?.preferPublished);
 
   for (const ssr of ssrBuiltIns) {
     publishedIds.add(ssr.manifest.id);
@@ -184,6 +187,9 @@ export function mergeCatalogAndDraftModules(
 
   for (const draft of drafts) {
     const id = draft.manifest.id;
+    if (preferPublished && publishedIds.has(id)) {
+      continue;
+    }
     byId.set(
       id,
       cartridgeToSummary(
@@ -206,14 +212,20 @@ export function resolveModulePriority(
   moduleId: string,
   drafts: TutorCartridge[],
   ssrBuiltIns: TutorCartridge[] = BUILT_IN_CARTRIDGES,
-  fetchedOrCached?: TutorCartridge | null
+  fetchedOrCached?: TutorCartridge | null,
+  options?: { preferPublished?: boolean }
 ): TutorCartridge | null {
+  const preferPublished = Boolean(options?.preferPublished);
   const draft = drafts.find((d) => d.manifest.id === moduleId);
-  if (draft) return draft;
-  if (fetchedOrCached && fetchedOrCached.manifest.id === moduleId) {
-    return fetchedOrCached;
+  const published =
+    fetchedOrCached && fetchedOrCached.manifest.id === moduleId
+      ? fetchedOrCached
+      : (ssrBuiltIns.find((b) => b.manifest.id === moduleId) ?? null);
+
+  if (preferPublished) {
+    return published ?? draft ?? null;
   }
-  return ssrBuiltIns.find((b) => b.manifest.id === moduleId) ?? null;
+  return draft ?? published;
 }
 
 export function computeTrackProgress(
@@ -291,7 +303,7 @@ class StaticPublicTrackCatalogRepository implements TrackCatalogRepository {
     const req = (async () => {
       try {
         const res = await fetch("/content/catalog.json", {
-          cache: forceRefresh ? "no-cache" : "default",
+          cache: "no-cache",
         });
         if (!res.ok) {
           const fallback = createFallbackCatalog();
@@ -367,11 +379,14 @@ class StaticPublicTrackCatalogRepository implements TrackCatalogRepository {
 
   async getModule(
     moduleId: string,
-    draftsOverride?: TutorCartridge[]
+    draftsOverride?: TutorCartridge[],
+    options?: { preferPublished?: boolean }
   ): Promise<TutorCartridge | null> {
     const drafts = draftsOverride ?? loadCustomCartridges();
     const draft = drafts.find((d) => d.manifest.id === moduleId);
-    if (draft) return draft;
+    const preferPublished = Boolean(options?.preferPublished);
+
+    if (!preferPublished && draft) return draft;
 
     const cached = this.moduleCache.get(moduleId);
     if (cached) return cached;
@@ -381,7 +396,7 @@ class StaticPublicTrackCatalogRepository implements TrackCatalogRepository {
       const summary = catalog.moduleSummaries.find((m) => m.id === moduleId);
       const url = summary?.path || `/content/modules/${moduleId}.tutor.json`;
       try {
-        const res = await fetch(url);
+        const res = await fetch(url, { cache: "no-cache" });
         if (res.ok) {
           const json = await res.json();
           const parsed = parseCartridge(json);
@@ -395,6 +410,8 @@ class StaticPublicTrackCatalogRepository implements TrackCatalogRepository {
         console.warn(`Failed to fetch module "${moduleId}" from ${url}:`, err);
       }
     }
+
+    if (draft) return draft;
 
     return BUILT_IN_CARTRIDGES.find((b) => b.manifest.id === moduleId) ?? null;
   }
