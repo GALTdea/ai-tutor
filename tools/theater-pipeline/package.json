@@ -1,0 +1,25 @@
+{
+  "name": "wondermath-theater-pipeline",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Isolated offline Remotion + TTS media pipeline for WonderMath Stage 0 THEATER_BUNDLE lessons",
+  "scripts": {
+    "studio": "remotion studio src/remotion/index.ts",
+    "build-bundle": "tsx src/build-bundle.ts"
+  },
+  "dependencies": {
+    "@remotion/bundler": "^4.0.0",
+    "@remotion/cli": "^4.0.0",
+    "@remotion/renderer": "^4.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "remotion": "^4.0.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.7.2"
+  }
+}

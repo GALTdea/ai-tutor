@@ -1,0 +1,2 @@
+# Exclude offline media rendering pipeline & Remotion dependencies from Vercel builds
+tools/
