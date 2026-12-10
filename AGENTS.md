@@ -63,3 +63,5 @@ Read these files whenever you need deeper context on a topic:
 - [docs/04-roadmap.md](./docs/04-roadmap.md) — Phased implementation roadmap, status checklist, and **Recommended Model Tiers**.
 - [docs/05-cartridge-authoring-guide.md](./docs/05-cartridge-authoring-guide.md) — Standalone AI prompt & spec for parents/creators to generate `.tutor.json` cartridges externally.
 - [docs/06-issue-log.md](./docs/06-issue-log.md) — Open UX, pedagogical grounding, and UI polish issues deferred for scheduled follow-up.
+- [docs/07-ux-ui-baseline.md](./docs/07-ux-ui-baseline.md) — Living UX/UI spec: route topology, viewport/breakpoint contracts, interaction invariants, and component visual status matrix.
+- [docs/08-visual-audit-log.md](./docs/08-visual-audit-log.md) — Browser visual audit checklist, pass/fail verification matrix, and prioritized findings ledger (`AUD-xxx`).
