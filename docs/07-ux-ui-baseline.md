@@ -57,9 +57,9 @@ Observed layout contracts:
 2. **HTTP `206 Partial Content` on `/content/*`:**
    - Static catalog JSON, printable PDFs, and Stage 0 `.mp4` bundles under `/content/` are excluded from household passcode middleware (`src/middleware.ts`) and must serve `206 Partial Content` with `Accept-Ranges: bytes` when requested with `Range` headers.
 3. **Touch-First Ergonomics:**
-   - All primary interactive buttons, pills, inputs, and manipulative targets must be at least `44×44px` (`min-h-[44px]` / `44px` hit box) with `touch-manipulation`, and all board activities must work via tap-to-select / tap-to-place without requiring HTML5 drag-and-drop. *(Open violation: `AUD-003`)*
+   - All primary interactive buttons, pills, inputs, and manipulative targets must be at least `44×44px` (`min-h-[44px]` / `44px` hit box) with `touch-manipulation`, and all board activities must work via tap-to-select / tap-to-place without requiring HTML5 drag-and-drop.
 4. **Dock Modes & Overlay Stability:**
-   - Transitions in `TutorDock` (`OPEN_SOCRATIC`, `MULTIPLE_CHOICE`, `SHORT_INPUT`, `Voice Silenced` Read-Along / `Ask Coach` inline input) must stay contained inside the right-rail card width without right-edge overflow or abrupt layout jumps. *(Open violation: `AUD-002` at `1024×768`)*
+   - Transitions in `TutorDock` (`OPEN_SOCRATIC`, `MULTIPLE_CHOICE`, `SHORT_INPUT`, `Voice Silenced` Read-Along / `Ask Coach` inline input) must stay contained inside the right-rail card width without right-edge overflow or abrupt layout jumps.
    - Floating `VideoPeekPip` must not obscure `Check My Work` or active board drop/tap zones.
 5. **Playtest & Child Isolation:**
    - Launching `?playtest=1` from `/admin/modules` must not mutate `profileStore` or `sessionLogStore`; `"Open as [Child]"` from `/admin/learners` must re-lock the Admin PIN and disable Admin Mode before routing to `/home`.
@@ -72,21 +72,21 @@ Observed layout contracts:
 
 | Surface / Component | Desktop (`1440×900`) | iPad Landscape (`1024×768`) | iPad Portrait (`768×1024`) | Status | Notes / Linked Findings |
 |---|---|---|---|---|---|
-| `/unlock` (Household Gate) | Inspected | — | Inspected | **Needs Polish** | Centered (`448×479` card, 0 overflow); `Show passcode` is `36×36px` (`AUD-003`), DOM/autofill polish (`AUD-006`). |
-| `/` (Household Lobby) | Inspected | Inspected | Inspected | **Verified** | Clean 2-card grid, zero overflow, silent on mount (`AUD-005` global favicon 404 only). |
-| `/home` (Kid Home Dashboard) | Inspected | Inspected | Inspected | **Needs Polish** | Clean hero + track cards + PDF links; minor hydration empty-state flash & trophy spacing (`AUD-007`). |
-| `/studio` Shell & Header | Inspected | Inspected | Inspected | **Needs Polish** | Silent on mount; Step popover Escape/dismiss & truncation (`AUD-004`), header back-link ellipsis (`AUD-008`). |
+| `/unlock` (Household Gate) | Inspected | — | Inspected | **Verified** | Centered (`448×479` card, 0 overflow); `Show passcode` fixed to `44×44px` (`AUD-003`), DOM warning & `/favicon.ico` 404 resolved (`AUD-005`, `AUD-006`). |
+| `/` (Household Lobby) | Inspected | Inspected | Inspected | **Verified** | Clean 2-card grid, zero overflow, silent on mount (`AUD-005` resolved). |
+| `/home` (Kid Home Dashboard) | Inspected | Inspected | Inspected | **Verified** | Clean hero + track cards + PDF links; hydration flash & trophy spacing fixed (`AUD-007`), `44px` header buttons (`AUD-003`). |
+| `/studio` Shell & Header | Inspected | Inspected | Inspected | **Verified** | Silent on mount; Step popover Escape/trigger toggle fixed (`AUD-004`), back-link ellipsis widened (`AUD-008`), `44px` header targets (`AUD-003`). |
 | `MediaTheaterScene` (`THEATER_BUNDLE`) | Inspected | Inspected | Inspected | **Verified** *(Chrome)* | Tested on `nb-00`; fits above fold on `1440×900` & `1024×768`, `206` media & Pause & Predict pass; pending real iPad Safari sign-off (`ISSUE-004`). |
-| `ConceptStoryboardScene` (`AI_STORYBOARD`) | Blocked | Blocked | Blocked | **Blocked** | `oranges` (and all published fraction modules) have no Stage 0 `introLesson` (`AUD-001`); needs fixture/draft test. |
-| `HumanVideoScene` (`HUMAN_VIDEO`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `PaperCheckpointScene` (`PAPER_CHECKPOINT`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `RADIAL_SORTING_TABLE` (`FractionSortingPlate`) | Inspected | Inspected | Inspected | **Needs Polish** | Observed incidentally on `oranges` Stage 1; fits Desktop, scrolls slightly on `1024×768`, stacks below fold on `768×1024`; copy typo (`AUD-008`). |
-| `FRACTION_BAR_SLICER` (`JiuJitsuScene` / `WaterBowlScene`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `BOSS_ERROR_WHITEBOARD` (`MathBotScene`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `BUCKET_CLASSIFIER` (`BucketClassifierScene`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `SEQUENCE_TRACK` (`SequenceTrackScene`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `NODE_TREE_BUILDER` (`NodeTreeBuilderScene`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `HOTSPOT_CANVAS` (`HotspotCanvasScene`) | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `TutorDock` | Inspected (Stage 0/1) | Inspected (Stage 0/1) | Inspected (Stage 0/1) | **Needs Polish** | `AUD-002` (`P1`): Read-Along / `Ask Coach` row overflows right border at `1024×768`; `MULTIPLE_CHOICE`/`SHORT_INPUT`/`fluencyReps` scheduled for Slice 3. |
-| `VideoPeekPip` | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 3. |
-| `AdminPinDialog` & `/admin/*` | Unverified | Unverified | Unverified | **Unverified** | Scheduled for Slice 4 (`/admin/learners`, `tracks`, `modules`, `sessions`, `guide`, `?playtest=1`). |
+| `ConceptStoryboardScene` (`AI_STORYBOARD`) | Inspected *(Playtest)* | Inspected *(Playtest)* | Inspected *(Playtest)* | **Verified** *(P2 Deferred)* | Verified via `?playtest=1` fixture (`COMPARE_CARDS`, `FRACTION_SLICE_DEMO`, beat nav pass above fold); `AUD-014` (`NUMBER_LINE_DEMO` hop arc/labels) deferred post-MVP. |
+| `HumanVideoScene` (`HUMAN_VIDEO`) | Unverified | Unverified | Unverified | **Unverified** | No published catalog module currently uses `HUMAN_VIDEO`. |
+| `PaperCheckpointScene` (`PAPER_CHECKPOINT`) | Unverified | Unverified | Unverified | **Unverified** | No published Track currently defines a `paper_checkpoint` step. |
+| `RADIAL_SORTING_TABLE` (`FractionSortingPlate`) | Inspected | Inspected | Inspected | **Verified** *(Stage 1)* | Observed on `oranges` Stage 1 (`"Tap an orange slice..."` grammar fixed in `AUD-008`); fits Desktop, scrolls slightly on `1024×768`, stacks on `768×1024`. |
+| `FRACTION_BAR_SLICER` (`JiuJitsuScene` / `WaterBowlScene`) | Inspected | Inspected | Inspected | **Verified** | Tested on `bars` Stage 1 (`JiuJitsuScene`) & Stage 3 (`WaterBowlScene`); clean across all 3 viewports. |
+| `BOSS_ERROR_WHITEBOARD` (`MathBotScene`) | Inspected | Inspected | Inspected | **Verified** *(Desktop 1440×900)* | `AUD-011` resolved & verified at `1440×900` (`ERROR` & `FIXED ✓` stamps clear of `= 65` & `2/9`); `AUD-012` (`1024×768` `MULTIPLE_CHOICE`) deferred post-MVP. |
+| `BUCKET_CLASSIFIER` (`BucketClassifierScene`) | Inspected | Inspected | Inspected | **Verified** | Tested on `nb-00` Stage 1; tap-to-select & tap-to-bucket layout clean across all 3 viewports. |
+| `SEQUENCE_TRACK` (`SequenceTrackScene`) | Inspected | Inspected | Inspected | **Verified** *(Desktop 1440×900)* | `AUD-010` resolved & verified at `1440×900` (left tick `30` & right tick `90` marker chips stay inside card bounds). |
+| `NODE_TREE_BUILDER` (`NodeTreeBuilderScene`) | Inspected *(Playtest)* | Inspected *(Playtest)* | Inspected *(Playtest)* | **Verified** *(P2 Deferred)* | Factor tree splits smoothly across all 3 viewports; `AUD-013` asymmetric connector stub deferred post-MVP. |
+| `HOTSPOT_CANVAS` (`HotspotCanvasScene`) | Inspected *(Playtest)* | Inspected *(Playtest)* | Inspected *(Playtest)* | **Verified** *(Desktop; iPad P2 Deferred)* | Plant cell hotspots & label matching clean on `1440×900` & `768×1024`; `AUD-015` (`1024×768` fold) deferred to Post-MVP iPad polish. |
+| `TutorDock` | Inspected | Inspected | Inspected | **Verified** *(Desktop; iPad P2 Deferred)* | `AUD-002` fixed; `SHORT_INPUT` + `fluencyReps` pass; `AUD-012` (`1024×768` `MULTIPLE_CHOICE` wrapping) & `AUD-016` deferred to Post-MVP iPad polish. |
+| `VideoPeekPip` | Inspected | Inspected | Inspected | **Verified** *(Desktop/Landscape; Portrait Deferred)* | Clear on `1440×900` & `1024×768`; `AUD-009` (`768×1024` portrait overlap) deferred to Post-MVP iPad UX/UI Polish. |
+| `AdminPinDialog` & `/admin/*` | Inspected | Inspected | Inspected | **Verified** | PIN lock/error/unlock, all 5 routes (`/admin/{learners,tracks,modules,sessions,guide}`), `?playtest=1`, and `"Open as [Child]"` re-lock pass (`AUD-017` deferred). |

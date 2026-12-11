@@ -239,6 +239,15 @@ function StudentStudioContent() {
   const [paperReady, setPaperReady] = useState(false);
   const [isLoadingModule, setIsLoadingModule] = useState(false);
   const [showTrackMenu, setShowTrackMenu] = useState(false);
+
+  useEffect(() => {
+    if (!showTrackMenu) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowTrackMenu(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [showTrackMenu]);
   const [autoAdvanceTarget, setAutoAdvanceTarget] = useState<{
     trackId: string;
     trackTitle: string;
@@ -3755,10 +3764,10 @@ function StudentStudioContent() {
                     ? "Return to Admin Modules Editor"
                     : "Return to Kid Home Dashboard"
                 }
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 transition-colors shrink-0 touch-manipulation"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50/90 px-2.5 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 transition-colors shrink-0 touch-manipulation"
               >
                 <ArrowLeft className="h-3.5 w-3.5 text-slate-500" />
-                <span className="max-w-[130px] sm:max-w-[170px] truncate">
+                <span className="max-w-[130px] sm:max-w-[170px] xl:max-w-[230px] truncate">
                   {isPlaytestMode
                     ? "Back to Modules"
                     : activeTrack
@@ -3770,6 +3779,7 @@ function StudentStudioContent() {
               <div className="relative min-w-0">
                 <button
                   type="button"
+                  aria-expanded={showTrackMenu}
                   onClick={() => {
                     if (activeTrack || isAdminMode) {
                       setShowTrackMenu((v) => !v);
@@ -3783,9 +3793,9 @@ function StudentStudioContent() {
                       ? activePaperCheckpoint.title
                       : activeCartridge.manifest.title
                   }
-                  className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-black transition-colors cursor-pointer ${
+                  className={`relative flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-black transition-colors cursor-pointer touch-manipulation ${
                     showTrackMenu
-                      ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+                      ? "z-40 border-indigo-300 bg-indigo-50 text-indigo-800"
                       : "border-indigo-200/80 bg-indigo-50/60 text-indigo-900 hover:bg-indigo-100/70"
                   }`}
                 >
@@ -3809,7 +3819,7 @@ function StudentStudioContent() {
                       className="fixed inset-0 z-30"
                       onClick={() => setShowTrackMenu(false)}
                     />
-                    <div className="absolute left-0 top-11 z-40 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border-2 border-[#E7E2D8] bg-white p-2.5 shadow-xl space-y-2">
+                    <div className="absolute left-0 top-12 z-40 w-80 sm:w-96 max-w-[calc(100vw-2rem)] rounded-2xl border-2 border-[#E7E2D8] bg-white p-2.5 shadow-xl space-y-2">
                       {activeTrack ? (
                         <>
                           <div className="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 px-1">
@@ -3892,7 +3902,7 @@ function StudentStudioContent() {
                                     {isStepCompleted ? "✓" : idx + 1}
                                   </span>
                                   <span className="shrink-0">{stepIcon}</span>
-                                  <span className="min-w-0 flex-1 truncate">
+                                  <span className="min-w-0 flex-1 line-clamp-2 leading-snug">
                                     {stepTitle}
                                   </span>
                                 </button>
@@ -4052,7 +4062,7 @@ function StudentStudioContent() {
               <button
                 onClick={openProfileModal}
                 title="Switch learner profile or view strengths"
-                className="flex h-9 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 text-xs font-black text-amber-950 hover:bg-amber-100 cursor-pointer transition-colors"
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-2.5 text-xs font-black text-amber-950 hover:bg-amber-100 cursor-pointer transition-colors touch-manipulation"
               >
                 <span>{activeProfile.avatar}</span>
                 <span className="hidden sm:inline">{activeProfile.name}</span>
@@ -4065,7 +4075,7 @@ function StudentStudioContent() {
                     ? "Unmute Tutor Voice"
                     : "Silence Voice (Read-Along Mode)"
                 }
-                className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-black cursor-pointer transition-colors ${
+                className={`flex min-h-[44px] min-w-[44px] items-center justify-center gap-1.5 rounded-xl border px-2.5 text-xs font-black cursor-pointer transition-colors touch-manipulation ${
                   isVoiceMuted
                     ? "bg-rose-50 text-rose-600 border-rose-200 hover:bg-rose-100"
                     : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"

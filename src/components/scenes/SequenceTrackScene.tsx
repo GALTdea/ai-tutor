@@ -423,7 +423,7 @@ function NumberLineView({
       </div>
 
       {/* Scaled Number Line Axis */}
-      <div className={`rounded-2xl p-6 pt-14 pb-8 ${pack.mutedZoneClass}`}>
+      <div className={`rounded-2xl p-6 pt-16 pb-8 ${pack.mutedZoneClass}`}>
         <div className="relative h-16 select-none">
           {/* Rail */}
           <div
@@ -443,6 +443,12 @@ function NumberLineView({
                 idx === ticks.length - 1 ||
                 idx % labelInterval === 0 ||
                 pinsHere.length > 0;
+              const pinAlignClass =
+                pct <= 18
+                  ? "left-1/2 justify-start"
+                  : pct >= 82
+                    ? "right-1/2 justify-end"
+                    : "left-1/2 -translate-x-1/2 justify-center";
 
               return (
                 <div
@@ -450,9 +456,11 @@ function NumberLineView({
                   style={{ left: `${pct}%` }}
                   className="absolute top-0 -translate-x-1/2 flex flex-col items-center"
                 >
-                  {/* Pins currently resting on this tick */}
+                  {/* Pins currently resting on this tick (edge-clamped inside card) */}
                   {pinsHere.length > 0 && (
-                    <div className="absolute -top-11 flex items-center gap-1 whitespace-nowrap">
+                    <div
+                      className={`absolute -top-2 -translate-y-full flex flex-wrap sm:flex-nowrap items-center gap-1 whitespace-nowrap max-w-[260px] sm:max-w-none ${pinAlignClass}`}
+                    >
                       {pinsHere.map((pin) => (
                         <motion.button
                           key={pin.id}

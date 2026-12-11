@@ -384,6 +384,7 @@
 
 ### Post-MVP Roadmap (Phase 13+)
 - **Stage 0 Concept Theater Polish (`ISSUE-004`):** Targeted for resolution via the offline **Phase 11C (`THEATER_BUNDLE`)** media pipeline and `MediaTheaterScene.tsx` upgrade (tracked in [docs/06-issue-log.md](./06-issue-log.md)).
+- **Post-MVP iPad UX/UI Polish (`AUD-009`, `AUD-012`, `AUD-015` & P2 Visual Polish):** Dedicated `768×1024` portrait stacking (`VideoPeekPip` non-overlap), `1024×768` narrow-rail tweaks (`TutorDock` `MULTIPLE_CHOICE` layout, `HOTSPOT_CANVAS` above-the-fold scaling), plus P2 polish (`AUD-013`, `AUD-014`, `AUD-016`, `AUD-017`) tracked in [docs/08-visual-audit-log.md](./08-visual-audit-log.md).
 - **Phase 6C — Community Module Gallery & Pluggable Voice Adapters:** GitHub-backed Community Registry (`registry.json`) and open-source/low-latency TTS backends.
 - **Phase 13 — Additional Track Formats & Advanced Hybrid Dynamics:** Enable *Big Idea Inquiry*, *Book Companion*, *Skill Tree* (branching prerequisites), *Full Course* templates, `Synthesis Boss` capstones, and optional photo-snap Vision grading for `PAPER_CHECKPOINT` worksheets.
 - **Phase 14 — Multi-User Creator Studio:** Safe community Track/Module authoring workflows and public sharing.

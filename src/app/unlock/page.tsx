@@ -103,6 +103,16 @@ function UnlockPageContent() {
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            <input
+              type="text"
+              name="username"
+              autoComplete="username"
+              value="wondermath-household"
+              readOnly
+              tabIndex={-1}
+              aria-hidden="true"
+              className="sr-only"
+            />
             <div className="space-y-1.5">
               <label
                 htmlFor="household-passcode"
@@ -114,7 +124,7 @@ function UnlockPageContent() {
                 <input
                   id="household-passcode"
                   type={showPasscode ? "text" : "password"}
-                  autoComplete="current-password"
+                  autoComplete="off"
                   autoFocus
                   value={passcode}
                   onChange={(e) => {
@@ -122,13 +132,13 @@ function UnlockPageContent() {
                     if (error) setError(null);
                   }}
                   placeholder="Enter family passcode"
-                  className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 pr-12 text-base font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                  className="min-h-[48px] w-full rounded-2xl border-2 border-slate-200 bg-slate-50/70 px-4 pr-14 text-base font-bold text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPasscode((prev) => !prev)}
                   aria-label={showPasscode ? "Hide passcode" : "Show passcode"}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 cursor-pointer touch-manipulation"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-slate-400 hover:bg-slate-200/60 hover:text-slate-700 cursor-pointer touch-manipulation"
                 >
                   {showPasscode ? (
                     <EyeOff className="h-4 w-4" />

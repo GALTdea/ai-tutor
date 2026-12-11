@@ -156,7 +156,7 @@ export default function KidHomePage() {
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/"
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 transition-colors shrink-0 touch-manipulation"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-black text-slate-700 hover:bg-slate-100 hover:text-indigo-700 transition-colors shrink-0 touch-manipulation"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Switch Learner</span>
@@ -197,7 +197,7 @@ export default function KidHomePage() {
                   ? "Voice muted (Read-Along mode). Tap to enable sound."
                   : "Sound on. Tap to switch to quiet Read-Along mode."
               }
-              className={`flex h-10 items-center gap-1.5 rounded-xl border px-3 text-xs font-black cursor-pointer transition-colors touch-manipulation ${
+              className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 text-xs font-black cursor-pointer transition-colors touch-manipulation ${
                 isVoiceMuted
                   ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100"
                   : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
@@ -217,7 +217,7 @@ export default function KidHomePage() {
               type="button"
               onClick={openProfileModal}
               title="View profile summary or switch learner"
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-black text-amber-950 hover:bg-amber-100 cursor-pointer transition-colors touch-manipulation"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/90 px-3 text-xs font-black text-amber-950 hover:bg-amber-100 cursor-pointer transition-colors touch-manipulation"
             >
               <span>{activeProfile.avatar}</span>
               <span>{activeProfile.name}</span>
@@ -230,7 +230,7 @@ export default function KidHomePage() {
 
       {/* Main Kid Home Content */}
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 md:px-6 space-y-6">
-        {!isHydrated ? (
+        {!isHydrated || !catalogIndex ? (
           <div className="rounded-[28px] bg-white p-12 text-center text-sm font-bold text-slate-400 tactile-card">
             Loading {activeProfile.name}&apos;s dashboard...
           </div>
@@ -325,16 +325,23 @@ export default function KidHomePage() {
                 </div>
 
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
-                    🏆 {completedTracksCount} Track
-                    {completedTracksCount === 1 ? "" : "s"}
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-black text-amber-900">
+                    <span aria-hidden="true">🏆</span>
+                    <span>
+                      {completedTracksCount} Track
+                      {completedTracksCount === 1 ? "" : "s"}
+                    </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-900">
-                    ✅ {completedModulesCount} Module
-                    {completedModulesCount === 1 ? "" : "s"}
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-900">
+                    <span aria-hidden="true">✅</span>
+                    <span>
+                      {completedModulesCount} Module
+                      {completedModulesCount === 1 ? "" : "s"}
+                    </span>
                   </span>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-900">
-                    ⭐ {activeProfile.stats.stagesCompleted} Stages
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-100 px-3 py-1 text-xs font-black text-indigo-900">
+                    <span aria-hidden="true">⭐</span>
+                    <span>{activeProfile.stats.stagesCompleted} Stages</span>
                   </span>
                 </div>
               </div>

@@ -139,7 +139,7 @@ export function MathBotScene({
         )}
 
         {/* Whiteboard — always high-contrast dark ink on crisp white surface */}
-        <div className="relative flex-1 w-full rounded-[28px] bg-white p-6 md:p-8 text-slate-900 tactile-card">
+        <div className="relative flex-1 w-full rounded-[28px] bg-white px-6 pb-6 pt-9 md:px-8 md:pb-8 md:pt-10 text-slate-900 tactile-card">
           <div
             className={`absolute -top-3 left-8 rounded-full px-3 py-1 text-xs font-black uppercase tracking-wider ${
               theme.visualPack && theme.visualPack !== "default"
@@ -149,6 +149,41 @@ export function MathBotScene({
           >
             {config.bossName}&apos;s whiteboard
           </div>
+
+          <AnimatePresence mode="wait">
+            {!fixed ? (
+              <motion.div
+                key="stamp-wrong"
+                initial={{ scale: 2.2, opacity: 0, rotate: -22 }}
+                animate={{ scale: 1, opacity: 1, rotate: -8 }}
+                exit={{ opacity: 0, scale: 0.9 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 260,
+                  damping: 14,
+                  delay: 0.3,
+                }}
+                className="pointer-events-none absolute -top-4 right-5 md:right-7 z-10 rounded-xl border-4 border-rose-500 bg-white px-3 py-1 text-base md:text-lg font-black tracking-widest text-rose-600 shadow-sm"
+              >
+                ERROR
+              </motion.div>
+            ) : (
+              <motion.div
+                key="stamp-right"
+                initial={{ scale: 2.2, opacity: 0, rotate: 18 }}
+                animate={{ scale: 1, opacity: 1, rotate: 6 }}
+                transition={{
+                  type: "spring",
+                  stiffness: 260,
+                  damping: 14,
+                  delay: 0.25,
+                }}
+                className="pointer-events-none absolute -top-4 right-5 md:right-7 z-10 rounded-xl border-4 border-emerald-500 bg-white px-3 py-1 text-base md:text-lg font-black tracking-widest text-emerald-600 shadow-sm"
+              >
+                FIXED ✓
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           <div
             className={`flex items-center justify-center ${
@@ -160,7 +195,7 @@ export function MathBotScene({
                 <motion.div
                   key="wrong"
                   exit={{ opacity: 0, scale: 0.9 }}
-                  className="relative flex flex-wrap items-center justify-center gap-4 text-slate-900"
+                  className="flex flex-wrap items-center justify-center gap-4 text-slate-900"
                 >
                   {renderEquationTokens(
                     config.flawedEquation,
@@ -168,19 +203,6 @@ export function MathBotScene({
                     colorB,
                     "text-rose-600"
                   )}
-                  <motion.div
-                    initial={{ scale: 2.5, opacity: 0, rotate: -30 }}
-                    animate={{ scale: 1, opacity: 1, rotate: -14 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 260,
-                      damping: 14,
-                      delay: 0.4,
-                    }}
-                    className="absolute -right-8 -top-6 rounded-xl border-4 border-rose-500 bg-white/95 px-3 py-1 text-xl font-black tracking-widest text-rose-600"
-                  >
-                    ERROR
-                  </motion.div>
                 </motion.div>
               ) : (
                 <motion.div
@@ -188,7 +210,7 @@ export function MathBotScene({
                   initial={{ opacity: 0, scale: 0.8 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ type: "spring", stiffness: 200, damping: 16 }}
-                  className="relative flex flex-wrap items-center justify-center gap-3 md:gap-4 text-slate-900"
+                  className="flex flex-wrap items-center justify-center gap-3 md:gap-4 text-slate-900"
                 >
                   {renderEquationTokens(
                     config.fixedEquation,
@@ -196,19 +218,6 @@ export function MathBotScene({
                     colorB,
                     "text-emerald-600"
                   )}
-                  <motion.div
-                    initial={{ scale: 2.5, opacity: 0, rotate: 20 }}
-                    animate={{ scale: 1, opacity: 1, rotate: 10 }}
-                    transition={{
-                      type: "spring",
-                      stiffness: 260,
-                      damping: 14,
-                      delay: 0.3,
-                    }}
-                    className="absolute -right-6 -top-8 rounded-xl border-4 border-emerald-500 bg-white/95 px-3 py-1 text-lg font-black tracking-widest text-emerald-600"
-                  >
-                    FIXED ✓
-                  </motion.div>
                 </motion.div>
               )}
             </AnimatePresence>

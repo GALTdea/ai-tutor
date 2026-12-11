@@ -143,7 +143,7 @@ export function FractionSortingPlate({
       <div className="rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-center text-xs md:text-sm font-bold text-amber-900">
         {board.selectedPieceId
           ? `✨ Now tap a target above to place your ${theme.itemSingular}!`
-          : `Tap a ${theme.itemSingular}, then tap a target (or drag it!) • Tap a slice on a target to put it back`}
+          : `Tap ${/^[aeiou]/i.test(theme.itemSingular.trim()) ? "an" : "a"} ${theme.itemSingular}, then tap a target (or drag it!) • Tap a slice on a target to put it back`}
       </div>
 
       {/* Target Containers Row */}

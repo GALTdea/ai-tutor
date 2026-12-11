@@ -370,7 +370,7 @@ export function TutorDock({
 
           {/* Inline Keyboard Input (prominent when SHORT_INPUT, Voice Silenced, or Type Instead is active) */}
           {showInlineKeyboard && (
-            <form onSubmit={submit} className="mt-3 flex w-full gap-2 pl-1">
+            <form onSubmit={submit} className="mt-3 flex w-full min-w-0 items-center gap-2 pl-1">
               <input
                 autoFocus={typing || showShortInput}
                 value={text}
@@ -390,22 +390,23 @@ export function TutorDock({
                         ? "Ask Coach Mia a question about this lesson..."
                         : "Type your answer or ask “why?”"
                 }
-                className="flex-1 rounded-2xl border-2 border-indigo-200 bg-white px-4 py-2.5 text-sm md:text-base font-semibold text-slate-800 shadow-sm outline-none placeholder:text-slate-300 focus:border-indigo-500"
+                className="min-w-0 flex-1 rounded-2xl border-2 border-indigo-200 bg-white px-3.5 py-2.5 text-sm md:text-base font-semibold text-slate-800 shadow-sm outline-none placeholder:text-slate-300 focus:border-indigo-500"
               />
               <button
                 type="submit"
+                aria-label="Send message"
                 disabled={!text.trim() || thinking}
-                className="tactile-btn-primary flex items-center gap-1.5 rounded-2xl px-4 py-2.5 text-sm font-black text-white disabled:opacity-40 cursor-pointer"
+                className="tactile-btn-primary flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-2xl px-3.5 xl:px-4 py-2.5 text-sm font-black text-white disabled:opacity-40 cursor-pointer touch-manipulation"
               >
                 <Send className="h-4 w-4" />
-                <span className="hidden sm:inline">Send</span>
+                <span className="hidden xl:inline">Send</span>
               </button>
               {hideLargeMic && (
                 <button
                   type="button"
                   onClick={onMic}
                   title={listening ? "Stop listening" : "Dictate with voice"}
-                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 transition-colors cursor-pointer ${
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border-2 transition-colors cursor-pointer touch-manipulation ${
                     listening
                       ? "border-rose-400 bg-rose-500 text-white animate-pulse"
                       : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
@@ -427,7 +428,7 @@ export function TutorDock({
                   <button
                     type="button"
                     onClick={onIntroExit}
-                    className="tactile-btn-emerald flex items-center gap-1 rounded-xl px-4 py-1.5 text-xs font-black text-white shadow-sm cursor-pointer transition-colors"
+                    className="tactile-btn-emerald flex min-h-[44px] items-center gap-1 rounded-xl px-4 py-2 text-xs font-black text-white shadow-sm cursor-pointer transition-colors touch-manipulation"
                   >
                     <span>{introExitLabel}</span>
                   </button>
@@ -457,7 +458,7 @@ export function TutorDock({
                       <button
                         type="button"
                         onClick={() => onOpenVideoPeek(videoPeekSec)}
-                        className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors"
+                        className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-black text-rose-700 hover:bg-rose-100 cursor-pointer transition-colors touch-manipulation"
                       >
                         <Play className="h-3.5 w-3.5 fill-current text-rose-600" />
                         <span>
@@ -472,7 +473,7 @@ export function TutorDock({
                         onClick={onSkipStage}
                         disabled={thinking}
                         title="Skip this challenge for now"
-                        className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2.5 py-1.5 text-xs font-bold text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-50 cursor-pointer transition-colors"
+                        className="flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-3 py-2 text-xs font-bold text-slate-400 hover:bg-white hover:text-slate-700 disabled:opacity-50 cursor-pointer transition-colors touch-manipulation"
                       >
                         <span>Skip</span>
                         <SkipForward className="h-3 w-3" />
@@ -486,7 +487,7 @@ export function TutorDock({
                 <button
                   type="button"
                   onClick={() => setTyping(true)}
-                  className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer touch-manipulation"
                 >
                   <Keyboard className="h-4 w-4" /> Type instead
                 </button>
@@ -499,7 +500,7 @@ export function TutorDock({
                     onIntroInteractionStart?.();
                     setTyping(true);
                   }}
-                  className="flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer"
+                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-bold text-slate-400 hover:text-slate-600 cursor-pointer touch-manipulation"
                 >
                   <Keyboard className="h-4 w-4" /> Ask Coach
                 </button>
@@ -510,7 +511,7 @@ export function TutorDock({
                   type="button"
                   onClick={onMic}
                   title={listening ? "Stop listening" : "Talk instead"}
-                  className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-1.5 text-xs font-bold cursor-pointer ${
+                  className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-bold cursor-pointer touch-manipulation ${
                     listening
                       ? "border-rose-400 bg-rose-500 text-white"
                       : "border-slate-200 bg-white/80 text-slate-600 hover:bg-white"

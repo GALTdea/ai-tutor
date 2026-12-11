@@ -52,7 +52,7 @@ export function AdminMenuPopover({
         onClick={() => setIsOpen((v) => !v)}
         title="Parent & Admin Tools"
         aria-label="Parent and Admin Menu"
-        className={`flex h-9 w-9 items-center justify-center rounded-xl border cursor-pointer transition-colors touch-manipulation ${
+        className={`flex h-11 w-11 items-center justify-center rounded-xl border cursor-pointer transition-colors touch-manipulation ${
           isAdminMode || isOpen
             ? "bg-indigo-50 text-indigo-700 border-indigo-300"
             : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50 hover:text-slate-800"
