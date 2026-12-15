@@ -2,6 +2,16 @@ import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { BeatVisualScene, LayerAssetSlots } from "../types";
 import { SnapCube, TenFrameGrid, TenRod } from "./MathManipulatives";
+import {
+  FractionBenchmarkTrapScene,
+  FractionCrossGridScene,
+  FractionLaserSlicerScene,
+  FractionMismatchPuzzleScene,
+  FractionPracticePreviewScene,
+  FractionSuperpowerCardsScene,
+  FractionSymbolicBridgeScene,
+  FractionTrayCompareScene,
+} from "./FractionEngineScenes";
 
 export function BeatScene({
   visual,
@@ -52,6 +62,72 @@ export function BeatScene({
       );
     case "SUMMARY_BADGE_CARD":
       return <SummaryBadgeScene visual={visual} frame={frame} fps={fps} progress={progress} />;
+    case "FRACTION_TRAY_COMPARE":
+      return (
+        <FractionTrayCompareScene
+          visual={visual}
+          frame={frame}
+          fps={fps}
+          progress={progress}
+          assetSlots={assetSlots}
+        />
+      );
+    case "FRACTION_MISMATCH_PUZZLE":
+      return (
+        <FractionMismatchPuzzleScene
+          visual={visual}
+          frame={frame}
+          fps={fps}
+          progress={progress}
+          assetSlots={assetSlots}
+        />
+      );
+    case "FRACTION_SUPERPOWER_CARDS":
+      return <FractionSuperpowerCardsScene visual={visual} frame={frame} fps={fps} />;
+    case "FRACTION_LASER_SLICER":
+      return (
+        <FractionLaserSlicerScene
+          visual={visual}
+          progress={progress}
+          assetSlots={assetSlots}
+        />
+      );
+    case "FRACTION_CROSS_GRID":
+      return (
+        <FractionCrossGridScene
+          visual={visual}
+          progress={progress}
+          assetSlots={assetSlots}
+        />
+      );
+    case "FRACTION_BENCHMARK_TRAP":
+      return (
+        <FractionBenchmarkTrapScene
+          visual={visual}
+          frame={frame}
+          fps={fps}
+          progress={progress}
+        />
+      );
+    case "FRACTION_SYMBOLIC_BRIDGE":
+      return (
+        <FractionSymbolicBridgeScene
+          visual={visual}
+          frame={frame}
+          fps={fps}
+          progress={progress}
+          assetSlots={assetSlots}
+        />
+      );
+    case "FRACTION_PRACTICE_PREVIEW":
+      return (
+        <FractionPracticePreviewScene
+          visual={visual}
+          frame={frame}
+          fps={fps}
+          assetSlots={assetSlots}
+        />
+      );
   }
 }
 

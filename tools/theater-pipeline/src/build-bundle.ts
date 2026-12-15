@@ -4,6 +4,8 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
+import { resolveFractionEngineAssets } from "./assets";
+import { FRAC_5_01_LESSON } from "./lessons/frac-5-01-equivalence-engine";
 import { NB_00_LESSON } from "./lessons/nb-00-number-sense-superpower";
 import {
   FFMPEG_BIN,
@@ -22,6 +24,7 @@ const execFileAsync = promisify(execFile);
 
 const LESSONS: Record<string, LessonScriptSpec> = {
   [NB_00_LESSON.moduleId]: NB_00_LESSON,
+  [FRAC_5_01_LESSON.moduleId]: FRAC_5_01_LESSON,
 };
 
 function formatVttTime(seconds: number): string {
@@ -158,13 +161,19 @@ async function main() {
     };
   });
 
+  const resolvedAssetSlots =
+    lesson.sharedAssetFolder === "fraction-engine"
+      ? resolveFractionEngineAssets(pipelineDir, lesson.assetSlots)
+      : lesson.assetSlots;
+
   const inputProps: LessonCompositionProps = {
     moduleId: lesson.moduleId,
     title: lesson.title,
     fps,
     width: 1280,
     height: 720,
-    assetSlots: lesson.assetSlots,
+    hideCoachBadge: Boolean(lesson.hideCoachBadge),
+    assetSlots: resolvedAssetSlots,
     chimeStaticPath: chimeRel,
     beats: timedBeats,
   };

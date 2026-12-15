@@ -6,6 +6,7 @@ import { CoachMiaBadge } from "./CoachMiaBadge";
 import { GridPaperBackground } from "./GridPaperBackground";
 
 export function LessonComposition({
+  hideCoachBadge = false,
   assetSlots,
   chimeStaticPath,
   beats,
@@ -31,7 +32,9 @@ export function LessonComposition({
                 holdFrames={holdFrames}
                 assetSlots={assetSlots}
               />
-              <CoachMiaBadge pose={beat.coachPose} assetSlots={assetSlots} />
+              {!hideCoachBadge && (
+                <CoachMiaBadge pose={beat.coachPose} assetSlots={assetSlots} />
+              )}
             </AbsoluteFill>
             <Audio src={staticFile(beat.audioStaticPath)} />
             {idx > 0 && chimeStaticPath && (

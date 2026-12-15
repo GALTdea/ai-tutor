@@ -10,6 +10,16 @@ export interface LayerAssetSlots {
   leftCubeSpriteUrl?: string;
   rightCubeSpriteUrl?: string;
   badgeIconUrl?: string;
+  traySpriteUrl?: string;
+  cobaltTileSpriteUrl?: string;
+  amberTileSpriteUrl?: string;
+}
+
+export interface FractionCardMetric {
+  label: string;
+  fraction: string;
+  detail: string;
+  tone: "cobalt" | "amber" | "emerald";
 }
 
 export type BeatVisualScene =
@@ -63,6 +73,94 @@ export type BeatVisualScene =
       ruleLine: string;
       examples: string[];
       bridgePrompt: string;
+    }
+  | {
+      type: "FRACTION_TRAY_COMPARE";
+      eyebrow: string;
+      headline: string;
+      leftTrayTitle: string;
+      leftNumerator: number;
+      leftDenominator: number;
+      leftTag: string;
+      rightTrayTitle: string;
+      rightNumerator: number;
+      rightDenominator: number;
+      rightTag: string;
+      showFractions?: boolean;
+      footerNote: string;
+    }
+  | {
+      type: "FRACTION_MISMATCH_PUZZLE";
+      eyebrow: string;
+      headline: string;
+      leftNumerator: number;
+      leftDenominator: number;
+      rightNumerator: number;
+      rightDenominator: number;
+      targetLabel: string;
+      questionBadge: string;
+    }
+  | {
+      type: "FRACTION_SUPERPOWER_CARDS";
+      eyebrow: string;
+      headline: string;
+      cards: [
+        { title: string; badge: string; visualType: "MEASURING_CUPS" | "PERCENT_GRID" | "RATIO_SCALE"; caption: string },
+        { title: string; badge: string; visualType: "MEASURING_CUPS" | "PERCENT_GRID" | "RATIO_SCALE"; caption: string },
+        { title: string; badge: string; visualType: "MEASURING_CUPS" | "PERCENT_GRID" | "RATIO_SCALE"; caption: string },
+      ];
+    }
+  | {
+      type: "FRACTION_LASER_SLICER";
+      eyebrow: string;
+      headline: string;
+      baseNumerator: number;
+      baseDenominator: number;
+      cutStages: Array<{ multiplier: number; label: string }>;
+      rulerNote: string;
+      predictionBanner?: string;
+    }
+  | {
+      type: "FRACTION_CROSS_GRID";
+      eyebrow: string;
+      headline: string;
+      leftNumerator: number;
+      leftDenominator: number;
+      rightNumerator: number;
+      rightDenominator: number;
+      combinedEquation: string;
+      gridNote: string;
+    }
+  | {
+      type: "FRACTION_BENCHMARK_TRAP";
+      eyebrow: string;
+      headline: string;
+      flawedEquation: string;
+      benchmarkValue: string;
+      leftCompareLabel: string;
+      trapCompareLabel: string;
+      questionBanner: string;
+    }
+  | {
+      type: "FRACTION_SYMBOLIC_BRIDGE";
+      eyebrow: string;
+      headline: string;
+      baseFraction: string;
+      scaleFraction: string;
+      resultFraction: string;
+      wholeNote: string;
+      gridRows: number;
+      gridCols: number;
+      shadedCols: number;
+    }
+  | {
+      type: "FRACTION_PRACTICE_PREVIEW";
+      eyebrow: string;
+      headline: string;
+      leftFraction: string;
+      rightFraction: string;
+      promptLine: string;
+      stageChips: string[];
     };
 
 export interface LessonBeatSpec {
@@ -91,6 +189,8 @@ export interface LessonCheckpointDraft {
 export interface LessonScriptSpec {
   moduleId: string;
   title: string;
+  hideCoachBadge?: boolean;
+  sharedAssetFolder?: "fraction-engine";
   assetSlots?: LayerAssetSlots;
   beats: LessonBeatSpec[];
   checkpoints: LessonCheckpointDraft[];
@@ -111,6 +211,7 @@ export interface LessonCompositionProps extends Record<string, unknown> {
   fps: number;
   width: number;
   height: number;
+  hideCoachBadge?: boolean;
   assetSlots?: LayerAssetSlots;
   chimeStaticPath?: string;
   beats: TimedBeatRenderSpec[];

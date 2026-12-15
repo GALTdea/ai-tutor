@@ -1,0 +1,368 @@
+{
+  "schemaVersion": "2.0",
+  "manifest": {
+    "id": "frac-5-01-equivalence-engine",
+    "version": "2.0.0",
+    "title": "The Equivalence Engine: Same Amount, Different Slices",
+    "subtitle": "Renaming Fractions, Benchmarks & Cross-Grids",
+    "author": "WonderMath Studio",
+    "gradeLevel": "5th Grade",
+    "subject": "Math > Fractions",
+    "chapter": "Chapter 1: 5th Grade Fraction Mastery",
+    "order": 1,
+    "skills": [
+      "equivalent-fractions",
+      "common-denominators",
+      "half-benchmark",
+      "error-analysis"
+    ],
+    "description": "See how slicing thirds and fourths into matching twelfth grids preserves value, sort fractions around the 1/2 and 2/3 benchmarks, and catch the straight-across addition trap!",
+    "icon": "⚙️",
+    "forkedFrom": null
+  },
+  "tutorPersona": {
+    "name": "Coach Mia",
+    "voice": "coral",
+    "language": "en-US",
+    "systemInstructions": "Warm, curious, encouraging Socratic 1-on-1 5th-grade math coach helping learners understand why multiplying numerator and denominator by n/n preserves value without rote tricks."
+  },
+  "vibe": {
+    "themeAnchor": "Slicing frosted cobalt and amber fraction bars inside identical brass whole trays so different slice sizes lock onto one matching grid without changing the shaded amount",
+    "hintPatience": "high",
+    "explanationLength": "bite_sized",
+    "celebrationStyle": "warm_understated"
+  },
+  "introLesson": {
+    "type": "THEATER_BUNDLE",
+    "title": "The Equivalence Engine: Same Amount, Different Slices",
+    "estimatedSeconds": 137,
+    "visualPack": "default",
+    "manifestUrl": "/content/media/frac-5-01-equivalence-engine/manifest.json",
+    "coachPrompt": "Tap Play Concept Lesson to see how the Equivalence Engine slices bars into matching grids—you can pause anytime to ask a question!",
+    "keyTakeaways": [
+      "Slicing finer changes the piece count, never the shaded amount",
+      "Multiplying top and bottom by n/n multiplies by 1 whole",
+      "Use the 1/2 benchmark to spot impossible straight-across sums"
+    ]
+  },
+  "stages": [
+    {
+      "id": "frac5-01-stage-1-slice-to-match",
+      "stageNumber": 1,
+      "tabLabel": "Slice",
+      "title": "1. Slice to Match",
+      "subtitle": "Partition Thirds & Fourths into Matching Twelfths",
+      "primitive": "FRACTION_BAR_SLICER",
+      "theme": {
+        "badgeEmoji": "⚙️",
+        "badgeLabel": "Equivalence Engine",
+        "accentColor": "indigo",
+        "itemSingular": "fraction tray",
+        "itemPlural": "fraction trays",
+        "visualPack": "default",
+        "visualVariant": "liquid_bowl"
+      },
+      "config": {
+        "mode": "DUAL_BAR_ALIGN",
+        "barA": {
+          "label": "Cobalt Thirds",
+          "icon": "🔷",
+          "baseDenominator": 3,
+          "color": "blue",
+          "maxSubdivisions": 4,
+          "unitLabel": "tray"
+        },
+        "barB": {
+          "label": "Amber Fourths",
+          "icon": "🟠",
+          "baseDenominator": 4,
+          "color": "orange",
+          "maxSubdivisions": 4,
+          "unitLabel": "tray"
+        },
+        "targetCombinedLabel": "Combined Grid Tray"
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "strikeScaffoldAction": "SHOW_RED_GUIDE_WIRE",
+        "misconceptionTriggers": [
+          {
+            "id": "mismatch-grid-lines",
+            "when": {
+              "type": "BARS_MISMATCHED_ON_ACTION"
+            },
+            "fallbackSpeech": "Look at the cut counts on both trays—do the slice lines line up across both bars yet?",
+            "coachNote": "Keep Slicing Until Both Match",
+            "visualAction": "SHOW_RED_GUIDE_WIRE"
+          }
+        ],
+        "boardGoal": {
+          "type": "BARS_ALIGNED",
+          "targetCommonDenominator": 12,
+          "requireCombined": false
+        }
+      },
+      "playbook": {
+        "initialSpeech": "Cut both trays until their slice lines snap together at the exact same unit size!",
+        "coachNote": "Align Thirds & Fourths to 12ths",
+        "hookAndAnalogy": "Just like our brass trays in the intro, slicing thirds by 4 and fourths by 3 locks both bars onto the exact same twelfth grid without changing how much is filled.",
+        "toneAndPacing": "Warm, observant, and concise. Let the student tap the cut buttons to discover 12.",
+        "neverDoList": [
+          "Never tell her to stop at 12 directly—ask what shared cut number both 3 and 4 can reach.",
+          "Never use SLICE_BAR_A_TO_FOURTHS or ALIGN_BOWLS_TO_SIXTHS."
+        ],
+        "onBoardSolvedSpeech": "Now scale up our tray: if two-thirds gets sliced four times finer, what equivalent fraction in twelfths equals two-thirds?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Rename 2/3 into Twelfths",
+        "masteryVibe": "Student renames 3/4 to 6/8, 3/5 to 6/10, and 2/3 to 8/12 without changing the shaded amount.",
+        "masteryCheck": {
+          "type": "SHORT_INPUT",
+          "question": "Final check: Rename 2/3 into twelfths without changing the amount (2/3 = ?/12)",
+          "placeholder": "Type a fraction like 8/12",
+          "acceptedValues": ["8/12", "8 / 12", "eight-twelfths", "eight twelfths"],
+          "escalateToLLMOnMiss": true
+        },
+        "fluencyReps": [
+          {
+            "id": "rep-3-4-eighths",
+            "type": "SHORT_INPUT",
+            "prompt": "Matching twelfths! Quick Check 1: Slice three-fourths into eighths without changing the shaded amount (3/4 = ?/8).",
+            "placeholder": "Type a fraction like 6/8",
+            "acceptedValues": ["6/8", "6 / 8", "six-eighths", "six eighths"],
+            "successSpeech": "Crisp! Three-fourths times two-halves equals six-eighths."
+          },
+          {
+            "id": "rep-3-5-tenths",
+            "type": "SHORT_INPUT",
+            "prompt": "Quick Check 2: Rename three-fifths into tenths without changing the amount (3/5 = ?/10).",
+            "placeholder": "Type a fraction like 6/10",
+            "acceptedValues": ["6/10", "6 / 10", "six-tenths", "six tenths"],
+            "successSpeech": "Spot on! Three-fifths equals six-tenths."
+          }
+        ],
+        "masteryCelebrationSpeech": "Engine locked in! Whether you slice thirds into twelfths, fourths into eighths, or fifths into tenths, multiplying by one whole keeps the exact same amount.",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Equivalence Slicing Mastered!",
+        "videoPeekSec": 45,
+        "trapCards": [
+          {
+            "id": "mismatch-grid-lines",
+            "trap": "Student stops before both containers share the same denominator (e.g., 6 parts vs. 8 parts).",
+            "teacherMove": "Ask what common count both 3s and 4s can land on when we keep slicing.",
+            "visualAction": "SHOW_RED_GUIDE_WIRE",
+            "videoPeekSec": 74
+          },
+          {
+            "id": "numerator-unchanged-on-rename",
+            "trap": "Student keeps the numerator the same when scaling (e.g., writes 2/12 instead of 8/12).",
+            "teacherMove": "Remind her we sliced BOTH the shaded pieces and the whole tray by 4—so multiply top and bottom by 4/4.",
+            "visualAction": "NONE",
+            "videoPeekSec": 107
+          }
+        ],
+        "expectedKeywords": ["8/12", "eight twelfths", "eight-twelfths", "four fourths"]
+      }
+    },
+    {
+      "id": "frac5-01-stage-2-benchmark-sorter",
+      "stageNumber": 2,
+      "tabLabel": "Sort",
+      "title": "2. Equivalence & Benchmark Sorter",
+      "subtitle": "Sort each fraction card against 2/3 using scaling and the 1/2 benchmark",
+      "primitive": "BUCKET_CLASSIFIER",
+      "theme": {
+        "badgeEmoji": "🧭",
+        "badgeLabel": "Benchmark Lab",
+        "accentColor": "emerald",
+        "itemSingular": "fraction card",
+        "itemPlural": "fraction cards",
+        "visualPack": "nature-field"
+      },
+      "config": {
+        "deckLabel": "Fraction Cards",
+        "buckets": [
+          {
+            "id": "equal-two-thirds",
+            "label": "Equal to 2/3",
+            "subtitle": "Same value as 2/3 (2/3 × n/n)",
+            "icon": "🔷"
+          },
+          {
+            "id": "not-equal-two-thirds",
+            "label": "Not Equal to 2/3",
+            "subtitle": "Different amount or below 1/2",
+            "icon": "🧭"
+          }
+        ],
+        "items": [
+          { "id": "c-6-9", "label": "6/9", "emoji": "🔹" },
+          { "id": "c-4-8", "label": "4/8", "emoji": "⚖️" },
+          { "id": "c-8-12", "label": "8/12", "emoji": "🔹" },
+          { "id": "c-3-5", "label": "3/5", "emoji": "🧪" },
+          { "id": "c-10-15", "label": "10/15", "emoji": "🔹" },
+          { "id": "c-5-12", "label": "5/12", "emoji": "🧭" }
+        ]
+      },
+      "referee": {
+        "requiresBoardGoal": true,
+        "strikeScaffoldAction": "HIGHLIGHT_MISPLACED_ITEMS",
+        "misconceptionTriggers": [
+          {
+            "id": "five-twelfths-trap",
+            "when": {
+              "type": "ITEM_IN_BUCKET",
+              "itemId": "c-5-12",
+              "bucketId": "equal-two-thirds"
+            },
+            "fallbackSpeech": "Pause on five-twelfths! Half of twelve is six—so is five-twelfths even past one-half yet?",
+            "coachNote": "Check 5/12 Against 1/2",
+            "visualAction": "NONE"
+          },
+          {
+            "id": "four-eighths-trap",
+            "when": {
+              "type": "ITEM_IN_BUCKET",
+              "itemId": "c-4-8",
+              "bucketId": "equal-two-thirds"
+            },
+            "fallbackSpeech": "Look closely at four-eighths—four is exactly half of eight! Can one-half ever equal two-thirds?",
+            "coachNote": "4/8 Equals 1/2, Not 2/3",
+            "visualAction": "NONE"
+          },
+          {
+            "id": "three-fifths-additive-trap",
+            "when": {
+              "type": "ITEM_IN_BUCKET",
+              "itemId": "c-3-5",
+              "bucketId": "equal-two-thirds"
+            },
+            "fallbackSpeech": "Careful with three-fifths! Adding one to top and bottom of two-thirds does not multiply by one whole.",
+            "coachNote": "Adding 1 Changes the Value",
+            "visualAction": "NONE"
+          }
+        ],
+        "boardGoal": {
+          "type": "EXACT_BUCKET_ITEMS",
+          "mapping": {
+            "equal-two-thirds": ["c-6-9", "c-8-12", "c-10-15"],
+            "not-equal-two-thirds": ["c-4-8", "c-3-5", "c-5-12"]
+          }
+        }
+      },
+      "playbook": {
+        "initialSpeech": "Sort these six fraction cards into Equal to two-thirds or Not Equal to two-thirds!",
+        "coachNote": "Sort Equivalent Fractions & Benchmarks",
+        "hookAndAnalogy": "Check two clues on every card: did both top and bottom multiply by the exact same number, and is the fraction bigger than 1/2?",
+        "toneAndPacing": "Curious and brisk. Celebrate benchmark shortcuts like spotting 5/12 < 1/2.",
+        "neverDoList": [
+          "Never mention shaded bars or pie drawings—these are number-only fraction cards.",
+          "Never spoil which card is misplaced before she checks."
+        ],
+        "onBoardSolvedSpeech": "Clean sort! How can you tell in two seconds that five-twelfths cannot equal two-thirds using our one-half benchmark?",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Explain the 1/2 Benchmark",
+        "masteryVibe": "Student explains that 5/12 is less than 1/2 (6/12) while 2/3 is more than 1/2 (or 2/3 = 8/12), so they cannot be equal.",
+        "masteryCheck": {
+          "type": "OPEN_SOCRATIC"
+        },
+        "transferPrompt": "Quick stretch: without reducing, is 7/15 bigger or smaller than 1/2?",
+        "masteryCelebrationSpeech": "Sharp eye! Using one-half as a benchmark spots impossible fractions in seconds—now let us catch Math Bot's straight-across trap!",
+        "masteryVisualAction": "ADVANCE_STAGE",
+        "masteryAdvanceStage": true,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Benchmark Sorter Mastered!",
+        "videoPeekSec": 91,
+        "trapCards": [
+          {
+            "id": "five-twelfths-trap",
+            "trap": "Student puts 5/12 in Equal to 2/3.",
+            "teacherMove": "Ask what half of 12 is (6/12), then compare 5/12 and 2/3 against 1/2.",
+            "visualAction": "NONE",
+            "videoPeekSec": 91
+          },
+          {
+            "id": "three-fifths-additive-trap",
+            "trap": "Student thinks adding +1 to top and bottom of 2/3 makes an equivalent fraction (3/5).",
+            "teacherMove": "Ask what 2/3 × 2/2 equals vs. adding 1 to top and bottom, or compare 2/3 (10/15) with 3/5 (9/15).",
+            "visualAction": "NONE",
+            "videoPeekSec": 107
+          }
+        ],
+        "expectedKeywords": ["half", "1/2", "6/12", "less", "smaller", "8/12", "more", "greater"]
+      }
+    },
+    {
+      "id": "frac5-01-stage-3-boss-trap",
+      "stageNumber": 3,
+      "tabLabel": "Boss Fix",
+      "title": "3. Catch the Straight-Across Trap",
+      "subtitle": "Diagnose 2/3 + 1/4 = 3/7 and repair it with a common twelfth grid",
+      "primitive": "BOSS_ERROR_WHITEBOARD",
+      "theme": {
+        "badgeEmoji": "🤖",
+        "badgeLabel": "Boss Whiteboard",
+        "accentColor": "rose",
+        "itemSingular": "equation",
+        "itemPlural": "equations",
+        "visualPack": "cyber-circuit"
+      },
+      "config": {
+        "bossName": "Math Bot",
+        "bossEmoji": "🤖",
+        "flawedEquation": "2/3 + 1/4 = 3/7",
+        "fixedEquation": "8/12 + 3/12 = 11/12",
+        "hintClueText": "Check the 1/2 benchmark first: 2/3 is already more than 1/2, while 3/7 is less than 1/2! Next, rename both onto a 12-tile cross-grid: 2/3 = 8/12 and 1/4 = 3/12."
+      },
+      "referee": {
+        "requiresBoardGoal": false,
+        "strikeScaffoldAction": "SHOW_MATH_BOT_KNIFE_HINT",
+        "misconceptionTriggers": [],
+        "boardGoal": {
+          "type": "ERROR_WHITEBOARD_FIXED",
+          "requirePieceSliced": false
+        }
+      },
+      "playbook": {
+        "initialSpeech": "Uh oh! Math Bot added straight across and wrote two-thirds plus one-fourth equals three-sevenths. Why is three-sevenths impossible, and what is the real twelfth-grid sum?",
+        "coachNote": "Debug the Straight-Across Trap",
+        "hookAndAnalogy": "Math Bot added two different-sized slices straight across instead of renaming onto one common twelfth grid!",
+        "toneAndPacing": "Detective teamwork—invite the student to prove 3/7 wrong with the 1/2 benchmark, then build 8/12 + 3/12 = 11/12.",
+        "neverDoList": [
+          "Never spoil 11/12 before the student explains the mistake or repairs the sum."
+        ],
+        "onBoardSolvedSpeech": "Explain to Math Bot why three-sevenths is impossible and what two-thirds plus one-fourth equals on our twelfth grid!",
+        "onBoardSolvedVisualAction": "NONE",
+        "onBoardSolvedCoachNote": "Prove & Repair 2/3 + 1/4",
+        "masteryVibe": "Student explains that 2/3 is already over 1/2 while 3/7 is under 1/2 (or you cannot add unlike denominators straight across), and gives the true twelfth-grid sum 8/12 + 3/12 = 11/12.",
+        "masteryCheck": {
+          "type": "OPEN_SOCRATIC"
+        },
+        "masteryCelebrationSpeech": "Case closed! Two-thirds plus one-fourth becomes eight-twelfths plus three-twelfths, which equals eleven-twelfths—way bigger than three-sevenths!",
+        "masteryVisualAction": "FIX_MATH_BOT_WHITEBOARD",
+        "masteryAdvanceStage": false,
+        "masteryCelebrate": true,
+        "masteryCoachNote": "Equivalence Engine Mastered!",
+        "videoPeekSec": 91,
+        "trapCards": [
+          {
+            "id": "straight-across-belief",
+            "trap": "Student thinks 2/3 + 1/4 might actually equal 3/7.",
+            "teacherMove": "Compare 2/3 and 3/7 to 1/2: how can adding 1/4 onto something bigger than 1/2 shrink below 1/2?",
+            "visualAction": "SHOW_MATH_BOT_KNIFE_HINT",
+            "videoPeekSec": 91
+          },
+          {
+            "id": "wrong-twelfths-conversion",
+            "trap": "Student uses 12 as the denominator but forgets to scale the numerators (writes 2/12 + 1/12).",
+            "teacherMove": "Remember Beat 8: multiply 2/3 by 4/4 and 1/4 by 3/3 so the amount never shrinks!",
+            "visualAction": "SHOW_MATH_BOT_KNIFE_HINT",
+            "videoPeekSec": 107
+          }
+        ],
+        "expectedKeywords": ["11/12", "eleven twelfths", "eleven-twelfths", "8/12", "3/12", "half", "1/2", "different size", "twelfth"]
+      }
+    }
+  ]
+}

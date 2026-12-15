@@ -49,6 +49,25 @@
         "nb-00-number-sense-superpower"
       ],
       "pdfs": []
+    },
+    {
+      "schemaVersion": "1.0",
+      "format": "skill-sprint",
+      "manifest": {
+        "id": "fraction-mastery-5",
+        "title": "5th Grade Fraction Mastery",
+        "subtitle": "The Equivalence Engine, Cross-Grids & Benchmarks",
+        "description": "Master 5th-grade fraction equivalence through tactile tray slicing, 1/2 benchmarks, and catching straight-across addition traps.",
+        "icon": "⚙️",
+        "gradeLevel": "5th Grade",
+        "subject": "Math > Fractions",
+        "estimatedMinutes": 25,
+        "tags": ["fractions", "equivalence", "common-denominators", "5th-grade"]
+      },
+      "moduleIds": [
+        "frac-5-01-equivalence-engine"
+      ],
+      "pdfs": []
     }
   ],
   "moduleSummaries": [
@@ -103,6 +122,19 @@
       "order": 1,
       "skills": ["make-a-ten", "friendly-numbers", "mental-addition", "error-analysis"],
       "path": "/content/modules/nb-00-number-sense-superpower.tutor.json"
+    },
+    {
+      "id": "frac-5-01-equivalence-engine",
+      "title": "The Equivalence Engine: Same Amount, Different Slices",
+      "subtitle": "Renaming Fractions, Benchmarks & Cross-Grids",
+      "description": "See how slicing thirds and fourths into matching twelfth grids preserves value, sort fractions around the 1/2 and 2/3 benchmarks, and catch the straight-across addition trap!",
+      "icon": "⚙️",
+      "gradeLevel": "5th Grade",
+      "subject": "Math > Fractions",
+      "chapter": "Chapter 1: 5th Grade Fraction Mastery",
+      "order": 1,
+      "skills": ["equivalent-fractions", "common-denominators", "half-benchmark", "error-analysis"],
+      "path": "/content/modules/frac-5-01-equivalence-engine.tutor.json"
     }
   ]
 }
