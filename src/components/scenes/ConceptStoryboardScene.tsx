@@ -831,10 +831,26 @@ function NumberLineDemoView({
   }, [visual.min, visual.step, span]);
 
   const hopCount = visual.hops.length;
+  const markerRows = visual.markers.map((m) => {
+    const matchesTickLabel =
+      !m.emoji &&
+      ticks.some(
+        (tk) =>
+          Math.abs(tk - m.value) < 1e-4 &&
+          formatTickValue(tk, visual.tickFormat) === m.label.trim()
+      );
+    return { marker: m, showTextBelow: !matchesTickLabel };
+  });
+  const hasMarkerTextBelow = markerRows.some((r) => r.showTextBelow);
+  const topY = hopCount > 0 ? 12 : 66;
+  const bottomY = hasMarkerTextBelow ? 168 : 142;
 
   return (
-    <div className="mx-auto max-w-3xl rounded-3xl border-2 border-slate-200 bg-white p-6 text-slate-900 shadow-sm">
-      <svg viewBox="0 0 600 185" className="w-full overflow-visible">
+    <div className="mx-auto max-w-3xl rounded-3xl border-2 border-slate-200 bg-white p-5 text-slate-900 shadow-sm">
+      <svg
+        viewBox={`0 ${topY} 600 ${bottomY - topY}`}
+        className="w-full overflow-visible"
+      >
         {/* Main Axis draws smoothly on beat entry */}
         <motion.line
           x1="36"
@@ -881,43 +897,65 @@ function NumberLineDemoView({
           // Quadratic Bezier point at t for moving marker
           const dotX = (1 - t) * (1 - t) * x1 + 2 * (1 - t) * t * mx + t * t * x2;
           const dotY = (1 - t) * (1 - t) * 98 + 2 * (1 - t) * t * arcY + t * t * 98;
+          const pillWidth = Math.max(42, hop.label.length * 8.5 + 18);
 
           return (
-            <g key={`${hop.from}-${hop.to}-${idx}`} opacity={t > 0 ? 1 : 0}>
+            <g key={`${hop.from}-${hop.to}-${idx}`}>
+              {/* Faint guide arc so hop context is clear even before playback begins */}
               <path
                 d={`M ${x1} 98 Q ${mx} ${arcY} ${x2} 98`}
                 fill="none"
-                stroke="#6366F1"
-                strokeWidth="3.5"
+                stroke="#C7D2FE"
+                strokeWidth="2.5"
                 strokeDasharray="6 4"
-                pathLength={1}
-                strokeDashoffset={1 - t}
+                opacity={t > 0 ? 0.35 : 0.75}
               />
+              {t > 0 && (
+                <path
+                  d={`M ${x1} 98 Q ${mx} ${arcY} ${x2} 98`}
+                  fill="none"
+                  stroke="#6366F1"
+                  strokeWidth="3.5"
+                  strokeDasharray="6 4"
+                  pathLength={1}
+                  strokeDashoffset={1 - t}
+                />
+              )}
               {t > 0 && t < 1 && (
                 <circle cx={dotX} cy={dotY} r="6.5" fill="#4F46E5" stroke="#FFFFFF" strokeWidth="2" />
               )}
               {t >= 0.98 && <circle cx={x2} cy={98} r="4.5" fill="#4F46E5" />}
-              {t > 0.35 && (
+              <g opacity={t > 0.35 ? 1 : 0.72}>
+                <rect
+                  x={mx - pillWidth / 2}
+                  y={arcY - 22}
+                  width={pillWidth}
+                  height={20}
+                  rx={10}
+                  fill="#EEF2FF"
+                  stroke="#A5B4FC"
+                  strokeWidth="1.5"
+                />
                 <text
                   x={mx}
-                  y={arcY - 4}
+                  y={arcY - 8}
                   textAnchor="middle"
-                  fontSize="12"
+                  fontSize="11.5"
                   fontWeight="900"
                   fill="#4338CA"
                 >
                   {hop.label}
                 </text>
-              )}
+              </g>
             </g>
           );
         })}
 
         {/* Markers */}
-        {visual.markers.map((m, idx) => {
+        {markerRows.map(({ marker: m, showTextBelow }, idx) => {
           const x = toX(m.value);
           const markerThreshold =
-            hopCount > 0 ? 0.25 + (idx / Math.max(1, visual.markers.length)) * 0.55 : 0.18 + idx * 0.16;
+            hopCount > 0 ? 0.25 + (idx / Math.max(1, markerRows.length)) * 0.55 : 0.18 + idx * 0.16;
           const visible = revealProgress >= markerThreshold;
           return (
             <motion.g
@@ -927,16 +965,18 @@ function NumberLineDemoView({
               transition={{ duration: 0.28 }}
             >
               <circle cx={x} cy="100" r="8" fill="#10B981" stroke="#FFFFFF" strokeWidth="2.5" />
-              <text
-                x={x}
-                y="156"
-                textAnchor="middle"
-                fontSize="13"
-                fontWeight="900"
-                fill="#065F46"
-              >
-                {m.emoji ? `${m.emoji} ${m.label}` : m.label}
-              </text>
+              {showTextBelow && (
+                <text
+                  x={x}
+                  y="156"
+                  textAnchor="middle"
+                  fontSize="13"
+                  fontWeight="900"
+                  fill="#065F46"
+                >
+                  {m.emoji ? `${m.emoji} ${m.label}` : m.label}
+                </text>
+              )}
             </motion.g>
           );
         })}

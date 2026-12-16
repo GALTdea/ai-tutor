@@ -29,7 +29,7 @@ export default function HouseholdLobbyPage() {
   };
 
   return (
-    <main className="min-h-screen canvas-dot-grid flex flex-col justify-between p-5 md:p-8">
+    <main className="min-h-[100dvh] canvas-dot-grid flex flex-col justify-between p-5 md:p-8">
       {/* Subtle Top Bar */}
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">

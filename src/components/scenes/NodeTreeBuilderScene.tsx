@@ -274,16 +274,33 @@ function FactorTreeView({
         {node.children && (
           <div className="mt-2 flex flex-col items-center">
             <div className={`h-4 w-0.5 ${pack.trackLineClass}`} />
-            <div className="relative flex items-start gap-6 md:gap-10 pt-2">
-              <div
-                className={`absolute top-0 left-1/4 right-1/4 h-0.5 ${pack.trackLineClass}`}
-              />
-              {node.children.map((childId) => (
-                <div key={childId} className="flex flex-col items-center">
-                  <div className={`h-3 w-0.5 -mt-2 ${pack.trackLineClass}`} />
-                  {renderBranch(childId)}
-                </div>
-              ))}
+            <div className="flex items-start">
+              {node.children.map((childId, childIdx) => {
+                const isFirst = childIdx === 0;
+                const isLast = childIdx === node.children!.length - 1;
+                return (
+                  <div
+                    key={childId}
+                    className="relative flex flex-col items-center px-3 md:px-5 pt-2.5"
+                  >
+                    {node.children!.length > 1 && (
+                      <div
+                        className={`absolute top-0 h-0.5 ${pack.trackLineClass} ${
+                          isFirst
+                            ? "left-1/2 right-0"
+                            : isLast
+                              ? "left-0 right-1/2"
+                              : "left-0 right-0"
+                        }`}
+                      />
+                    )}
+                    <div
+                      className={`h-2.5 w-0.5 -mt-2.5 ${pack.trackLineClass}`}
+                    />
+                    {renderBranch(childId)}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

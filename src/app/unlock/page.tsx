@@ -79,7 +79,7 @@ function UnlockPageContent() {
   };
 
   return (
-    <main className="min-h-screen canvas-dot-grid flex flex-col items-center justify-center p-5 md:p-8">
+    <main className="min-h-[100dvh] canvas-dot-grid flex flex-col items-center justify-center p-5 md:p-8">
       <div className="w-full max-w-md rounded-[32px] border-2 border-[#E7E2D8] bg-white p-6 md:p-8 shadow-sm tactile-card space-y-6">
         <div className="flex flex-col items-center text-center space-y-3">
           <div className="flex h-16 w-16 items-center justify-center rounded-3xl bg-indigo-600 text-white shadow-sm">
@@ -182,7 +182,7 @@ export default function UnlockPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen canvas-dot-grid flex items-center justify-center p-6 text-sm font-bold text-slate-400">
+        <main className="min-h-[100dvh] canvas-dot-grid flex items-center justify-center p-6 text-sm font-bold text-slate-400">
           Loading...
         </main>
       }

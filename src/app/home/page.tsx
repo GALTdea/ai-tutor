@@ -149,7 +149,7 @@ export default function KidHomePage() {
   };
 
   return (
-    <div className="min-h-screen canvas-dot-grid flex flex-col">
+    <div className="min-h-[100dvh] canvas-dot-grid flex flex-col">
       {/* Calm Kid Home Header */}
       <header className="sticky top-0 z-30 border-b-2 border-[#E7E2D8] bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 md:px-6">

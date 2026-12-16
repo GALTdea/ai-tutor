@@ -117,7 +117,7 @@ export function HotspotCanvasScene({
         </div>
       </div>
 
-      <div className={`p-5 md:p-6 space-y-5 tactile-card ${pack.boardContainerClass}`}>
+      <div className={`p-4 md:p-5 space-y-4 tactile-card ${pack.boardContainerClass}`}>
         {hasCheckedBoard && (
           <div className="flex flex-wrap items-center justify-between gap-2">
             {referee.activeMisconception ? (
@@ -151,7 +151,7 @@ export function HotspotCanvasScene({
         </div>
 
         {/* Curated SVG Diagram + Interactive Overlay Pins */}
-        <div className="relative mx-auto w-full max-w-2xl aspect-[4/3] rounded-2xl border-2 border-slate-200 bg-white overflow-hidden shadow-inner">
+        <div className="relative mx-auto w-full max-w-[520px] lg:max-w-[440px] xl:max-w-[560px] aspect-[4/3] rounded-2xl border-2 border-slate-200 bg-white overflow-hidden shadow-inner">
           <TemplateSvgDiagram
             templateId={config.templateId}
             activeAnchorIds={activeAnchorIds}

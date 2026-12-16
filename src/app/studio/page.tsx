@@ -3715,7 +3715,7 @@ function StudentStudioContent() {
 
   if (!isStudioReady) {
     return (
-      <main className="min-h-screen canvas-dot-grid flex items-center justify-center p-6">
+      <main className="min-h-[100dvh] canvas-dot-grid flex items-center justify-center p-6">
         <div className="rounded-[28px] bg-white px-8 py-6 text-center tactile-card space-y-2">
           <div className="text-3xl animate-bounce">🧭</div>
           <p className="text-sm font-black text-slate-700">
@@ -3727,26 +3727,17 @@ function StudentStudioContent() {
   }
 
   return (
-    <main className="min-h-screen canvas-dot-grid flex flex-col overflow-x-hidden">
+    <main className="min-h-[100dvh] canvas-dot-grid flex flex-col overflow-x-hidden">
       {/* Adaptive Slim Studio Header */}
       <header className="relative z-40 w-full px-4 pt-3 md:px-6">
         <div className="mx-auto max-w-[1400px] space-y-2">
           {isPlaytestMode && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2 text-xs font-black text-amber-950 shadow-sm">
-              <div className="flex items-center gap-2">
-                <FlaskConical className="h-4 w-4 text-amber-700 shrink-0" />
-                <span>
-                  Draft Playtest Mode — Progress, trophies &amp; session logs are
-                  not saved to learner profiles.
-                </span>
-              </div>
-              <Link
-                href="/admin/modules"
-                className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-black text-amber-900 hover:bg-amber-100 transition-colors"
-              >
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to Modules
-              </Link>
+            <div className="flex items-center gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-2 text-xs font-black text-amber-950 shadow-sm">
+              <FlaskConical className="h-4 w-4 text-amber-700 shrink-0" />
+              <span>
+                Draft Playtest Mode — Progress, trophies &amp; session logs are
+                not saved to learner profiles.
+              </span>
             </div>
           )}
 
@@ -4650,7 +4641,7 @@ export default function StudentStudioPage() {
   return (
     <Suspense
       fallback={
-        <main className="min-h-screen canvas-dot-grid flex items-center justify-center p-6">
+        <main className="min-h-[100dvh] canvas-dot-grid flex items-center justify-center p-6">
           <div className="rounded-[28px] bg-white px-8 py-6 text-center tactile-card space-y-2">
             <div className="text-3xl">🧭</div>
             <p className="text-sm font-black text-slate-700">

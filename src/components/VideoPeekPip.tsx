@@ -106,7 +106,7 @@ export function VideoPeekPip({
   }, [peekSec, directSrc, muted]);
 
   return (
-    <div className="fixed bottom-28 right-4 z-40 w-[320px] sm:w-[390px] rounded-3xl border-2 border-indigo-400 bg-slate-950 p-3 text-white shadow-2xl">
+    <div className="fixed top-20 right-4 lg:top-auto lg:bottom-28 z-40 w-[min(320px,calc(100vw-2rem))] sm:w-[360px] lg:w-[390px] rounded-3xl border-2 border-indigo-400 bg-slate-950 p-3 text-white shadow-2xl">
       <div className="mb-2 flex items-center justify-between gap-2 px-1">
         <div className="flex items-center gap-2 text-xs font-black">
           <Film className="h-4 w-4 text-rose-400" />
@@ -116,7 +116,7 @@ export function VideoPeekPip({
           type="button"
           onClick={onClose}
           aria-label="Close Video Peek"
-          className="flex items-center gap-1 rounded-xl bg-slate-800 px-2 py-1 text-[11px] font-black text-slate-200 hover:bg-slate-700 cursor-pointer"
+          className="flex min-h-[36px] items-center gap-1 rounded-xl bg-slate-800 px-2.5 py-1 text-[11px] font-black text-slate-200 hover:bg-slate-700 cursor-pointer touch-manipulation"
         >
           <X className="h-3.5 w-3.5" />
           <span>Close</span>

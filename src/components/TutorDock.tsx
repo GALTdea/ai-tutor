@@ -275,9 +275,11 @@ export function TutorDock({
                       Quick Check {fluencyProgress.index + 1} of{" "}
                       {fluencyProgress.total}
                     </span>
-                    <p className="text-sm md:text-base font-black text-slate-800">
-                      {fluencyProgress.prompt}
-                    </p>
+                    {fluencyProgress.prompt.trim() !== speech.trim() && (
+                      <p className="text-sm md:text-base font-black text-slate-800">
+                        {fluencyProgress.prompt}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   masteryCheck.type === "MULTIPLE_CHOICE" &&
@@ -286,13 +288,15 @@ export function TutorDock({
                       <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wider text-indigo-700">
                         Check-In
                       </span>
-                      <p className="text-sm md:text-base font-black text-slate-800">
-                        {masteryCheck.question}
-                      </p>
+                      {masteryCheck.question.trim() !== speech.trim() && (
+                        <p className="text-sm md:text-base font-black text-slate-800">
+                          {masteryCheck.question}
+                        </p>
+                      )}
                     </div>
                   )
                 )}
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
                   {activeMcOptions.map((opt, idx) => {
                     const alreadyTried = activeTriedIds.includes(opt.id);
                     const letter = String.fromCharCode(65 + idx);
@@ -302,7 +306,7 @@ export function TutorDock({
                         type="button"
                         disabled={alreadyTried || thinking}
                         onClick={() => activeOnSelectOption?.(opt.id)}
-                        className={`flex items-center gap-2.5 rounded-2xl border-2 px-4 py-3 text-left text-sm font-black transition-all ${
+                        className={`flex min-h-[44px] items-center gap-2.5 rounded-2xl border-2 px-3.5 py-2.5 text-left text-sm font-black transition-all touch-manipulation ${
                           alreadyTried
                             ? "border-rose-200 bg-rose-50/70 text-rose-400 line-through opacity-65 cursor-not-allowed"
                             : "border-indigo-200 bg-indigo-50/70 text-slate-800 hover:border-indigo-400 hover:bg-indigo-100/80 active:scale-[0.98] cursor-pointer shadow-sm"
@@ -342,9 +346,11 @@ export function TutorDock({
                   Quick Check {fluencyProgress.index + 1} of{" "}
                   {fluencyProgress.total}
                 </span>
-                <p className="text-sm md:text-base font-black text-slate-800">
-                  {fluencyProgress.prompt}
-                </p>
+                {fluencyProgress.prompt.trim() !== speech.trim() && (
+                  <p className="text-sm md:text-base font-black text-slate-800">
+                    {fluencyProgress.prompt}
+                  </p>
+                )}
               </div>
             ) : !isIntroView &&
               showShortInput &&
@@ -382,13 +388,13 @@ export function TutorDock({
                   showIntroShortInput &&
                   introComprehensionCheck?.type === "SHORT_INPUT"
                     ? introComprehensionCheck.placeholder ||
-                      "Type your quick-check answer or ask a question..."
+                      "Type quick-check answer…"
                     : showShortInput && masteryCheck.type === "SHORT_INPUT"
                       ? masteryCheck.placeholder ||
-                        "Type your answer (e.g. 4/4 or 1)..."
+                        "Type your answer…"
                       : isIntroView
-                        ? "Ask Coach Mia a question about this lesson..."
-                        : "Type your answer or ask “why?”"
+                        ? "Ask Coach Mia…"
+                        : "Ask or answer…"
                 }
                 className="min-w-0 flex-1 rounded-2xl border-2 border-indigo-200 bg-white px-3.5 py-2.5 text-sm md:text-base font-semibold text-slate-800 shadow-sm outline-none placeholder:text-slate-300 focus:border-indigo-500"
               />
@@ -665,7 +671,9 @@ function TutorAvatar({
               cx="40"
               cy="52"
               rx="8"
+              ry={2}
               fill="#3B2A10"
+              initial={{ ry: 2 }}
               animate={{ ry: [2, 6, 3, 7, 2] }}
               transition={{ repeat: Infinity, duration: 0.6 }}
             />
