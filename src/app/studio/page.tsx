@@ -210,7 +210,9 @@ function StudentStudioContent() {
     setProfilesState,
     selectActiveProfile,
     tracks,
+    activeTracks,
     assignedTracks,
+    inactiveModuleIds,
     customCartridges,
     allCartridges,
     moduleSummaries,
@@ -292,9 +294,14 @@ function StudentStudioContent() {
     [activeProfile, activeCartridge]
   );
 
+  const allowedTracks = useMemo(
+    () => (isAdminMode ? tracks : activeTracks),
+    [isAdminMode, tracks, activeTracks]
+  );
+
   const activeTrack = useMemo(
-    () => tracks.find((t) => t.manifest.id === activeTrackId) ?? null,
-    [tracks, activeTrackId]
+    () => allowedTracks.find((t) => t.manifest.id === activeTrackId) ?? null,
+    [allowedTracks, activeTrackId]
   );
 
   const activeTrackSteps = useMemo(
@@ -346,15 +353,23 @@ function StudentStudioContent() {
     moduleSummaries,
   ]);
 
+  const visibleModuleSummaries = useMemo(
+    () =>
+      isAdminMode
+        ? moduleSummaries
+        : moduleSummaries.filter((m) => m.status !== "inactive"),
+    [isAdminMode, moduleSummaries]
+  );
+
   const nextUpRecommendation = useMemo(
     () =>
       getNextRecommendedModule(
-        moduleSummaries,
+        visibleModuleSummaries,
         curriculumOverrides,
         activeProfile,
         activeCartridge.manifest.id
       ),
-    [moduleSummaries, curriculumOverrides, activeProfile, activeCartridge]
+    [visibleModuleSummaries, curriculumOverrides, activeProfile, activeCartridge]
   );
 
   const quickSwitchCartridges = useMemo(() => {
@@ -487,6 +502,7 @@ function StudentStudioContent() {
     }
 
     let cancelled = false;
+    let didRedirect = false;
     const paramTrack = searchParams.get("track");
     const paramModule = searchParams.get("module");
     const paramCheckpoint = searchParams.get("checkpoint");
@@ -502,10 +518,24 @@ function StudentStudioContent() {
     setIsPlaytestMode(paramPlaytest);
     isPlaytestModeRef.current = paramPlaytest;
 
+    const isModuleAllowedForStudio = (modId: string): boolean =>
+      isAdminMode || !inactiveModuleIds.has(modId);
+    const findAllowedTrackForStudio = (trackId: string): TrackSpec | undefined =>
+      allowedTracks.find((t) => t.manifest.id === trackId);
+    const redirectHome = () => {
+      didRedirect = true;
+      router.replace("/home");
+    };
+
     const runInitialBoot = async () => {
       try {
         // Priority 1: Explicit playtest or standalone module (?module=...&playtest=1 | ?module=...&standalone=1 | ?module=... without ?track=)
+        // Strict guard: inactive modules require isAdminMode even when ?playtest=1 is set.
         if (paramModule && (paramPlaytest || paramStandalone || !paramTrack)) {
+          if (!isModuleAllowedForStudio(paramModule)) {
+            redirectHome();
+            return;
+          }
           const launched = await launchModuleById(paramModule, null, {
             smartResume: validStageNum === undefined && paramResume === "1",
             stageOverride: validStageNum,
@@ -516,90 +546,83 @@ function StudentStudioContent() {
 
         // Priority 2: Explicit Track + Paper Checkpoint (?track=...&checkpoint=...)
         if (paramTrack && paramCheckpoint) {
-          const targetTrack = tracks.find(
-            (t) => t.manifest.id === paramTrack
-          );
+          const targetTrack = findAllowedTrackForStudio(paramTrack);
           const cpStep = targetTrack
             ? getResolvedTrackSteps(targetTrack).find(
                 (s) => s.type === "paper_checkpoint" && s.id === paramCheckpoint
               )
             : undefined;
-          if (targetTrack && cpStep) {
-            await launchTrackStep(cpStep, targetTrack.manifest.id, {
-              silent: true,
-            });
+          if (!targetTrack || !cpStep) {
+            redirectHome();
             return;
           }
+          await launchTrackStep(cpStep, targetTrack.manifest.id, {
+            silent: true,
+          });
+          return;
         }
 
         // Priority 3: Explicit Track + Module (?track=...&module=...)
         if (paramTrack && paramModule) {
-          const targetTrack = tracks.find(
-            (t) => t.manifest.id === paramTrack
-          );
-          if (targetTrack) {
-            const modStep =
-              getResolvedTrackSteps(targetTrack).find(
-                (s) => s.type === "module" && s.moduleId === paramModule
-              ) ?? ({ type: "module", moduleId: paramModule } as const);
-            const launchedInTrack = await launchTrackStep(
-              modStep,
-              targetTrack.manifest.id,
-              {
-                smartResume: validStageNum === undefined && paramResume !== "0",
-                stageOverride: validStageNum,
-                silent: true,
-              }
-            );
-            if (launchedInTrack || cancelled) return;
+          const targetTrack = findAllowedTrackForStudio(paramTrack);
+          if (!targetTrack || !isModuleAllowedForStudio(paramModule)) {
+            redirectHome();
+            return;
           }
-          const launchedStandalone = await launchModuleById(paramModule, null, {
-            smartResume: validStageNum === undefined && paramResume !== "0",
-            stageOverride: validStageNum,
-            silent: true,
-          });
-          if (launchedStandalone || cancelled) return;
+          const modStep =
+            getResolvedTrackSteps(targetTrack).find(
+              (s) => s.type === "module" && s.moduleId === paramModule
+            ) ?? ({ type: "module", moduleId: paramModule } as const);
+          const launchedInTrack = await launchTrackStep(
+            modStep,
+            targetTrack.manifest.id,
+            {
+              smartResume: validStageNum === undefined && paramResume !== "0",
+              stageOverride: validStageNum,
+              silent: true,
+            }
+          );
+          if (launchedInTrack || cancelled) return;
+          redirectHome();
+          return;
         }
 
         // Priority 4: Explicit Track only (?track=...&resume=0|1)
         if (paramTrack) {
-          const targetTrack = tracks.find(
-            (t) => t.manifest.id === paramTrack
-          );
-          if (targetTrack) {
-            const steps = getResolvedTrackSteps(targetTrack);
-            const resume = getNextUncompletedModuleId(
-              targetTrack,
-              activeProfile
-            );
-            const targetStep =
-              paramResume === "0" ? steps[0] : (resume.step ?? steps[0]);
-            if (targetStep) {
-              const launchedTrack = await launchTrackStep(
-                targetStep,
-                targetTrack.manifest.id,
-                {
-                  smartResume: paramResume !== "0",
-                  silent: true,
-                }
-              );
-              if (launchedTrack || cancelled) return;
-            }
+          const targetTrack = findAllowedTrackForStudio(paramTrack);
+          if (!targetTrack) {
+            redirectHome();
+            return;
           }
+          const steps = getResolvedTrackSteps(targetTrack);
+          const resume = getNextUncompletedModuleId(
+            targetTrack,
+            activeProfile
+          );
+          const targetStep =
+            paramResume === "0" ? steps[0] : (resume.step ?? steps[0]);
+          if (targetStep) {
+            const launchedTrack = await launchTrackStep(
+              targetStep,
+              targetTrack.manifest.id,
+              {
+                smartResume: paramResume !== "0",
+                silent: true,
+              }
+            );
+            if (launchedTrack || cancelled) return;
+          }
+          redirectHome();
+          return;
         }
 
         // Priority 5: Default Boot Auto-Resume (no valid explicit deep-link params)
-        const initialCartridge =
-          resolveModulePriority(
-            BUILT_IN_CARTRIDGES[0].manifest.id,
-            customCartridges,
-            BUILT_IN_CARTRIDGES,
-            null,
-            { preferPublished: !paramPlaytest }
-          ) ?? BUILT_IN_CARTRIDGES[0];
-
-        if (tracks.length > 0) {
-          const defaultTrack = resolveProfileActiveTrack(tracks, activeProfile);
+        const bootTracks = isAdminMode ? tracks : assignedTracks;
+        if (bootTracks.length > 0) {
+          const defaultTrack = resolveProfileActiveTrack(
+            bootTracks,
+            activeProfile
+          );
           if (defaultTrack) {
             setActiveTrackId(defaultTrack.manifest.id);
             activeTrackRef.current = defaultTrack;
@@ -609,57 +632,45 @@ function StudentStudioContent() {
               defaultTrack,
               activeProfile
             );
-            const isCurrentInTrack = bootSteps.some(
-              (s) =>
-                s.type === "module" &&
-                s.moduleId === initialCartridge.manifest.id
-            );
-            const hasAnyProgress = bootSteps.some((s) =>
-              s.type === "module"
-                ? Boolean(activeProfile?.moduleProgress[s.moduleId])
-                : isTrackStepCompleted(
-                    defaultTrack.manifest.id,
-                    s,
-                    activeProfile
-                  )
-            );
             const targetStep: TrackStepSpec | undefined =
-              hasAnyProgress && !resume.isComplete && resume.step
-                ? resume.step
-                : !isCurrentInTrack
-                  ? bootSteps[0]
-                  : {
-                      type: "module",
-                      moduleId: initialCartridge.manifest.id,
-                    };
-            const bootStageResume = getResumeStageNumber(
-              initialCartridge,
-              activeProfile
-            );
-
-            if (
-              targetStep &&
-              (targetStep.type === "paper_checkpoint" ||
-                targetStep.moduleId !== initialCartridge.manifest.id ||
-                (hasAnyProgress &&
-                  !resume.isComplete &&
-                  bootStageResume !==
-                    (initialCartridge.stages[0]?.stageNumber ?? 1)))
-            ) {
-              await launchTrackStep(targetStep, defaultTrack.manifest.id, {
-                smartResume: true,
-                profileOverride: activeProfile,
-                skipPersistActiveTrack: true,
-                silent: true,
-              });
-              return;
+              resume.step ?? bootSteps[0];
+            if (targetStep) {
+              const launchedDefault = await launchTrackStep(
+                targetStep,
+                defaultTrack.manifest.id,
+                {
+                  smartResume: true,
+                  profileOverride: activeProfile,
+                  skipPersistActiveTrack: true,
+                  silent: true,
+                }
+              );
+              if (launchedDefault || cancelled) return;
             }
-          } else {
-            setActiveTrackId(null);
-            activeTrackRef.current = null;
           }
         }
 
+        if (!isAdminMode) {
+          redirectHome();
+          return;
+        }
+
+        const firstActiveSummary = visibleModuleSummaries[0];
+        const initialCartridge =
+          (firstActiveSummary
+            ? await trackCatalogRepository.getModule(firstActiveSummary.id)
+            : null) ??
+          resolveModulePriority(
+            BUILT_IN_CARTRIDGES[0].manifest.id,
+            customCartridges,
+            BUILT_IN_CARTRIDGES,
+            null,
+            { preferPublished: !paramPlaytest }
+          ) ??
+          BUILT_IN_CARTRIDGES[0];
+
+        setActiveTrackId(null);
+        activeTrackRef.current = null;
         if (cancelled) return;
 
         // Staying on initialCartridge Stage 0/1: land silently until explicit user tap
@@ -706,7 +717,7 @@ function StudentStudioContent() {
           setCoachNote(firstStage.playbook.coachNote);
         }
       } finally {
-        if (!cancelled) {
+        if (!cancelled && !didRedirect) {
           hasCompletedInitialBootRef.current = true;
           setIsStudioReady(true);
         }
@@ -3265,6 +3276,9 @@ function StudentStudioContent() {
   ): Promise<boolean> => {
     setIsLoadingModule(true);
     try {
+      if (!isAdminMode && inactiveModuleIds.has(moduleId)) {
+        return false;
+      }
       const resolved = await trackCatalogRepository.getModule(
         moduleId,
         undefined,
@@ -3284,7 +3298,7 @@ function StudentStudioContent() {
       if (nextTrackId !== undefined) {
         setActiveTrackId(nextTrackId);
         activeTrackRef.current = nextTrackId
-          ? tracks.find((t) => t.manifest.id === nextTrackId) ?? null
+          ? allowedTracks.find((t) => t.manifest.id === nextTrackId) ?? null
           : null;
       } else if (
         activeTrackRef.current &&
@@ -3346,7 +3360,9 @@ function StudentStudioContent() {
 
     const profileForStep =
       options?.profileOverride ?? activeProfileRef.current;
-    const track = tracks.find((t) => t.manifest.id === trackId) ?? activeTrackRef.current;
+    const track =
+      allowedTracks.find((t) => t.manifest.id === trackId) ??
+      activeTrackRef.current;
     setActiveTrackId(trackId);
     activeTrackRef.current = track ?? null;
     if (
@@ -3414,8 +3430,9 @@ function StudentStudioContent() {
     if (!targetProfile) return;
     activeProfileRef.current = targetProfile;
 
-    if (tracks.length > 0) {
-      const targetTrack = resolveProfileActiveTrack(tracks, targetProfile);
+    const bootTracks = isAdminMode ? tracks : assignedTracks;
+    if (bootTracks.length > 0) {
+      const targetTrack = resolveProfileActiveTrack(bootTracks, targetProfile);
       if (targetTrack) {
         const resume = getNextUncompletedModuleId(targetTrack, targetProfile);
         const targetStep =
@@ -4124,7 +4141,18 @@ function StudentStudioContent() {
             </div>
           </div>
 
-          {!isPlaytestMode && !activeTrack && !isAdminMode && tracks.length > 0 && assignedTracks.length === 0 && (
+          {isAdminMode &&
+            (inactiveModuleIds.has(activeCartridge.manifest.id) ||
+              (activeTrack &&
+                (activeTrack.manifest.status ?? "active") === "inactive")) && (
+              <div className="flex items-center gap-2 rounded-2xl border border-slate-300 bg-slate-100 px-4 py-1.5 text-xs font-black text-slate-700 shadow-sm">
+                <span>
+                  Inactive Content (Admin Only) — Hidden from learner views &amp; assignments.
+                </span>
+              </div>
+            )}
+
+          {!isPlaytestMode && !activeTrack && !isAdminMode && activeTracks.length > 0 && assignedTracks.length === 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/90 px-4 py-2 text-xs font-semibold text-amber-900">
               <span>
                 No Learning Tracks assigned to {activeProfile.name} yet.
@@ -4663,7 +4691,7 @@ function StudentStudioContent() {
         onClose={closeProfileModal}
         profiles={profiles}
         activeProfileId={activeProfile.id}
-        tracks={tracks}
+        tracks={allowedTracks}
         onSelectProfile={(id) => switchToChildWorkspace(id)}
         onOpenParentHub={() => flushActiveStageElapsedTime()}
       />

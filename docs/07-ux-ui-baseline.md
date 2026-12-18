@@ -61,8 +61,9 @@ Observed layout contracts:
 4. **Dock Modes & Overlay Stability:**
    - Transitions in `TutorDock` (`OPEN_SOCRATIC`, `MULTIPLE_CHOICE`, `SHORT_INPUT`, `Voice Silenced` Read-Along / `Ask Coach` inline input) must stay contained inside the right-rail card width without right-edge overflow or abrupt layout jumps.
    - Floating `VideoPeekPip` must not obscure `Check My Work` or active board drop/tap zones.
-5. **Playtest & Child Isolation:**
-   - Launching `?playtest=1` from `/admin/modules` must not mutate `profileStore` or `sessionLogStore`; `"Open as [Child]"` from `/admin/learners` must re-lock the Admin PIN and disable Admin Mode before routing to `/home`.
+5. **Playtest, Admin Visibility & Child Isolation:**
+   - Launching `?playtest=1` from `/admin/modules` must not mutate `profileStore` or `sessionLogStore`; viewing or playtesting `inactive` Tracks/modules strictly requires `isAdminMode` (`?playtest=1` alone redirects non-admins to `/home`).
+   - Inactive Tracks, inactive modules, and active Tracks with `0` active modules remaining are hidden from learner dashboards and automatically scrubbed from child profiles on catalog load; `"Open as [Child]"` from `/admin/learners` must re-lock the Admin PIN and disable Admin Mode before routing to `/home`.
 
 ---
 

@@ -796,3 +796,101 @@ export function removeDeletedTrackFromProfiles(
   repo.saveAll(next);
   return next;
 }
+
+export function stripInactiveContentFromProfile(
+  profile: ChildProfile,
+  activeTrackIds: string[],
+  activeModuleIds: string[]
+): { profile: ChildProfile; changed: boolean } {
+  const activeTrackSet = new Set(activeTrackIds);
+  const activeModuleSet = new Set(activeModuleIds);
+  let changed = false;
+
+  let nextAssigned = profile.assignedTrackIds;
+  if (profile.assignedTrackIds !== undefined) {
+    const filtered = profile.assignedTrackIds.filter((id) =>
+      activeTrackSet.has(id)
+    );
+    if (filtered.length !== profile.assignedTrackIds.length) {
+      nextAssigned = filtered;
+      changed = true;
+    }
+  }
+
+  let nextActiveTrackId = profile.activeTrackId;
+  const activePool = nextAssigned ?? activeTrackIds;
+  if (
+    nextActiveTrackId !== undefined &&
+    (!activeTrackSet.has(nextActiveTrackId) ||
+      !activePool.includes(nextActiveTrackId))
+  ) {
+    nextActiveTrackId = activePool[0];
+    changed = true;
+  }
+
+  const nextModuleProgress: Record<string, ModuleProgress> = {};
+  for (const [modId, prog] of Object.entries(profile.moduleProgress)) {
+    if (activeModuleSet.has(modId)) {
+      nextModuleProgress[modId] = prog;
+    } else {
+      changed = true;
+    }
+  }
+
+  const nextCheckpointProgress: Record<string, CheckpointProgress> = {};
+  for (const [key, prog] of Object.entries(profile.checkpointProgress ?? {})) {
+    const colonIdx = key.indexOf(":");
+    const trackId = colonIdx === -1 ? "" : key.slice(0, colonIdx);
+    if (trackId && activeTrackSet.has(trackId)) {
+      nextCheckpointProgress[key] = prog;
+    } else {
+      changed = true;
+    }
+  }
+
+  const nextDeficits = profile.activeDeficits.filter((d) =>
+    activeModuleSet.has(d.cartridgeId)
+  );
+  if (nextDeficits.length !== profile.activeDeficits.length) {
+    changed = true;
+  }
+
+  if (!changed) {
+    return { profile, changed: false };
+  }
+
+  return {
+    changed: true,
+    profile: {
+      ...profile,
+      assignedTrackIds: nextAssigned,
+      activeTrackId: nextActiveTrackId,
+      moduleProgress: nextModuleProgress,
+      checkpointProgress: nextCheckpointProgress,
+      activeDeficits: nextDeficits,
+      updatedAt: new Date().toISOString(),
+    },
+  };
+}
+
+export function stripInactiveContentFromProfiles(
+  profiles: ChildProfile[],
+  activeTrackIds: string[],
+  activeModuleIds: string[]
+): { profiles: ChildProfile[]; changed: boolean } {
+  let anyChanged = false;
+  const next = profiles.map((p) => {
+    const res = stripInactiveContentFromProfile(
+      p,
+      activeTrackIds,
+      activeModuleIds
+    );
+    if (res.changed) anyChanged = true;
+    return res.profile;
+  });
+  return { profiles: anyChanged ? next : profiles, changed: anyChanged };
+}
+
+export function saveCleanedProfiles(profiles: ChildProfile[]): void {
+  repo.saveAll(profiles);
+}

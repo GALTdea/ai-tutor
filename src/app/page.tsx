@@ -10,8 +10,9 @@ export default function HouseholdLobbyPage() {
   const router = useRouter();
   const {
     isHydrated,
+    isCatalogLoaded,
     profiles,
-    tracks,
+    activeTracks,
     selectActiveProfile,
     requestAdminAction,
     isAdminPinUnlocked,
@@ -77,7 +78,7 @@ export default function HouseholdLobbyPage() {
           </p>
         </div>
 
-        {!isHydrated ? (
+        {!isHydrated || !isCatalogLoaded ? (
           <div className="rounded-[32px] bg-white p-12 text-center text-sm font-bold text-slate-400 tactile-card">
             Loading family profiles...
           </div>
@@ -85,7 +86,7 @@ export default function HouseholdLobbyPage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 md:gap-6">
             {profiles.map((profile) => {
               const assignedCount = getAssignedTracksForProfile(
-                tracks,
+                activeTracks,
                 profile
               ).length;
               const completedCount = Object.values(

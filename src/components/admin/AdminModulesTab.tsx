@@ -62,7 +62,9 @@ export function AdminModulesTab({
   onLaunchModule,
 }: AdminModulesTabProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [filter, setFilter] = useState<"all" | "standalone" | "drafts">("all");
+  const [filter, setFilter] = useState<
+    "all" | "active" | "inactive" | "standalone" | "drafts"
+  >("all");
   const [pasteMode, setPasteMode] = useState(false);
   const [rawJsonText, setRawJsonText] = useState("");
   const [importErrors, setImportErrors] = useState<string[]>([]);
@@ -80,12 +82,16 @@ export function AdminModulesTab({
   const [editSkills, setEditSkills] = useState("");
 
   const memberships = getTrackMembershipsForModules(tracks);
+  const activeCount = moduleSummaries.filter((m) => m.status !== "inactive").length;
+  const inactiveCount = moduleSummaries.filter((m) => m.status === "inactive").length;
   const standaloneCount = moduleSummaries.filter(
     (m) => (memberships[m.id]?.length ?? 0) === 0
   ).length;
   const draftCount = moduleSummaries.filter((m) => m.isLocalDraft).length;
 
   const filteredModules = moduleSummaries.filter((m) => {
+    if (filter === "active") return m.status !== "inactive";
+    if (filter === "inactive") return m.status === "inactive";
     if (filter === "standalone") return (memberships[m.id]?.length ?? 0) === 0;
     if (filter === "drafts") return m.isLocalDraft;
     return true;
@@ -171,6 +177,24 @@ export function AdminModulesTab({
     } catch {
       setCopiedPrompt(false);
     }
+  };
+
+  const handleToggleModuleStatus = (mod: ResolvedModuleSummary) => {
+    const ov = curriculumOverrides[mod.id];
+    const nextStatus = mod.status === "inactive" ? "active" : "inactive";
+    const next = saveCurriculumOverride({
+      cartridgeId: mod.id,
+      chapter: ov?.chapter || mod.chapter,
+      order: ov?.order ?? mod.order,
+      skills: ov?.skills || mod.skills,
+      status: nextStatus,
+    });
+    onOverridesChange(next);
+    setStatusMessage(
+      nextStatus === "inactive"
+        ? `Marked "${mod.title}" as Inactive (Admin Only) and removed it from learner profiles. Export catalog.json on the Tracks tab to persist to repo.`
+        : `Activated "${mod.title}".`
+    );
   };
 
   return (
@@ -287,6 +311,8 @@ export function AdminModulesTab({
           {(
             [
               { id: "all", label: `All Modules (${moduleSummaries.length})` },
+              { id: "active", label: `Active (${activeCount})` },
+              { id: "inactive", label: `Inactive (${inactiveCount})` },
               { id: "standalone", label: `Standalone (${standaloneCount})` },
               { id: "drafts", label: `Local Drafts (${draftCount})` },
             ] as const
@@ -325,6 +351,7 @@ export function AdminModulesTab({
             );
             const isEditing = editingId === mod.id;
             const isActive = mod.id === activeCartridgeId;
+            const isInactive = mod.status === "inactive";
 
             return (
               <div
@@ -332,7 +359,9 @@ export function AdminModulesTab({
                 className={`rounded-2xl border-2 p-4 space-y-3 ${
                   isActive
                     ? "border-indigo-400 bg-indigo-50/35"
-                    : "border-[#E7E2D8] bg-white"
+                    : isInactive
+                      ? "border-slate-200 bg-slate-50/70 opacity-85"
+                      : "border-[#E7E2D8] bg-white"
                 }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -351,6 +380,11 @@ export function AdminModulesTab({
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-500">
                           {mod.id}
                         </span>
+                        {isInactive && (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-700">
+                            Inactive (Admin Only)
+                          </span>
+                        )}
                         {mod.isLocalDraft ? (
                           <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950">
                             {mod.hasPublishedVersion
@@ -397,6 +431,22 @@ export function AdminModulesTab({
 
                   {/* Module Actions */}
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleModuleStatus(mod)}
+                      className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-black cursor-pointer ${
+                        isInactive
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                      }`}
+                      title={
+                        isInactive
+                          ? "Make module active and visible to learners"
+                          : "Retire module to Inactive (Admin Only)"
+                      }
+                    >
+                      {isInactive ? "Activate" : "Set Inactive"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => {
@@ -568,6 +618,7 @@ export function AdminModulesTab({
                               .split(",")
                               .map((s) => s.trim())
                               .filter(Boolean),
+                            status: ov?.status ?? mod.status,
                           });
                           onOverridesChange(next);
                           setEditingId(null);

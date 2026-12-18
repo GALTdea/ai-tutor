@@ -4,7 +4,9 @@ import React, { useEffect, useState } from "react";
 import { ChildProfile, getAssignedTracksForProfile } from "@/lib/profile/profileStore";
 import { ResolvedModuleSummary } from "@/lib/cartridge/trackRepository";
 import {
+  ContentStatus,
   getResolvedTrackSteps,
+  getTrackActiveModuleCount,
   isSafePdfUrl,
   PaperCheckpointStep,
   syncTrackModuleIdsFromSteps,
@@ -13,6 +15,7 @@ import {
   TrackSpec,
   TrackStepSpec,
 } from "@/lib/cartridge/trackSchema";
+import type { CurriculumOverride } from "@/lib/cartridge/curriculumStore";
 import { MasteryCheck } from "@/lib/cartridge/schema";
 import {
   buildExportableCatalogIndex,
@@ -50,6 +53,8 @@ interface AdminTracksTabProps {
   resolvedTracks: ResolvedTrackEntry[];
   trackSandbox: TrackSandboxState;
   moduleSummaries: ResolvedModuleSummary[];
+  curriculumOverrides?: Record<string, CurriculumOverride>;
+  inactiveModuleIds?: Set<string>;
   profiles: ChildProfile[];
   pendingSeedModuleId?: string | null;
   onConsumeSeedModule?: () => void;
@@ -72,6 +77,7 @@ interface TrackFormState {
   subject: string;
   estimatedMinutes: string;
   tagsText: string;
+  status: ContentStatus;
   steps: TrackStepSpec[];
   pdfs: TrackPdfAttachment[];
 }
@@ -154,6 +160,7 @@ function buildEmptyForm(seedModuleId?: string | null): TrackFormState {
     subject: "Math",
     estimatedMinutes: "45",
     tagsText: "skill-sprint",
+    status: "active",
     steps: seedModuleId ? [{ type: "module", moduleId: seedModuleId }] : [],
     pdfs: [],
   };
@@ -174,6 +181,7 @@ function trackToForm(track: TrackSpec): TrackFormState {
       ? String(track.manifest.estimatedMinutes)
       : "45",
     tagsText: track.manifest.tags.join(", "),
+    status: track.manifest.status ?? "active",
     steps: getResolvedTrackSteps(track),
     pdfs: track.pdfs.map((p) => ({ ...p })),
   };
@@ -184,6 +192,8 @@ export function AdminTracksTab({
   resolvedTracks,
   trackSandbox,
   moduleSummaries,
+  curriculumOverrides,
+  inactiveModuleIds,
   profiles,
   pendingSeedModuleId,
   onConsumeSeedModule,
@@ -444,6 +454,7 @@ export function AdminTracksTab({
           .split(",")
           .map((t) => t.trim())
           .filter(Boolean),
+        status: form.status,
       },
       moduleIds: syncTrackModuleIdsFromSteps(form.steps),
       steps: form.steps.some((s) => s.type === "paper_checkpoint")
@@ -475,8 +486,27 @@ export function AdminTracksTab({
     }
   };
 
+  const handleToggleTrackStatus = (track: TrackSpec) => {
+    const nextStatus: ContentStatus =
+      (track.manifest.status ?? "active") === "inactive" ? "active" : "inactive";
+    const res = upsertSandboxTrack({
+      ...track,
+      manifest: {
+        ...track.manifest,
+        status: nextStatus,
+      },
+    });
+    if (res.success) {
+      onTrackSandboxChange(res.sandbox);
+    }
+  };
+
   const handleExportCatalog = () => {
-    const exported = buildExportableCatalogIndex(tracks, moduleSummaries);
+    const exported = buildExportableCatalogIndex(
+      tracks,
+      moduleSummaries,
+      curriculumOverrides
+    );
     if (exported.validationErrors.length > 0) {
       setFormErrors(exported.validationErrors);
       return;
@@ -743,6 +773,24 @@ export function AdminTracksTab({
               />
             </div>
             <div className="space-y-2">
+              <div>
+                <label className="mb-1 block text-[11px] font-black uppercase text-slate-500">
+                  Visibility Status
+                </label>
+                <select
+                  value={form.status}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      status: e.target.value as ContentStatus,
+                    })
+                  }
+                  className="w-full rounded-xl border-2 border-[#E7E2D8] bg-white px-3 py-2 text-xs font-bold text-slate-800 outline-none focus:border-indigo-400"
+                >
+                  <option value="active">Active (Visible to Assigned Learners)</option>
+                  <option value="inactive">Inactive (Admin Only)</option>
+                </select>
+              </div>
               <div>
                 <label className="mb-1 block text-[11px] font-black uppercase text-slate-500">
                   Est. Minutes
@@ -1190,16 +1238,38 @@ export function AdminTracksTab({
           resolvedTracks.map((entry) => {
             const track = entry.track;
             const trackId = track.manifest.id;
-            const assignedLearnerCount = profiles.filter((p) =>
-              getAssignedTracksForProfile(tracks, p).some(
-                (t) => t.manifest.id === trackId
-              )
-            ).length;
+            const isTrackInactive =
+              (track.manifest.status ?? "active") === "inactive";
+            const inactiveSet =
+              inactiveModuleIds ??
+              new Set(
+                moduleSummaries
+                  .filter((m) => m.status === "inactive")
+                  .map((m) => m.id)
+              );
+            const activeModuleCount = getTrackActiveModuleCount(
+              track,
+              inactiveSet
+            );
+            const isHiddenBecauseEmpty =
+              !isTrackInactive && activeModuleCount === 0;
+            const assignedLearnerCount =
+              isTrackInactive || isHiddenBecauseEmpty
+                ? 0
+                : profiles.filter((p) =>
+                    getAssignedTracksForProfile(tracks, p).some(
+                      (t) => t.manifest.id === trackId
+                    )
+                  ).length;
 
             return (
               <div
                 key={trackId}
-                className="rounded-3xl border-2 border-[#E7E2D8] bg-white p-4 space-y-3"
+                className={`rounded-3xl border-2 p-4 space-y-3 ${
+                  isTrackInactive
+                    ? "border-slate-200 bg-slate-50/70 opacity-85"
+                    : "border-[#E7E2D8] bg-white"
+                }`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex items-start gap-3 flex-1 min-w-[230px]">
@@ -1214,6 +1284,16 @@ export function AdminTracksTab({
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-mono font-bold text-slate-600">
                           {trackId}
                         </span>
+                        {isTrackInactive && (
+                          <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-700">
+                            Inactive (Admin Only)
+                          </span>
+                        )}
+                        {isHiddenBecauseEmpty && (
+                          <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950">
+                            0 active modules — hidden from kids
+                          </span>
+                        )}
                         {entry.isLocalDraft ? (
                           <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950">
                             Local Track
@@ -1241,6 +1321,22 @@ export function AdminTracksTab({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTrackStatus(track)}
+                      className={`flex items-center gap-1 rounded-xl border px-2.5 py-1.5 text-xs font-black cursor-pointer ${
+                        isTrackInactive
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                          : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                      }`}
+                      title={
+                        isTrackInactive
+                          ? "Make Track active and visible to learners"
+                          : "Retire Track to Inactive (Admin Only)"
+                      }
+                    >
+                      {isTrackInactive ? "Activate" : "Set Inactive"}
+                    </button>
                     <button
                       type="button"
                       onClick={() => openEditForm(track)}
@@ -1338,6 +1434,11 @@ export function AdminTracksTab({
                         {mod?.isLocalDraft && (
                           <span className="rounded bg-amber-200 px-1 text-[9px] font-black text-amber-950">
                             Draft
+                          </span>
+                        )}
+                        {mod?.status === "inactive" && (
+                          <span className="rounded bg-slate-200 px-1 text-[9px] font-black text-slate-700">
+                            Inactive
                           </span>
                         )}
                       </span>

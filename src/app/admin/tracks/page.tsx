@@ -3,6 +3,7 @@
 import React, { Suspense, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AdminTracksTab } from "@/components/admin/AdminTracksTab";
+import { getTrackActiveModuleCount } from "@/lib/cartridge/trackSchema";
 import { useAppWorkspace } from "@/providers/AppWorkspaceProvider";
 
 function AdminTracksContent() {
@@ -15,8 +16,11 @@ function AdminTracksContent() {
     resolvedTracks,
     trackSandbox,
     moduleSummaries,
+    curriculumOverrides,
+    inactiveModuleIds,
     profiles,
     updateTrackSandbox,
+    setAdminModeEnabled,
   } = useAppWorkspace();
 
   const handleConsumeSeedModule = useCallback(() => {
@@ -31,6 +35,8 @@ function AdminTracksContent() {
       resolvedTracks={resolvedTracks}
       trackSandbox={trackSandbox}
       moduleSummaries={moduleSummaries}
+      curriculumOverrides={curriculumOverrides}
+      inactiveModuleIds={inactiveModuleIds}
       profiles={profiles}
       pendingSeedModuleId={seedModule}
       onConsumeSeedModule={handleConsumeSeedModule}
@@ -38,6 +44,12 @@ function AdminTracksContent() {
         updateTrackSandbox(nextSandbox, deletedTrackId);
       }}
       onPlayTrack={(track) => {
+        const isTrackInactive =
+          (track.manifest.status ?? "active") === "inactive" ||
+          getTrackActiveModuleCount(track, inactiveModuleIds) === 0;
+        if (isTrackInactive) {
+          setAdminModeEnabled(true);
+        }
         router.push(
           `/studio?track=${encodeURIComponent(track.manifest.id)}&resume=1`
         );

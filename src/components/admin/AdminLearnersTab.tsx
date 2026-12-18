@@ -16,6 +16,10 @@ import {
   computeTrackProgress,
   ResolvedModuleSummary,
 } from "@/lib/cartridge/trackRepository";
+import {
+  filterActiveTracksForLearners,
+  getTrackActiveModuleCount,
+} from "@/lib/cartridge/trackSchema";
 import { ResolvedTrackEntry } from "@/lib/cartridge/trackSandboxStore";
 import { buildPersonalizedCreatorPrompt } from "@/lib/cartridge/builderPrompt";
 import {
@@ -86,13 +90,26 @@ export function AdminLearnersTab({
   if (!selectedChild) return null;
 
   const tracks = resolvedTracks.map((r) => r.track);
+  const inactiveModuleIds = new Set(
+    moduleSummaries.filter((m) => m.status === "inactive").map((m) => m.id)
+  );
+  const assignableTracks = filterActiveTracksForLearners(
+    tracks,
+    inactiveModuleIds
+  );
+  const assignableTrackIds = assignableTracks.map((t) => t.manifest.id);
   const trackSourceMap = new Map(
     resolvedTracks.map((r) => [r.track.manifest.id, r] as const)
   );
-  const allTrackIds = tracks.map((t) => t.manifest.id);
-  const assignedTracks = getAssignedTracksForProfile(tracks, selectedChild);
+  const assignedTracks = getAssignedTracksForProfile(
+    assignableTracks,
+    selectedChild
+  );
   const assignedTrackIdSet = new Set(assignedTracks.map((t) => t.manifest.id));
-  const resolvedActiveTrack = resolveProfileActiveTrack(tracks, selectedChild);
+  const resolvedActiveTrack = resolveProfileActiveTrack(
+    assignableTracks,
+    selectedChild
+  );
 
   const completedModulesCount = Object.values(
     selectedChild.moduleProgress
@@ -133,8 +150,8 @@ export function AdminLearnersTab({
 
   const handleToggleTrack = (trackId: string, currentlyAssigned: boolean) => {
     const next = currentlyAssigned
-      ? unassignTrackFromChild(selectedChild.id, trackId, allTrackIds)
-      : assignTrackToChild(selectedChild.id, trackId, allTrackIds);
+      ? unassignTrackFromChild(selectedChild.id, trackId, assignableTrackIds)
+      : assignTrackToChild(selectedChild.id, trackId, assignableTrackIds);
     onProfilesChange(next);
   };
 
@@ -196,7 +213,10 @@ export function AdminLearnersTab({
           {profiles.map((child) => {
             const isSelectedInHub = child.id === selectedChild.id;
             const isActiveLearner = child.id === activeProfileId;
-            const childAssigned = getAssignedTracksForProfile(tracks, child);
+            const childAssigned = getAssignedTracksForProfile(
+              assignableTracks,
+              child
+            );
             const childCompleted = Object.values(child.moduleProgress).filter(
               (m) => m.completed
             ).length;
@@ -359,7 +379,7 @@ export function AdminLearnersTab({
                   {selectedChild.name}&apos;s Learning Plan
                 </h4>
                 <p className="text-xs font-semibold text-slate-500">
-                  {assignedTracks.length} of {tracks.length} tracks assigned
+                  {assignedTracks.length} of {assignableTracks.length} active tracks assigned
                   &bull; {completedModulesCount} modules completed &bull;{" "}
                   {selectedChild.stats.stagesCompleted} stages cleared
                 </p>
@@ -433,7 +453,15 @@ export function AdminLearnersTab({
                 {tracks.map((track) => {
                   const trackId = track.manifest.id;
                   const entry = trackSourceMap.get(trackId);
-                  const isAssigned = assignedTrackIdSet.has(trackId);
+                  const isTrackInactive =
+                    (track.manifest.status ?? "active") === "inactive";
+                  const activeModCount = getTrackActiveModuleCount(
+                    track,
+                    inactiveModuleIds
+                  );
+                  const isAssignable = !isTrackInactive && activeModCount > 0;
+                  const isAssigned =
+                    isAssignable && assignedTrackIdSet.has(trackId);
                   const isChildActiveTrack =
                     resolvedActiveTrack?.manifest.id === trackId;
                   const progress = computeTrackProgress(
@@ -471,6 +499,16 @@ export function AdminLearnersTab({
                               <span className="text-sm font-black text-slate-800">
                                 {track.manifest.title}
                               </span>
+                              {isTrackInactive && (
+                                <span className="rounded-full bg-slate-200 px-2 py-0.5 text-[10px] font-black text-slate-700">
+                                  Inactive (Admin Only)
+                                </span>
+                              )}
+                              {!isTrackInactive && activeModCount === 0 && (
+                                <span className="rounded-full bg-amber-200 px-2 py-0.5 text-[10px] font-black text-amber-950">
+                                  0 active modules
+                                </span>
+                              )}
                               <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-black text-amber-800">
                                 {track.manifest.gradeLevel}
                               </span>
@@ -506,27 +544,33 @@ export function AdminLearnersTab({
                               Set Active
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleToggleTrack(trackId, isAssigned)}
-                            className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-black transition-colors cursor-pointer ${
-                              isAssigned
-                                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
-                                : "border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700"
-                            }`}
-                          >
-                            {isAssigned ? (
-                              <>
-                                <Check className="h-3.5 w-3.5" />
-                                <span>Assigned (Remove)</span>
-                              </>
-                            ) : (
-                              <>
-                                <Plus className="h-3.5 w-3.5" />
-                                <span>Assign Track</span>
-                              </>
-                            )}
-                          </button>
+                          {isAssignable ? (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleTrack(trackId, isAssigned)}
+                              className={`flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-black transition-colors cursor-pointer ${
+                                isAssigned
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
+                                  : "border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700"
+                              }`}
+                            >
+                              {isAssigned ? (
+                                <>
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Assigned (Remove)</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Plus className="h-3.5 w-3.5" />
+                                  <span>Assign Track</span>
+                                </>
+                              )}
+                            </button>
+                          ) : (
+                            <span className="rounded-xl border border-slate-200 bg-slate-100 px-3 py-1.5 text-xs font-black text-slate-500">
+                              Hidden from Learners
+                            </span>
+                          )}
                         </div>
                       </div>
 

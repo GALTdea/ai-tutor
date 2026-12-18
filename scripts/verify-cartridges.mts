@@ -27,6 +27,7 @@ import {
   evaluatePaperCheckpointScriptedFallback,
 } from "../src/lib/cartridge/scriptedFallback";
 import {
+  filterActiveTracksForLearners,
   getResolvedTrackSteps,
   isSafePdfUrl,
   PaperCheckpointStep,
@@ -62,6 +63,8 @@ import {
   ModuleProgressSchema,
   resolveProfileActiveTrack,
   stripDeletedTrackFromProfile,
+  stripInactiveContentFromProfile,
+  stripInactiveContentFromProfiles,
 } from "../src/lib/profile/profileStore";
 import {
   appendSessionTurn,
@@ -2363,6 +2366,262 @@ test("Phase 11C Part 1: THEATER_BUNDLE schema, TheaterManifest validation & prom
     });
     assert.match(fallback.speech, /Move two cubes from twenty-five/);
   }
+});
+
+// ---------------------------------------------------------------------------
+// 11. Track & Module Active/Inactive Lifecycle, Empty-Track Guard & Profile Cleanup
+// ---------------------------------------------------------------------------
+test("Inactive content lifecycle: catalog.json status, single source of truth, empty-track guard & profile cleanup", () => {
+  const catalog = (
+    parseTrackCatalogIndex(loadJson("public/content/catalog.json")) as {
+      success: true;
+      data: TrackCatalogIndex;
+    }
+  ).data;
+
+  // Verify retired vs active status in catalog.json
+  const retiredTrack = catalog.tracks.find(
+    (t) => t.manifest.id === "fraction-foundations-sprint"
+  );
+  assert.ok(retiredTrack, "Expected fraction-foundations-sprint in catalog");
+  assert.equal(retiredTrack.manifest.status, "inactive");
+
+  for (const activeId of ["number-sense", "fraction-mastery-5"]) {
+    const tr = catalog.tracks.find((t) => t.manifest.id === activeId);
+    assert.ok(tr, `Expected active track ${activeId}`);
+    assert.equal(tr.manifest.status, "active");
+  }
+
+  for (const inactiveModId of ["oranges", "bars", "pizza-party-fractions"]) {
+    const mod = catalog.moduleSummaries.find((m) => m.id === inactiveModId);
+    assert.ok(mod, `Expected retired module ${inactiveModId} in catalog`);
+    assert.equal(mod.status, "inactive");
+  }
+
+  for (const activeModId of [
+    "nb-00-number-sense-superpower",
+    "frac-5-01-equivalence-engine",
+  ]) {
+    const mod = catalog.moduleSummaries.find((m) => m.id === activeModId);
+    assert.ok(mod, `Expected active module ${activeModId} in catalog`);
+    assert.equal(mod.status, "active");
+  }
+
+  // Single source of truth: local draft .tutor.json overriding a retired module preserves catalog.json's inactive status unless CurriculumOverride flips it
+  const orangesCartridge = parseCartridge(
+    loadJson("public/content/modules/oranges.tutor.json")
+  );
+  assert.equal(orangesCartridge.success, true);
+  if (orangesCartridge.success) {
+    const mergedWithDraft = mergeCatalogAndDraftModules(
+      catalog,
+      [orangesCartridge.data]
+    );
+    const mergedOranges = mergedWithDraft.find((m) => m.id === "oranges");
+    assert.equal(mergedOranges?.status, "inactive");
+
+    const mergedWithAdminOverride = mergeCatalogAndDraftModules(
+      catalog,
+      [orangesCartridge.data],
+      undefined,
+      undefined,
+      {
+        curriculumOverrides: {
+          oranges: {
+            cartridgeId: "oranges",
+            chapter: "Chapter 1",
+            order: 1,
+            skills: ["fractions"],
+            status: "active",
+          },
+        },
+      }
+    );
+    assert.equal(
+      mergedWithAdminOverride.find((m) => m.id === "oranges")?.status,
+      "active"
+    );
+
+    const exported = buildExportableCatalogIndex(
+      catalog.tracks,
+      mergedWithDraft,
+      {
+        "nb-00-number-sense-superpower": {
+          cartridgeId: "nb-00-number-sense-superpower",
+          chapter: "Chapter 0",
+          order: 1,
+          skills: ["make-a-ten"],
+          status: "inactive",
+        },
+      }
+    );
+    assert.equal(exported.validationErrors.length, 0);
+    assert.equal(
+      exported.catalog.moduleSummaries.find(
+        (m) => m.id === "nb-00-number-sense-superpower"
+      )?.status,
+      "inactive"
+    );
+  }
+
+  // Empty-Track Guard & inactive module step stripping
+  const inactiveMods = new Set(["oranges", "bars", "pizza-party-fractions"]);
+  const activeWithMixedAndEmpty = filterActiveTracksForLearners(
+    [
+      ...catalog.tracks,
+      // Active track whose only module is inactive (plus a paper checkpoint) -> dropped by Empty-Track Guard
+      {
+        schemaVersion: "1.0",
+        format: "skill-sprint",
+        manifest: {
+          id: "active-but-empty-track",
+          title: "Empty After Filter",
+          description: "Has only inactive modules.",
+          icon: "🧪",
+          gradeLevel: "5th Grade",
+          subject: "Math",
+          tags: [],
+          status: "active",
+        },
+        moduleIds: ["oranges"],
+        steps: [
+          { type: "module", moduleId: "oranges" },
+          {
+            type: "paper_checkpoint",
+            id: "cp-orphan",
+            title: "Orphan Paper",
+            icon: "✏️",
+            estimatedMinutes: 5,
+            instructions: ["Draw a circle."],
+            debriefPrompt: "Explain.",
+            masteryVibe: "Clear.",
+            masteryCheck: { type: "OPEN_SOCRATIC" },
+            masteryCelebrationSpeech: "Nice!",
+            trapCards: [],
+            coachNote: "Paper",
+          },
+        ],
+        pdfs: [],
+      },
+      // Active track with 1 inactive + 1 active module -> keeps only active module
+      {
+        schemaVersion: "1.0",
+        format: "skill-sprint",
+        manifest: {
+          id: "mixed-track",
+          title: "Mixed Track",
+          description: "Mix of inactive and active modules.",
+          icon: "🧭",
+          gradeLevel: "5th Grade",
+          subject: "Math",
+          tags: [],
+          status: "active",
+        },
+        moduleIds: ["oranges", "nb-00-number-sense-superpower"],
+        pdfs: [],
+      },
+    ],
+    inactiveMods
+  );
+
+  const filteredIds = activeWithMixedAndEmpty.map((t) => t.manifest.id);
+  assert.deepEqual(filteredIds, [
+    "number-sense",
+    "fraction-mastery-5",
+    "mixed-track",
+  ]);
+  const mixedFiltered = activeWithMixedAndEmpty.find(
+    (t) => t.manifest.id === "mixed-track"
+  );
+  assert.deepEqual(mixedFiltered?.moduleIds, ["nb-00-number-sense-superpower"]);
+
+  // Automatic child profile cleanup removes inactive tracks, modules, checkpoints & deficits
+  const baseProfile = createDefaultSeedProfiles()[0];
+  const dirtyProfile = {
+    ...baseProfile,
+    assignedTrackIds: ["fraction-foundations-sprint", "number-sense"],
+    activeTrackId: "fraction-foundations-sprint",
+    moduleProgress: {
+      oranges: {
+        cartridgeId: "oranges",
+        highestStageReached: 2,
+        completedStageIds: ["stage-1"],
+        completed: false,
+        cleanCompletion: false,
+        lastPlayedAt: new Date().toISOString(),
+      },
+      "nb-00-number-sense-superpower": {
+        cartridgeId: "nb-00-number-sense-superpower",
+        highestStageReached: 1,
+        completedStageIds: [],
+        completed: false,
+        cleanCompletion: false,
+        lastPlayedAt: new Date().toISOString(),
+      },
+    },
+    checkpointProgress: {
+      [makeCheckpointProgressKey("fraction-foundations-sprint", "cp-1")]: {
+        checkpointId: "cp-1",
+        completed: true,
+        cleanCompletion: true,
+        completedAt: new Date().toISOString(),
+      },
+      [makeCheckpointProgressKey("number-sense", "cp-2")]: {
+        checkpointId: "cp-2",
+        completed: true,
+        cleanCompletion: true,
+        completedAt: new Date().toISOString(),
+      },
+    },
+    activeDeficits: [
+      {
+        id: "def-1",
+        skillTag: "like-denominators",
+        cartridgeId: "oranges",
+        stageTitle: "Stage 1",
+        trapSummary: "Mixed halves and quarters",
+        strikeCount: 1,
+        lastSeenAt: new Date().toISOString(),
+      },
+      {
+        id: "def-2",
+        skillTag: "make-a-ten",
+        cartridgeId: "nb-00-number-sense-superpower",
+        stageTitle: "Stage 1",
+        trapSummary: "Forgot to take from second addend",
+        strikeCount: 1,
+        lastSeenAt: new Date().toISOString(),
+      },
+    ],
+  };
+
+  const cleanedRes = stripInactiveContentFromProfile(
+    dirtyProfile,
+    ["number-sense", "fraction-mastery-5"],
+    ["nb-00-number-sense-superpower", "frac-5-01-equivalence-engine"]
+  );
+  assert.equal(cleanedRes.changed, true);
+  assert.deepEqual(cleanedRes.profile.assignedTrackIds, ["number-sense"]);
+  assert.equal(cleanedRes.profile.activeTrackId, "number-sense");
+  assert.deepEqual(Object.keys(cleanedRes.profile.moduleProgress), [
+    "nb-00-number-sense-superpower",
+  ]);
+  assert.deepEqual(Object.keys(cleanedRes.profile.checkpointProgress), [
+    "number-sense:cp-2",
+  ]);
+  assert.equal(cleanedRes.profile.activeDeficits.length, 1);
+  assert.equal(
+    cleanedRes.profile.activeDeficits[0].cartridgeId,
+    "nb-00-number-sense-superpower"
+  );
+
+  // Idempotent on second run
+  const secondPass = stripInactiveContentFromProfiles(
+    [cleanedRes.profile],
+    ["number-sense", "fraction-mastery-5"],
+    ["nb-00-number-sense-superpower", "frac-5-01-equivalence-engine"]
+  );
+  assert.equal(secondPass.changed, false);
 });
 
 console.log(`\nAll ${passed} consolidated verification checks passed!`);

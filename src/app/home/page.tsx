@@ -45,8 +45,11 @@ export default function KidHomePage() {
     catalogIndex,
     visibleLibraryTracks,
     tracks,
+    activeTracks,
+    inactiveModuleIds,
     moduleSummaries,
     customCartridges,
+    curriculumOverrides,
     activeProfile,
     profiles,
     selectActiveProfile,
@@ -68,9 +71,15 @@ export default function KidHomePage() {
       customCartridges,
       undefined,
       undefined,
-      { preferPublished: true }
+      { preferPublished: true, curriculumOverrides }
     );
-  }, [isAdminMode, catalogIndex, moduleSummaries, customCartridges]);
+  }, [
+    isAdminMode,
+    catalogIndex,
+    moduleSummaries,
+    customCartridges,
+    curriculumOverrides,
+  ]);
 
   const activeTrackForProfile = useMemo(
     () => resolveProfileActiveTrack(visibleLibraryTracks, activeProfile),
@@ -446,6 +455,13 @@ export default function KidHomePage() {
                                 <h3 className="text-lg font-black text-slate-800">
                                   {track.manifest.title}
                                 </h3>
+                                {isAdminMode &&
+                                  (track.manifest.status ?? "active") ===
+                                    "inactive" && (
+                                    <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[10px] font-black uppercase text-slate-700">
+                                      Inactive (Admin Only)
+                                    </span>
+                                  )}
                                 <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-black uppercase text-indigo-800">
                                   Skill Sprint
                                 </span>
@@ -556,6 +572,11 @@ export default function KidHomePage() {
                                         {isAdminMode && step.isLocalDraft
                                           ? " · Local Draft"
                                           : ""}
+                                        {isAdminMode &&
+                                        step.stepType === "module" &&
+                                        inactiveModuleIds.has(step.moduleId)
+                                          ? " · Inactive"
+                                          : ""}
                                       </div>
                                       <div className="text-sm font-black text-slate-800 leading-snug">
                                         {step.title}
@@ -661,7 +682,7 @@ export default function KidHomePage() {
         onClose={closeProfileModal}
         profiles={profiles}
         activeProfileId={activeProfile.id}
-        tracks={tracks}
+        tracks={isAdminMode ? tracks : activeTracks}
         onSelectProfile={(id) => selectActiveProfile(id)}
       />
     </div>

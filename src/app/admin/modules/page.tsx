@@ -10,10 +10,12 @@ export default function AdminModulesPage() {
   const {
     tracks,
     moduleSummaries,
+    inactiveModuleIds,
     curriculumOverrides,
     setCurriculumOverrides,
     setCustomCartridges,
     updateTrackSandbox,
+    setAdminModeEnabled,
   } = useAppWorkspace();
 
   return (
@@ -31,6 +33,9 @@ export default function AdminModulesPage() {
         router.push(`/admin/tracks?seedModule=${encodeURIComponent(moduleId)}`);
       }}
       onLaunchModule={(moduleId) => {
+        if (inactiveModuleIds.has(moduleId)) {
+          setAdminModeEnabled(true);
+        }
         router.push(
           `/studio?module=${encodeURIComponent(moduleId)}&playtest=1`
         );

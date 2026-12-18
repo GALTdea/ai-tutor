@@ -40,6 +40,9 @@ export function isLocalContentPdfUrl(url: string): boolean {
   return url.trim().startsWith("/content/");
 }
 
+export const ContentStatusSchema = z.enum(["active", "inactive"]);
+export type ContentStatus = z.infer<typeof ContentStatusSchema>;
+
 export const TrackFormatSchema = z.enum(["skill-sprint"]);
 export type TrackFormat = z.infer<typeof TrackFormatSchema>;
 
@@ -77,6 +80,7 @@ export const TrackManifestSchema = z.object({
   subject: z.string().min(1),
   estimatedMinutes: z.number().int().min(5).max(600).optional(),
   tags: z.array(z.string().min(1)).default([]),
+  status: ContentStatusSchema.default("active"),
 });
 
 export type TrackManifest = z.infer<typeof TrackManifestSchema>;
@@ -167,6 +171,47 @@ export function getTrackModuleIds(track: {
 
 export function getTrackStepKey(step: TrackStepSpec): string {
   return step.type === "module" ? `module:${step.moduleId}` : `cp:${step.id}`;
+}
+
+export function getTrackActiveModuleCount(
+  track: { moduleIds: string[]; steps?: TrackStepSpec[] },
+  inactiveModuleIds: Set<string>
+): number {
+  return getResolvedTrackSteps(track).filter(
+    (step) => step.type === "module" && !inactiveModuleIds.has(step.moduleId)
+  ).length;
+}
+
+/**
+ * Kid-facing Track projection:
+ * - Excludes Tracks whose manifest.status is "inactive"
+ * - Strips inactive module steps and re-syncs moduleIds
+ * - Empty-Track Guard: drops any Track with 0 active module steps remaining
+ */
+export function filterActiveTracksForLearners(
+  tracks: TrackSpec[],
+  inactiveModuleIds: Set<string>
+): TrackSpec[] {
+  const result: TrackSpec[] = [];
+  for (const track of tracks) {
+    if ((track.manifest.status ?? "active") === "inactive") continue;
+    const resolvedSteps = getResolvedTrackSteps(track);
+    const filteredSteps = resolvedSteps.filter(
+      (step) =>
+        step.type !== "module" || !inactiveModuleIds.has(step.moduleId)
+    );
+    const activeModuleCount = filteredSteps.filter(
+      (step) => step.type === "module"
+    ).length;
+    if (activeModuleCount === 0) continue;
+
+    result.push({
+      ...track,
+      moduleIds: syncTrackModuleIdsFromSteps(filteredSteps),
+      ...(track.steps ? { steps: filteredSteps } : {}),
+    });
+  }
+  return result;
 }
 
 export const TrackSpecSchema = z
@@ -261,6 +306,7 @@ export const CatalogModuleSummarySchema = z.object({
   chapter: z.string().default("General Lessons"),
   order: z.number().int().min(1).default(1),
   skills: z.array(z.string().min(1)).default([]),
+  status: ContentStatusSchema.default("active"),
   path: z
     .string()
     .min(1)

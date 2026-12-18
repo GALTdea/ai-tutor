@@ -179,3 +179,14 @@ This document records the key architectural and product decisions made for the p
   4. **Self-Contained `MediaTheaterScene.tsx` & Grounded Q&A:** Play `THEATER_BUNDLE` inside a dedicated `MediaTheaterScene.tsx` component that keeps high-frequency playback time local (preventing 60fps re-renders of `studio/page.tsx`), renders clickable beat progress bars, React `Pause & Predict` checkpoint overlays, and `Voice Silenced` Read-Along captions, and exposes `pause()` + `getIntroTurnContext()` (fed by each beat's `headline`, `narration`, and `visualSummary` so `buildIntroSystemPrompt` stays visually grounded).
   5. **Static Asset Layout (`public/content/media/<moduleId>/`):** Store published media bundles under `public/content/media/<moduleId>/` so `public/content/` remains the single static catalog root validated at build/test time and cleanly portable to object storage in Phase 12.
 - **Consequences:** Solves `ISSUE-004` with exact math typography, surgical offline beat-level editing, `$0` Stage 0 runtime TTS cost, and reliable iPad Safari playback—without bloating the Next.js runtime bundle or changing the 7 deterministic practice primitives.
+
+---
+
+### ADR-018: Canonical `active` / `inactive` Content Lifecycle in `catalog.json` & Admin-Only Access (2026-12-18)
+- **Status:** Accepted
+- **Context:** As lessons evolve toward `THEATER_BUNDLE` pipelines, early starter tracks and modules (`fraction-foundations-sprint`, `oranges`, `bars`, `pizza-party-fractions`) should be retired from learner views while remaining inspectable/playable by Admin users without deleting files or leaving orphan `.tutor.json` assets on disk.
+- **Decision:**
+  1. Add `status: "active" | "inactive"` (default `"active"`) to `TrackManifestSchema` and `CatalogModuleSummarySchema` in `src/lib/cartridge/trackSchema.ts`, keeping `public/content/catalog.json` (+ Admin `trackSandbox` / `curriculumOverrides`) as the single source of truth rather than duplicating status inside `.tutor.json` files.
+  2. Filter kid-facing views via `filterActiveTracksForLearners()` (excluding `inactive` tracks, stripping `inactive` module steps, and dropping any track with `0` active modules remaining) and strictly require `isAdminMode` in `/studio` (preventing `?playtest=1` bypasses by non-admins).
+  3. Automatically scrub inactive track assignments, `activeTrackId`, `moduleProgress`, `checkpointProgress`, and `activeDeficits` from child profiles once `catalog.json` loads (`stripInactiveContentFromProfile`).
+- **Consequences:** Zero-orphan catalog checks remain valid, `.tutor.json` files never drift from `catalog.json`, retired dummy data disappears cleanly from children's profiles and dashboards, and Admins can toggle or preview retired tracks/modules inside `/admin/*` and `isAdminMode`.

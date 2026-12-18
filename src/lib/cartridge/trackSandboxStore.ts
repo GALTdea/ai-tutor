@@ -12,6 +12,7 @@ import {
   TrackSpecSchema,
 } from "./trackSchema";
 import type { ResolvedModuleSummary } from "./trackRepository";
+import type { CurriculumOverride } from "./curriculumStore";
 
 const TRACK_SANDBOX_STORAGE_KEY = "wondermath_admin_tracks_v1";
 
@@ -322,7 +323,8 @@ export function getTrackMembershipsForModules(
 
 export function buildExportableCatalogIndex(
   mergedTracks: TrackSpec[],
-  moduleSummaries: ResolvedModuleSummary[]
+  moduleSummaries: ResolvedModuleSummary[],
+  curriculumOverrides?: Record<string, CurriculumOverride>
 ): {
   catalog: TrackCatalogIndex;
   localOnlyModuleIds: string[];
@@ -337,19 +339,23 @@ export function buildExportableCatalogIndex(
     }
   }
 
-  const catalogSummaries: CatalogModuleSummary[] = moduleSummaries.map((m) => ({
-    id: m.id,
-    title: m.title,
-    subtitle: m.subtitle,
-    description: m.description,
-    icon: m.icon,
-    gradeLevel: m.gradeLevel,
-    subject: m.subject,
-    chapter: m.chapter,
-    order: m.order,
-    skills: m.skills,
-    path: `/content/modules/${m.id}.tutor.json`,
-  }));
+  const catalogSummaries: CatalogModuleSummary[] = moduleSummaries.map((m) => {
+    const ov = curriculumOverrides?.[m.id];
+    return {
+      id: m.id,
+      title: m.title,
+      subtitle: m.subtitle,
+      description: m.description,
+      icon: m.icon,
+      gradeLevel: m.gradeLevel,
+      subject: m.subject,
+      chapter: ov?.chapter || m.chapter,
+      order: ov?.order ?? m.order,
+      skills: ov?.skills || m.skills,
+      status: ov?.status ?? m.status ?? "active",
+      path: `/content/modules/${m.id}.tutor.json`,
+    };
+  });
 
   const localOnlyModuleIds: string[] = [];
   const localOnlyDrafts: TutorCartridge[] = [];

@@ -14,7 +14,8 @@
         "gradeLevel": "4th-5th Grade",
         "subject": "Math > Fractions",
         "estimatedMinutes": 45,
-        "tags": ["fractions", "equivalence", "unlike-denominators", "skill-sprint"]
+        "tags": ["fractions", "equivalence", "unlike-denominators", "skill-sprint"],
+        "status": "inactive"
       },
       "moduleIds": [
         "oranges",
@@ -43,7 +44,8 @@
         "gradeLevel": "3rd-5th Grade",
         "subject": "Math > Number Sense",
         "estimatedMinutes": 15,
-        "tags": ["number-sense", "make-a-ten", "mental-math", "skill-sprint"]
+        "tags": ["number-sense", "make-a-ten", "mental-math", "skill-sprint"],
+        "status": "active"
       },
       "moduleIds": [
         "nb-00-number-sense-superpower"
@@ -62,7 +64,8 @@
         "gradeLevel": "5th Grade",
         "subject": "Math > Fractions",
         "estimatedMinutes": 25,
-        "tags": ["fractions", "equivalence", "common-denominators", "5th-grade"]
+        "tags": ["fractions", "equivalence", "common-denominators", "5th-grade"],
+        "status": "active"
       },
       "moduleIds": [
         "frac-5-01-equivalence-engine"
@@ -82,6 +85,7 @@
       "chapter": "Chapter 1: Fraction Foundations",
       "order": 1,
       "skills": ["like-denominators", "visual-equivalence", "unlike-denominators"],
+      "status": "inactive",
       "path": "/content/modules/oranges.tutor.json"
     },
     {
@@ -95,6 +99,7 @@
       "chapter": "Chapter 1: Fraction Foundations",
       "order": 2,
       "skills": ["unlike-denominators", "equivalent-bars", "error-analysis"],
+      "status": "inactive",
       "path": "/content/modules/bars.tutor.json"
     },
     {
@@ -108,6 +113,7 @@
       "chapter": "Chapter 1: Fraction Foundations",
       "order": 3,
       "skills": ["like-denominators", "visual-equivalence", "unlike-denominators"],
+      "status": "inactive",
       "path": "/content/modules/pizza-party-fractions.tutor.json"
     },
     {
@@ -121,6 +127,7 @@
       "chapter": "Chapter 0: Number Sense Superpowers",
       "order": 1,
       "skills": ["make-a-ten", "friendly-numbers", "mental-addition", "error-analysis"],
+      "status": "active",
       "path": "/content/modules/nb-00-number-sense-superpower.tutor.json"
     },
     {
@@ -134,6 +141,7 @@
       "chapter": "Chapter 1: 5th Grade Fraction Mastery",
       "order": 1,
       "skills": ["equivalent-fractions", "common-denominators", "half-benchmark", "error-analysis"],
+      "status": "active",
       "path": "/content/modules/frac-5-01-equivalence-engine.tutor.json"
     }
   ]

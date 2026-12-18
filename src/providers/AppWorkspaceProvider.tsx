@@ -22,7 +22,11 @@ import {
   ResolvedModuleSummary,
   trackCatalogRepository,
 } from "@/lib/cartridge/trackRepository";
-import { TrackCatalogIndex, TrackSpec } from "@/lib/cartridge/trackSchema";
+import {
+  filterActiveTracksForLearners,
+  TrackCatalogIndex,
+  TrackSpec,
+} from "@/lib/cartridge/trackSchema";
 import {
   createEmptyTrackSandbox,
   loadTrackSandbox,
@@ -36,7 +40,9 @@ import {
   getAssignedTracksForProfile,
   loadProfileState,
   removeDeletedTrackFromProfiles,
+  saveCleanedProfiles,
   setActiveProfileId as persistActiveProfileId,
+  stripInactiveContentFromProfiles,
 } from "@/lib/profile/profileStore";
 import {
   clearSessionLogs,
@@ -64,6 +70,7 @@ function getConfiguredAdminPin(): string {
 interface AppWorkspaceContextValue {
   // Hydration & Catalog
   isHydrated: boolean;
+  isCatalogLoaded: boolean;
   catalogIndex: TrackCatalogIndex | null;
   reloadCatalog: () => Promise<TrackCatalogIndex>;
 
@@ -79,8 +86,10 @@ interface AppWorkspaceContextValue {
   trackSandbox: TrackSandboxState;
   resolvedTracks: ResolvedTrackEntry[];
   tracks: TrackSpec[];
+  activeTracks: TrackSpec[];
   assignedTracks: TrackSpec[];
   visibleLibraryTracks: TrackSpec[];
+  inactiveModuleIds: Set<string>;
   customCartridges: TutorCartridge[];
   allCartridges: TutorCartridge[];
   moduleSummaries: ResolvedModuleSummary[];
@@ -263,9 +272,41 @@ export function AppWorkspaceProvider({
     [resolvedTracks]
   );
 
+  const moduleSummaries = useMemo(
+    () =>
+      mergeCatalogAndDraftModules(
+        catalogIndex ?? {
+          schemaVersion: "1.0",
+          updatedAt: new Date(0).toISOString(),
+          tracks: [],
+          moduleSummaries: [],
+        },
+        customCartridges,
+        BUILT_IN_CARTRIDGES,
+        undefined,
+        { curriculumOverrides }
+      ),
+    [catalogIndex, customCartridges, curriculumOverrides]
+  );
+
+  const inactiveModuleIds = useMemo(
+    () =>
+      new Set(
+        moduleSummaries
+          .filter((m) => m.status === "inactive")
+          .map((m) => m.id)
+      ),
+    [moduleSummaries]
+  );
+
+  const activeTracks: TrackSpec[] = useMemo(
+    () => filterActiveTracksForLearners(tracks, inactiveModuleIds),
+    [tracks, inactiveModuleIds]
+  );
+
   const assignedTracks: TrackSpec[] = useMemo(
-    () => getAssignedTracksForProfile(tracks, activeProfile),
-    [tracks, activeProfile]
+    () => getAssignedTracksForProfile(activeTracks, activeProfile),
+    [activeTracks, activeProfile]
   );
 
   const visibleLibraryTracks: TrackSpec[] = useMemo(
@@ -281,20 +322,23 @@ export function AppWorkspaceProvider({
     return [...customCartridges, ...nonOverriddenBuiltIns];
   }, [customCartridges]);
 
-  const moduleSummaries = useMemo(
-    () =>
-      mergeCatalogAndDraftModules(
-        catalogIndex ?? {
-          schemaVersion: "1.0",
-          updatedAt: new Date(0).toISOString(),
-          tracks: [],
-          moduleSummaries: [],
-        },
-        customCartridges,
-        BUILT_IN_CARTRIDGES
-      ),
-    [catalogIndex, customCartridges]
-  );
+  // Automatically scrub inactive tracks/modules from child profiles once catalog.json loads
+  useEffect(() => {
+    if (!isHydrated || !catalogIndex) return;
+    const activeTrackIds = activeTracks.map((t) => t.manifest.id);
+    const activeModuleIds = moduleSummaries
+      .filter((m) => m.status !== "inactive")
+      .map((m) => m.id);
+    const cleaned = stripInactiveContentFromProfiles(
+      profiles,
+      activeTrackIds,
+      activeModuleIds
+    );
+    if (cleaned.changed) {
+      saveCleanedProfiles(cleaned.profiles);
+      setProfiles(cleaned.profiles);
+    }
+  }, [isHydrated, catalogIndex, activeTracks, moduleSummaries, profiles]);
 
   const suggestedPlacement = useMemo(
     () => getSuggestedNextPlacement(moduleSummaries, curriculumOverrides),
@@ -479,6 +523,7 @@ export function AppWorkspaceProvider({
 
   const value: AppWorkspaceContextValue = {
     isHydrated,
+    isCatalogLoaded: catalogIndex !== null,
     catalogIndex,
     reloadCatalog,
     profiles,
@@ -490,8 +535,10 @@ export function AppWorkspaceProvider({
     trackSandbox,
     resolvedTracks,
     tracks,
+    activeTracks,
     assignedTracks,
     visibleLibraryTracks,
+    inactiveModuleIds,
     customCartridges,
     allCartridges,
     moduleSummaries,

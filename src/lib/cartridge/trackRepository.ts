@@ -3,6 +3,7 @@ import { parseCartridge, TutorCartridge } from "./schema";
 import { loadCustomCartridges } from "./libraryStore";
 import {
   CatalogModuleSummary,
+  ContentStatus,
   getResolvedTrackSteps,
   PaperCheckpointStep,
   parseTrackCatalogIndex,
@@ -10,6 +11,7 @@ import {
   TrackSpec,
   TrackStepSpec,
 } from "./trackSchema";
+import type { CurriculumOverride } from "./curriculumStore";
 import {
   ChildProfile,
   getModuleLearningStatus,
@@ -37,6 +39,7 @@ export interface ResolvedModuleSummary {
   chapter: string;
   order: number;
   skills: string[];
+  status: ContentStatus;
   path?: string;
   source: ModuleSourceKind;
   isLocalDraft: boolean;
@@ -90,7 +93,8 @@ function cartridgeToSummary(
   cartridge: TutorCartridge,
   source: ModuleSourceKind,
   hasPublishedVersion: boolean,
-  path?: string
+  path?: string,
+  status: ContentStatus = "active"
 ): ResolvedModuleSummary {
   return {
     id: cartridge.manifest.id,
@@ -103,6 +107,7 @@ function cartridgeToSummary(
     chapter: cartridge.manifest.chapter || "General Lessons",
     order: cartridge.manifest.order ?? 99,
     skills: cartridge.manifest.skills || [],
+    status,
     path,
     source,
     isLocalDraft: source === "local_draft",
@@ -126,6 +131,7 @@ function catalogSummaryToResolved(
     chapter: summary.chapter || "General Lessons",
     order: summary.order ?? 99,
     skills: summary.skills || [],
+    status: summary.status ?? "active",
     path: summary.path,
     source: "published",
     isLocalDraft: false,
@@ -150,6 +156,7 @@ function createFallbackCatalog(): TrackCatalogIndex {
       chapter: c.manifest.chapter || "General Lessons",
       order: c.manifest.order ?? 1,
       skills: c.manifest.skills || [],
+      status: "active",
       path: `/content/modules/${c.manifest.id}.tutor.json`,
     })),
   };
@@ -159,17 +166,23 @@ function createFallbackCatalog(): TrackCatalogIndex {
  * Pure merge helper used by both StaticPublicTrackCatalogRepository and tests.
  * Priority order per module ID:
  *   Local Draft Sandbox (localStorage) > Published Catalog (public/content) > SSR Defaults
+ * Single source of truth for `status`:
+ *   Admin CurriculumOverride > catalog.json moduleSummaries > "active" default
  */
 export function mergeCatalogAndDraftModules(
   catalog: TrackCatalogIndex,
   drafts: TutorCartridge[],
   ssrBuiltIns: TutorCartridge[] = BUILT_IN_CARTRIDGES,
   cachedModules?: Map<string, TutorCartridge>,
-  options?: { preferPublished?: boolean }
+  options?: {
+    preferPublished?: boolean;
+    curriculumOverrides?: Record<string, CurriculumOverride>;
+  }
 ): ResolvedModuleSummary[] {
   const byId = new Map<string, ResolvedModuleSummary>();
   const publishedIds = new Set<string>();
   const preferPublished = Boolean(options?.preferPublished);
+  const overrides = options?.curriculumOverrides;
 
   for (const ssr of ssrBuiltIns) {
     publishedIds.add(ssr.manifest.id);
@@ -190,15 +203,26 @@ export function mergeCatalogAndDraftModules(
     if (preferPublished && publishedIds.has(id)) {
       continue;
     }
+    const existing = byId.get(id);
     byId.set(
       id,
       cartridgeToSummary(
         draft,
         "local_draft",
         publishedIds.has(id),
-        byId.get(id)?.path
+        existing?.path,
+        existing?.status ?? "active"
       )
     );
+  }
+
+  if (overrides) {
+    for (const [id, summary] of byId.entries()) {
+      const ov = overrides[id];
+      if (ov?.status) {
+        byId.set(id, { ...summary, status: ov.status });
+      }
+    }
   }
 
   return Array.from(byId.values());

@@ -4,6 +4,7 @@ import {
   ModuleLearningBadge,
 } from "@/lib/profile/profileStore";
 import { ResolvedModuleSummary } from "./trackRepository";
+import { ContentStatus } from "./trackSchema";
 
 const CURRICULUM_STORAGE_KEY = "wondermath_curriculum_overrides_v1";
 
@@ -12,6 +13,7 @@ export interface CurriculumOverride {
   chapter: string;
   order: number;
   skills: string[];
+  status?: ContentStatus;
 }
 
 export interface OrganizedModuleItem {
@@ -45,6 +47,8 @@ export function saveCurriculumOverride(
   override: CurriculumOverride
 ): Record<string, CurriculumOverride> {
   const existing = loadCurriculumOverrides();
+  const prev = existing[override.cartridgeId];
+  const nextStatus = override.status ?? prev?.status;
   const next: Record<string, CurriculumOverride> = {
     ...existing,
     [override.cartridgeId]: {
@@ -52,6 +56,7 @@ export function saveCurriculumOverride(
       chapter: override.chapter.trim() || "General Lessons",
       order: Math.max(1, Math.round(override.order || 1)),
       skills: override.skills.map((s) => s.trim()).filter(Boolean),
+      ...(nextStatus ? { status: nextStatus } : {}),
     },
   };
   if (typeof window !== "undefined") {
