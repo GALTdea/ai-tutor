@@ -103,7 +103,7 @@ export const MediaTheaterScene = forwardRef<
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasStartedPlayback, setHasStartedPlayback] = useState(false);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [playbackRate, setPlaybackRate] = useState<0.75 | 0.95 | 1>(0.95);
+  const [playbackRate, setPlaybackRate] = useState<0.75 | 0.95 | 1>(1);
   const [activeBeatIndex, setActiveBeatIndex] = useState(0);
   const [activeBeatProgress, setActiveBeatProgress] = useState(0);
   const [showEndShield, setShowEndShield] = useState(false);
@@ -117,7 +117,7 @@ export const MediaTheaterScene = forwardRef<
   const manifestRef = useRef<TheaterManifest | null>(null);
   const activeBeatIndexRef = useRef(0);
   const currentTimeRef = useRef(0);
-  const playbackRateRef = useRef<0.75 | 0.95 | 1>(0.95);
+  const playbackRateRef = useRef<0.75 | 0.95 | 1>(1);
   const triggeredCheckpointIdsRef = useRef<Set<string>>(new Set());
   const activeCheckpointRef = useRef<TheaterCheckpoint | null>(null);
 

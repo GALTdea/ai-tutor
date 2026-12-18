@@ -68,6 +68,62 @@ function audioResponse(
   });
 }
 
+const COACH_GEMINI_STYLE =
+  "warm, upbeat, encouraging, curious 1-on-1 math coach talking to a young student";
+
+interface GeminiTtsModelSpec {
+  id: string;
+  label: string;
+}
+
+const GEMINI_TTS_MODELS: GeminiTtsModelSpec[] = [
+  {
+    id: "gemini-3.8-flash-lite-tts",
+    label: "Gemini 3.8 Flash-Lite TTS (Aoede)",
+  },
+  {
+    id: "gemini-3.8-flash-tts",
+    label: "Gemini 3.8 Flash TTS (Aoede)",
+  },
+];
+
+async function callGeminiTtsEndpoint(
+  modelId: string,
+  spokenText: string,
+  apiKey: string,
+  includeStyleMetadata: boolean
+): Promise<Response> {
+  const part: Record<string, unknown> = { text: spokenText };
+  if (includeStyleMetadata) {
+    part.speechMetadata = { style: COACH_GEMINI_STYLE };
+  }
+
+  return fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${modelId}:generateContent`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": apiKey,
+      },
+      signal: AbortSignal.timeout(18000),
+      body: JSON.stringify({
+        contents: [{ parts: [part] }],
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: {
+                voiceName: "Aoede",
+              },
+            },
+          },
+        },
+      }),
+    }
+  );
+}
+
 export async function POST(req: NextRequest) {
   const blockedResponse = await guardProtectedApiRequest(req, {
     scope: "voice",
@@ -87,7 +143,10 @@ export async function POST(req: NextRequest) {
     } = await req.json();
 
     if (!text) {
-      return NextResponse.json({ fallbackToBrowserTTS: true }, { status: 200 });
+      return NextResponse.json(
+        { fallbackToBrowserTTS: true, reason: "no_text" },
+        { status: 200 }
+      );
     }
 
     const spokenText = normalizeMathForSpeech(text);
@@ -95,6 +154,17 @@ export async function POST(req: NextRequest) {
       openaiKey?.trim() || process.env.OPENAI_API_KEY?.trim();
     const activeGeminiKey =
       geminiKey?.trim() || process.env.GEMINI_API_KEY?.trim();
+
+    if (!activeOpenaiKey && !activeGeminiKey) {
+      return NextResponse.json(
+        {
+          fallbackToBrowserTTS: true,
+          reason: "no_keys",
+          normalizedText: spokenText,
+        },
+        { status: 200 }
+      );
+    }
 
     const cacheKey = `${activeOpenaiKey ? "oai" : "gem"}:${voice}:${spokenText}`;
     const cached = getCachedVoice(cacheKey);
@@ -104,99 +174,93 @@ export async function POST(req: NextRequest) {
 
     // 1. Try OpenAI Expressive TTS first if OpenAI key is available
     if (activeOpenaiKey) {
-      const response = await fetch("https://api.openai.com/v1/audio/speech", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${activeOpenaiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "gpt-4o-mini-tts",
-          voice,
-          input: spokenText,
-          instructions:
-            "You are a warm, upbeat, expressive 1-on-1 tutor talking to a young student. Sound genuinely curious, playful, and encouraging—never robotic or monotone. Pause naturally before asking a question.",
-        }),
-      });
+      try {
+        const response = await fetch("https://api.openai.com/v1/audio/speech", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${activeOpenaiKey}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(18000),
+          body: JSON.stringify({
+            model: "gpt-4o-mini-tts",
+            voice,
+            input: spokenText,
+            instructions:
+              "You are a warm, upbeat, expressive 1-on-1 tutor talking to a young student. Sound genuinely curious, playful, and encouraging—never robotic or monotone. Pause naturally before asking a question.",
+          }),
+        });
 
-      if (response.ok) {
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        const engine = "OpenAI gpt-4o-mini-tts (Expressive)";
-        setCachedVoice(cacheKey, { bytes, contentType: "audio/mpeg", engine });
-        return audioResponse(bytes, "audio/mpeg", engine);
-      }
+        if (response.ok) {
+          const bytes = new Uint8Array(await response.arrayBuffer());
+          const engine = "OpenAI gpt-4o-mini-tts (Expressive)";
+          setCachedVoice(cacheKey, { bytes, contentType: "audio/mpeg", engine });
+          return audioResponse(bytes, "audio/mpeg", engine);
+        }
 
-      const hdResponse = await fetch("https://api.openai.com/v1/audio/speech", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${activeOpenaiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: "tts-1-hd",
-          voice: "nova",
-          input: spokenText,
-          speed: 1.0,
-        }),
-      });
+        console.warn(
+          `OpenAI gpt-4o-mini-tts returned ${response.status}:`,
+          await response.text()
+        );
 
-      if (hdResponse.ok) {
-        const bytes = new Uint8Array(await hdResponse.arrayBuffer());
-        const engine = "OpenAI TTS-1-HD (Nova)";
-        setCachedVoice(cacheKey, { bytes, contentType: "audio/mpeg", engine });
-        return audioResponse(bytes, "audio/mpeg", engine);
+        const hdResponse = await fetch("https://api.openai.com/v1/audio/speech", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${activeOpenaiKey}`,
+            "Content-Type": "application/json",
+          },
+          signal: AbortSignal.timeout(18000),
+          body: JSON.stringify({
+            model: "tts-1-hd",
+            voice: "nova",
+            input: spokenText,
+            speed: 1.0,
+          }),
+        });
+
+        if (hdResponse.ok) {
+          const bytes = new Uint8Array(await hdResponse.arrayBuffer());
+          const engine = "OpenAI TTS-1-HD (Nova)";
+          setCachedVoice(cacheKey, { bytes, contentType: "audio/mpeg", engine });
+          return audioResponse(bytes, "audio/mpeg", engine);
+        }
+
+        console.warn(
+          `OpenAI tts-1-hd returned ${hdResponse.status}:`,
+          await hdResponse.text()
+        );
+      } catch (openaiErr) {
+        console.warn("OpenAI TTS error:", openaiErr);
       }
     }
 
     // 2. Try Gemini Native Audio TTS (3.8 Flash-Lite TTS for speed -> 3.8 Flash TTS fallback)
     if (activeGeminiKey) {
-      const geminiTtsModels = [
-        {
-          id: "gemini-3.8-flash-lite-tts",
-          label: "Gemini 3.8 Flash-Lite TTS (Aoede)",
-        },
-        {
-          id: "gemini-3.8-flash-tts",
-          label: "Gemini 3.8 Flash TTS (Aoede)",
-        },
-      ];
-
-      for (const ttsModel of geminiTtsModels) {
+      for (const ttsModel of GEMINI_TTS_MODELS) {
         try {
-          const geminiRes = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${ttsModel.id}:generateContent`,
-            {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-goog-api-key": activeGeminiKey,
-              },
-              signal: AbortSignal.timeout(18000),
-              body: JSON.stringify({
-                contents: [
-                  {
-                    parts: [{ text: spokenText }],
-                  },
-                ],
-                generationConfig: {
-                  responseModalities: ["AUDIO"],
-                  speechConfig: {
-                    voiceConfig: {
-                      prebuiltVoiceConfig: {
-                        voiceName: "Aoede",
-                      },
-                    },
-                  },
-                },
-              }),
-            }
+          let geminiRes = await callGeminiTtsEndpoint(
+            ttsModel.id,
+            spokenText,
+            activeGeminiKey,
+            true
           );
+
+          // Retry without speechMetadata if an endpoint rejects the style field
+          if (geminiRes.status === 400) {
+            geminiRes = await callGeminiTtsEndpoint(
+              ttsModel.id,
+              spokenText,
+              activeGeminiKey,
+              false
+            );
+          }
 
           if (geminiRes.ok) {
             const data = await geminiRes.json();
             const inlineData =
               data?.candidates?.[0]?.content?.parts?.find(
-                (p: any) => p?.inlineData?.data
+                (p: { inlineData?: { data?: string; mimeType?: string } }) =>
+                  p?.inlineData?.data
               )?.inlineData;
 
             if (inlineData?.data) {
@@ -239,11 +303,18 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json(
-      { fallbackToBrowserTTS: true, normalizedText: spokenText },
+      {
+        fallbackToBrowserTTS: true,
+        reason: "upstream_error",
+        normalizedText: spokenText,
+      },
       { status: 200 }
     );
   } catch (err) {
     console.error("TTS error:", err);
-    return NextResponse.json({ fallbackToBrowserTTS: true }, { status: 200 });
+    return NextResponse.json(
+      { fallbackToBrowserTTS: true, reason: "upstream_error" },
+      { status: 200 }
+    );
   }
 }

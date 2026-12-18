@@ -40,5 +40,7 @@ export function normalizeMathForSpeech(text: string): string {
       return `${nWord} ${n === 1 ? dWords[0] : dWords[1]}`;
     })
     .replace(/\s*=\s*/g, " equals ")
-    .replace(/\s\+\s/g, " plus ");
+    .replace(/\s\+\s/g, " plus ")
+    .replace(/\s*×\s*/g, " times ")
+    .replace(/\s*÷\s*/g, " divided by ");
 }

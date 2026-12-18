@@ -231,7 +231,7 @@ function StudentStudioContent() {
 
   const [hasCheckedBoard, setHasCheckedBoard] = useState(false);
   const [justCompletedModule, setJustCompletedModule] = useState(false);
-  const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Browser Voice");
+  const [voiceEngineUsed, setVoiceEngineUsed] = useState<string>("Cloud Voice");
   const [activeTrackId, setActiveTrackId] = useState<string | null>(null);
   const [activePaperCheckpointId, setActivePaperCheckpointId] = useState<
     string | null
@@ -385,6 +385,7 @@ function StudentStudioContent() {
     null
   );
   const speechEpochRef = useRef(0);
+  const serverTtsUnavailableRef = useRef(false);
   const audioCacheRef = useRef<Map<string, { blob: Blob; engine: string }>>(
     new Map()
   );
@@ -467,6 +468,7 @@ function StudentStudioContent() {
 
   // Sync Voice Engine badge with hydrated keys and mute preference
   useEffect(() => {
+    serverTtsUnavailableRef.current = false;
     if (isVoiceMuted) {
       setVoiceEngineUsed("Muted (Read-Along)");
     } else if (openaiKey.trim()) {
@@ -474,7 +476,7 @@ function StudentStudioContent() {
     } else if (geminiKey.trim()) {
       setVoiceEngineUsed("Gemini Native Audio");
     } else {
-      setVoiceEngineUsed("Browser Voice");
+      setVoiceEngineUsed("Cloud Voice");
     }
   }, [openaiKey, geminiKey, isVoiceMuted]);
 
@@ -926,7 +928,9 @@ function StudentStudioContent() {
           ? "OpenAI Expressive"
           : activeGemini
             ? "Gemini Native Audio"
-            : "Browser Voice"
+            : serverTtsUnavailableRef.current
+              ? "Browser Voice"
+              : "Cloud Voice"
       );
       if (
         activeViewRef.current === "INTRO" &&
@@ -961,10 +965,11 @@ function StudentStudioContent() {
     if (!rawText || isVoiceMutedRef.current) return;
     const activeOpenai = keysRef.current.openaiKey.trim();
     const activeGemini = keysRef.current.geminiKey.trim();
-    if (!activeOpenai && !activeGemini) return;
+    if (!activeOpenai && !activeGemini && serverTtsUnavailableRef.current) return;
 
     const voice = activeCartridgeRef.current.tutorPersona.voice || "coral";
-    const cacheKey = `${activeOpenai ? "oai" : "gem"}:${voice}:${rawText}`;
+    const keyTier = activeOpenai ? "oai" : activeGemini ? "gem" : "srv";
+    const cacheKey = `${keyTier}:${voice}:${rawText}`;
     if (audioCacheRef.current.has(cacheKey)) return;
 
     try {
@@ -978,11 +983,21 @@ function StudentStudioContent() {
           voice,
         }),
       });
-      if (res.ok && (res.headers.get("content-type") || "").includes("audio")) {
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("audio")) {
+        serverTtsUnavailableRef.current = false;
         const blob = await res.blob();
         const engineHeader =
-          res.headers.get("X-Voice-Engine") || "Gemini Native Audio";
+          res.headers.get("X-Voice-Engine") || "Cloud Voice";
         cacheAudioEntry(cacheKey, { blob, engine: engineHeader });
+      } else if (res.ok && contentType.includes("application/json")) {
+        const json = (await res.json()) as {
+          fallbackToBrowserTTS?: boolean;
+          reason?: string;
+        };
+        if (json.reason === "no_keys" && !activeOpenai && !activeGemini) {
+          serverTtsUnavailableRef.current = true;
+        }
       }
     } catch {
       // silent background prefetch
@@ -1115,33 +1130,33 @@ function StudentStudioContent() {
     const activeGemini = (
       options?.overrideGemini ?? keysRef.current.geminiKey
     ).trim();
-    const hasCloudKey = Boolean(activeOpenai || activeGemini);
+    const hasClientKey = Boolean(activeOpenai || activeGemini);
     const voice = activeCartridgeRef.current.tutorPersona.voice || "coral";
-    const cacheKey = `${activeOpenai ? "oai" : "gem"}:${voice}:${rawText}`;
+    const keyTier = activeOpenai ? "oai" : activeGemini ? "gem" : "srv";
+    const cacheKey = `${keyTier}:${voice}:${rawText}`;
 
     // 0. Instant 0ms replay if audio is already cached in memory
-    if (hasCloudKey) {
-      const cached = audioCacheRef.current.get(cacheKey);
-      if (cached) {
-        try {
-          await playAudioBlob(
-            cached.blob,
-            cached.engine,
-            rawText,
-            controller,
-            hasCloudKey,
-            epoch,
-            options
-          );
-          return;
-        } catch {
-          // fall through to fresh fetch if playback failed
-        }
+    const cached = audioCacheRef.current.get(cacheKey);
+    if (cached) {
+      try {
+        await playAudioBlob(
+          cached.blob,
+          cached.engine,
+          rawText,
+          controller,
+          true,
+          epoch,
+          options
+        );
+        return;
+      } catch {
+        // fall through to fresh fetch if playback failed
       }
     }
 
-    // 1. Try backend high-fidelity TTS (OpenAI or Gemini)
-    if (hasCloudKey) {
+    // 1. Try backend high-fidelity TTS (client keys or server env keys)
+    if (hasClientKey || !serverTtsUnavailableRef.current) {
+      let allowBrowserFallback = false;
       try {
         const res = await fetch("/api/voice", {
           method: "POST",
@@ -1177,8 +1192,9 @@ function StudentStudioContent() {
         if (res.ok) {
           const contentType = res.headers.get("content-type") || "";
           const engineHeader =
-            res.headers.get("X-Voice-Engine") || "Gemini Native Audio";
+            res.headers.get("X-Voice-Engine") || "Cloud Voice";
           if (contentType.includes("audio")) {
+            serverTtsUnavailableRef.current = false;
             const blob = await res.blob();
             if (
               epoch !== speechEpochRef.current ||
@@ -1195,31 +1211,49 @@ function StudentStudioContent() {
               engineHeader,
               rawText,
               controller,
-              hasCloudKey,
+              true,
               epoch,
               options
             );
             return;
           }
+
+          if (contentType.includes("application/json")) {
+            const json = (await res.json()) as {
+              fallbackToBrowserTTS?: boolean;
+              reason?: string;
+            };
+            if (json.fallbackToBrowserTTS && json.reason === "no_keys") {
+              if (!hasClientKey) {
+                serverTtsUnavailableRef.current = true;
+              }
+              allowBrowserFallback = true;
+            }
+          }
         }
       } catch (e: any) {
         if (e?.name === "AbortError") return;
         console.warn("Cloud TTS unavailable:", e);
+        if (!hasClientKey) {
+          allowBrowserFallback = true;
+        }
       }
 
-      // Guard: when a cloud key is configured, never startle the student with robotic OS speech
-      if (
-        epoch === speechEpochRef.current &&
-        !controller.signal.aborted &&
-        !isVoiceMutedRef.current
-      ) {
-        isSpeakingRef.current = false;
-        setIsPlayingAudio(false);
-        setAudioProgress(1);
-        setVoiceEngineUsed("Cloud TTS Busy (Read-Along)");
-        options?.onAutoplayBlocked?.();
+      if (!allowBrowserFallback) {
+        // Guard: when a cloud key is configured (client or server), never startle the student with robotic OS speech
+        if (
+          epoch === speechEpochRef.current &&
+          !controller.signal.aborted &&
+          !isVoiceMutedRef.current
+        ) {
+          isSpeakingRef.current = false;
+          setIsPlayingAudio(false);
+          setAudioProgress(1);
+          setVoiceEngineUsed("Cloud TTS Busy (Read-Along)");
+          options?.onAutoplayBlocked?.();
+        }
+        return;
       }
-      return;
     }
 
     if (

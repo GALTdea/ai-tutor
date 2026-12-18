@@ -52,6 +52,7 @@ function buildWebVtt(beats: TimedBeatRenderSpec[]): string {
 
 async function main() {
   const args = process.argv.slice(2);
+  const forceTts = args.includes("--force-tts");
   const lessonFlagIdx = args.indexOf("--lesson");
   const lessonId =
     lessonFlagIdx !== -1 && args[lessonFlagIdx + 1]
@@ -103,6 +104,7 @@ async function main() {
       text: beat.narration,
       outPathBase: path.join(audioDiskDir, baseName),
       env,
+      forceTts,
     });
 
     const holdAfterSec = beat.holdAfterSec ?? 1.2;
